@@ -1,0 +1,3 @@
+Fumées et poussière : planches « Smoke Effect 01 » et « Smoke N Dust 03 » du dossier
+moutons de poussiere/Monstre de Noah, copiées par scripts/extraire-murs-effets.py.
+pas.png (Smoke VFX3), elan.png (Smoke VFX 1), freinage.png (SmokeNDust P03 VFX 3), bouffee.png (SmokeNDust P03 VFX 5).

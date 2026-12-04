@@ -1,0 +1,1369 @@
+// TOUS LES RÉGLAGES au même endroit : vitesses, roulade, pistolet, mannequin,
+// caméra, sol. Les distances sont en pixels du jeu (une tuile = 16 px), les
+// durées en secondes. Le monde est dessiné en basse résolution (environ
+// `ecran.hauteur` pixels de haut), puis agrandi d'un nombre entier de fois.
+
+// Bandes du mur du haut (voir `murs`) : la face visible fait leur hauteur moins le dessus.
+const MURS_BANDES = [[0, 16], [32, 48], [80, 129]];
+const MURS_FACE = MURS_BANDES.reduce((n, [a, b]) => n + b - a, 0) - 16;
+
+export const CONFIG = {
+  // `hauteur` : hauteur visée de l'image en pixels du jeu ; l'agrandissement
+  // est le nombre entier le plus proche. Plus c'est grand, moins c'est zoomé.
+  // En jeu : + et − changent le zoom (gardé dans ce navigateur), 0 revient à l'automatique.
+  ecran: { hauteur: 330, fond: '#0f0c12' },
+
+  // Le vide autour de la salle (rendu/vide.js), peint par la carte graphique :
+  // volutes de peinture qui tournent autour de la salle, 5 tons par étage
+  // (`palettes`, du plus sombre au plus clair, et `eclat` : les poussières
+  // qui montent), rouge sombre face au boss. `parallaxe` : part du mouvement
+  // de la salle que suit le vide (0 : immobile, 1 : collé à la salle) ;
+  // `echelle` : taille des volutes (px) ; `agitation` : vitesse en plus en combat.
+  // `actif: false` (ou ?post=0 dans l'adresse) : l'ancien aplat `ecran.fond`.
+  vide: {
+    actif: true,
+    parallaxe: 0.35,
+    echelle: 150,
+    trame: 0.45, // lisière tramée entre deux tons (0 : aplats sans trame, 1 : tout tramé)
+    agitation: 1.4,
+    // Une palette par étage (la dernière sert ensuite). Pour l'instant, la
+    // même partout : les couleurs du menu (noir profond, vert néon de l'interface)
+    palettes: [{ nom: 'menu', couleurs: ['#040406', '#06100b', '#0a1b12', '#0f2c1c', '#17482c'], eclat: '#3dff7f' }],
+    // Essais gardés pour plus tard (à remettre dans `palettes`, une par étage) :
+    // { nom: 'abysse', couleurs: ['#07070d', '#0c1020', '#132038', '#1d3550', '#2f5a6e'], eclat: '#8fe6d0' },
+    // { nom: 'braise', couleurs: ['#0a0608', '#170c12', '#2a1420', '#43202a', '#6e3a34'], eclat: '#f6c17a' },
+    // { nom: 'orchidée', couleurs: ['#08060e', '#130c22', '#22123a', '#371a52', '#5a2a6e'], eclat: '#ff9ad8' },
+    // { nom: 'nuit', couleurs: ['#040509', '#080b16', '#0d1427', '#15203c', '#223860'], eclat: '#a8dcff' },
+    boss: { couleurs: ['#080406', '#140609', '#240a10', '#3a0f18', '#5a1620'], eclat: '#ff8a6a' },
+  },
+
+  // La salle : un rectangle d'herbe de `largeur` × `hauteur` tuiles, fermé par
+  // des murs (`murs` plus bas). Le mur du haut montre sa face (`face` px de
+  // haut, vue de trois quarts, déduite des bandes du gabarit) ; les autres ne
+  // montrent que leur dessus.
+  salle: { largeur: 30, hauteur: 20, tuile: 16, face: MURS_FACE },
+
+  joueur: {
+    // Dicehead (« Dicehead and Casino Asset Pack » de HungryGator) : cases de
+    // 32 × 32. Chaque planche : `images` par ligne, `fps`, et la ligne de
+    // chaque direction (face, dos, gauche, droite). Le repos n'existe que de
+    // face : dans les autres directions, il garde la 1re image de la marche.
+    // `echelle` : ses pixels sont affichés × echelle (1 = taille réelle).
+    // `bob` : l'arme descend d'un pixel une image sur deux (pour un héros qui sautille).
+    // Ancien héros : Snoblin, /sprites/heros (idle.png, walk.png : 3 lignes
+    // face, profil droite, dos ; echelle 2, pied [16, 23]).
+    case: 32,
+    echelle: 1,
+    pied: [16, 31], // point de l'image posé au sol
+    bob: false,
+    planches: {
+      repos: { image: 'repos', images: 5, fps: 7, lignes: { face: 0 } },
+      marche: { image: 'marche', images: 8, fps: 13, lignes: { face: 0, dos: 1, gauche: 2, droite: 3 } },
+      // `poids` : part de la roulade donnée à chaque image (les poses debout du
+      // début et de la fin sont brèves, le plongeon dure).
+      roulade: { image: 'roulade', images: 6, poids: [0.35, 0.8, 1.15, 1.15, 1.1, 0.7], lignes: { droite: 0, gauche: 1, dos: 2, face: 3 } },
+    },
+    vitesse: 112, // px/s (7 tuiles par seconde)
+    reactivite: 28, // plus c'est haut, plus il démarre et s'arrête net
+    rayon: 5, // cercle de collision autour des pieds
+    // Côtés vers lesquels il se tourne d'après la visée : dos si la visée est à
+    // moins de `dos` radians de la verticale vers le haut, face pour `face` vers le bas.
+    cones: { dos: 0.7, face: 0.85 },
+    // Roulade d'esquive : `distance` px parcourus en `duree` s (rapide au début,
+    // ralentit à la fin), invincible pendant les `invincible` premières
+    // secondes, puis `recuperation` avant la suivante. Il saute de `hauteur` px
+    // (l'animation du pack montre déjà le plongeon : petit saut en plus). Sans
+    // planche `roulade`, il fait un tour sur lui-même. Une roulade demandée un
+    // peu trop tôt (`tampon` s avant la fin) part dès qu'elle peut.
+    // `freinage` : 2 = démarre fort et freine tout du long, 4 = vitesse presque
+    // constante qui ne freine qu'à la fin.
+    roulade: { duree: 0.55, distance: 86, freinage: 3.5, invincible: 0.38, recuperation: 0.1, hauteur: 2, tampon: 0.12 },
+  },
+
+  // Ce qui vaut pour toutes les armes. `main` : où se tient la poignée par
+  // rapport aux pieds du héros (x vers le côté où il vise). `ranger` /
+  // `sortir` : secondes pour ranger l'arme au début d'une roulade (ou d'un
+  // changement d'arme) et la ressortir, avec un petit `rebond` (part de taille
+  // en plus au milieu de la sortie).
+  // `couleurs` : au chargement, chaque couleur de la planche d'une arme
+  // (à gauche) devient celle du héros (à droite) : peau des mains et contour
+  // noir. Dicehead n'a pas de mains dessinées : blanches comme le dé, ombres
+  // gris-vert et gris-violet comme ses côtés, contour violet très sombre.
+  // (Snoblin : '#f5d094' → '#ad99ac'.) `contour` : liseré extérieur d'un
+  // pixel (le blanc de Dicehead), ajouté après la réduction (`taille` de chaque arme).
+  maniement: {
+    // Recharge des armes sans animation de recharge : l'arme se lève de
+    // `angle` radians (et descend de `baisse` px), en douceur, pendant
+    // `monte` puis redescend pendant `descend` (parts de la recharge).
+    recharge: { angle: 0.32, baisse: 1, monte: 0.25, descend: 0.3 },
+    main: [6, -8],
+    ranger: 0.07,
+    sortir: 0.14,
+    rebond: 0.18,
+    // Idle commun à toutes les armes, quand le héros est à l'arrêt et qu'il ne
+    // tire ni ne recharge depuis `attente` s : l'arme respire avec lui (elle
+    // suit la tête de Dicehead dans son animation de repos, 1 px) et un reflet
+    // traverse le métal toutes les `periode` s.
+    idle: {
+      attente: 0.4,
+      // l'arme se balance doucement autour de la main (radians, secondes)
+      balance: { angle: 0.07, periode: 2.2 },
+      reflet: { periode: 7, duree: 0.55, largeur: 2, pente: 0.6, couleur: 'rgba(255, 255, 255, 0.9)' },
+      // étincelle au bout du canon quand le reflet y arrive (secondes)
+      etincelle: { duree: 0.35, couleur: '#ffffff' },
+    },
+    contour: '#ffffff',
+    couleurs: {
+      '#f5d094': '#ffffff', // pistolet : peau
+      '#ffdca3': '#ffffff', // fusils : peau claire
+      '#cda372': '#c7dcd0',
+      '#da9a5b': '#c7dcd0',
+      '#89411f': '#7f708a', // peau dans l'ombre
+      '#000000': '#2e222f', // contours noirs
+      '#060608': '#2e222f',
+      '#050506': '#2e222f',
+      '#040405': '#2e222f',
+      '#030305': '#2e222f',
+      '#0a0a09': '#2e222f',
+    },
+  },
+
+  // Les armes, dans l'ordre des touches 1, 2, 3, 4 (molette : suivante /
+  // précédente). Chaque arme : `image`, `case` (taille d'une image de la
+  // planche), `pivot` = la poignée dans la case (l'arme tourne autour),
+  // `bouche` = le bout du canon, `taille` (réduction), `images` (facultatif :
+  // animations de la planche, [ligne, nombre, images/s]). Sans animation de
+  // recharge, l'arme se lève en tournant pendant la recharge.
+  // `cadence` : délai mini entre deux tirs en cliquant vite ; `maintenu` :
+  // délai en gardant le bouton enfoncé (égal à `cadence` = arme automatique).
+  // `dispersion` en radians, `recul` et `secousse` en px, `portee` en px.
+  armes: [
+    {
+      nom: 'Pistolet',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/pistolet.png', // sans les mains (scripts/extraire-icones.py) : mallette, panneau, au sol
+      place: [3, 2], // cases occupées dans la mallette (largeur × hauteur)
+      rang: 0, // 0 : arme de départ ; 1 à 3 : trouvée dans les trésors (rang ≤ étage + 1)
+      // « Gun-Sprite-Sheet » : cases de 48 × 32, ligne 0 = tir (7 images),
+      // 1 = recharge (16), 2 = repos (4).
+      image: '/sprites/pistolet/pistolet.png',
+      case: [48, 32],
+      pivot: [19, 17],
+      bouche: [36, 10],
+      images: { tir: [0, 7, 40], recharge: [1, 16], repos: [2, 1, 1] }, // repos : image fixe, l'idle est commun (maniement.idle)
+      taille: 0.85,
+      chargeur: 8,
+      recharge: 1.1,
+      cadence: 0.13,
+      maintenu: 0.26,
+      degats: 5,
+      vitesseBalle: 330,
+      portee: 460,
+      dispersion: 0.05,
+      recul: 2.5,
+      secousse: 1.6,
+    },
+    // Armes de « guns » (scripts/extraire-guns.py) : taille de pixel d'origine,
+    // main dessinée sur la poignée ; animation de recharge quand le pack en a une.
+    // (Les « other guns » du pack ne sont pas gardées.)
+    {
+      nom: 'Colt M1911',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/colt.png',
+      place: [2, 2],
+      rang: 1,
+      image: '/sprites/guns/colt.png',
+      case: [35, 39],
+      pivot: [19, 14],
+      bouche: [32, 10],
+      images: { recharge: [1, 22] },
+      chargeur: 7,
+      recharge: 1.1,
+      cadence: 0.12,
+      maintenu: 0.24,
+      degats: 7,
+      vitesseBalle: 340,
+      portee: 460,
+      dispersion: 0.04,
+      recul: 2.5,
+      secousse: 1.6,
+    },
+    {
+      nom: 'FN 509',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/fn509.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/fn509.png',
+      case: [47, 43],
+      pivot: [17, 11],
+      bouche: [38, 8],
+      images: { recharge: [1, 23] },
+      chargeur: 17,
+      recharge: 1.15,
+      cadence: 0.1,
+      maintenu: 0.2,
+      degats: 5,
+      vitesseBalle: 340,
+      portee: 460,
+      dispersion: 0.05,
+      recul: 2,
+      secousse: 1.3,
+    },
+    {
+      nom: 'Mauser C96',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/mauser.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/mauser.png',
+      case: [50, 50],
+      pivot: [25, 32],
+      bouche: [40, 27],
+      images: { recharge: [1, 27] },
+      chargeur: 10,
+      recharge: 1.35,
+      cadence: 0.13,
+      maintenu: 0.13,
+      degats: 6,
+      vitesseBalle: 360,
+      portee: 480,
+      dispersion: 0.07,
+      recul: 2.5,
+      secousse: 1.5,
+    },
+    {
+      nom: 'Mk25',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/mk25.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/mk25.png',
+      case: [28, 18],
+      pivot: [6, 10],
+      bouche: [25, 6],
+      chargeur: 15,
+      recharge: 1.1,
+      cadence: 0.11,
+      maintenu: 0.22,
+      degats: 6,
+      vitesseBalle: 340,
+      portee: 460,
+      dispersion: 0.05,
+      recul: 2,
+      secousse: 1.4,
+    },
+    {
+      nom: 'A205 silencieux',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/a205.png',
+      place: [4, 2],
+      rang: 2,
+      image: '/sprites/guns/a205.png',
+      case: [53, 53],
+      pivot: [21, 16],
+      bouche: [45, 12],
+      images: { recharge: [1, 28] },
+      chargeur: 20,
+      recharge: 1.4,
+      cadence: 0.1,
+      maintenu: 0.2,
+      degats: 6,
+      vitesseBalle: 360,
+      portee: 480,
+      dispersion: 0.03,
+      recul: 1.5,
+      secousse: 0.8,
+      son: 'sourd',
+    },
+    {
+      nom: 'Revolver Colt',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/revolver-colt.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/revolver-colt.png',
+      case: [27, 18],
+      pivot: [5, 10],
+      bouche: [24, 4],
+      chargeur: 6,
+      recharge: 1.6,
+      cadence: 0.2,
+      maintenu: 0.38,
+      degats: 12,
+      vitesseBalle: 380,
+      portee: 520,
+      dispersion: 0.02,
+      recul: 3.5,
+      secousse: 2.4,
+      son: 'lourd',
+    },
+    {
+      nom: 'MAC-10',
+      famille: 'pm', // (planque : carton des pistolets mitrailleurs)
+      icone: '/sprites/guns/icones/mac.png',
+      place: [4, 2],
+      rang: 2,
+      image: '/sprites/guns/mac.png',
+      case: [53, 44],
+      pivot: [20, 16],
+      bouche: [39, 11],
+      images: { recharge: [1, 41] },
+      chargeur: 32,
+      recharge: 1.6,
+      cadence: 0.055,
+      maintenu: 0.055,
+      degats: 3,
+      vitesseBalle: 330,
+      portee: 400,
+      dispersion: 0.16,
+      recul: 1.5,
+      secousse: 1.2,
+    },
+    {
+      nom: 'Vector',
+      famille: 'pm', // (planque : carton des pistolets mitrailleurs)
+      icone: '/sprites/guns/icones/vector.png',
+      place: [4, 2],
+      rang: 2,
+      image: '/sprites/guns/vector.png',
+      case: [54, 44],
+      pivot: [27, 23],
+      bouche: [48, 19],
+      images: { recharge: [1, 22] },
+      chargeur: 25,
+      recharge: 1.4,
+      cadence: 0.06,
+      maintenu: 0.06,
+      degats: 3,
+      vitesseBalle: 350,
+      portee: 440,
+      dispersion: 0.1,
+      recul: 1.5,
+      secousse: 1.1,
+    },
+    {
+      nom: 'Prototype',
+      famille: 'pm', // (planque : carton des pistolets mitrailleurs)
+      icone: '/sprites/guns/icones/idk.png',
+      place: [4, 2],
+      rang: 2,
+      image: '/sprites/guns/idk.png',
+      case: [34, 20],
+      pivot: [9, 12],
+      bouche: [31, 8],
+      chargeur: 24,
+      recharge: 1.4,
+      cadence: 0.08,
+      maintenu: 0.08,
+      degats: 4,
+      vitesseBalle: 390,
+      portee: 480,
+      dispersion: 0.07,
+      recul: 2,
+      secousse: 1.4,
+    },
+    {
+      nom: 'AR',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/ar.png',
+      place: [5, 2],
+      rang: 3,
+      image: '/sprites/guns/ar.png',
+      case: [50, 21],
+      pivot: [15, 12],
+      bouche: [47, 9],
+      chargeur: 30,
+      recharge: 1.5,
+      cadence: 0.09,
+      maintenu: 0.09,
+      degats: 5,
+      vitesseBalle: 410,
+      portee: 560,
+      dispersion: 0.05,
+      recul: 2.5,
+      secousse: 1.6,
+    },
+    {
+      nom: 'Mitrailleuse',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/lmg.png',
+      place: [5, 2],
+      rang: 3,
+      image: '/sprites/guns/lmg.png',
+      case: [45, 21],
+      pivot: [13, 12],
+      bouche: [42, 9],
+      chargeur: 80,
+      recharge: 2.6,
+      cadence: 0.07,
+      maintenu: 0.07,
+      degats: 4,
+      vitesseBalle: 400,
+      portee: 540,
+      dispersion: 0.12,
+      recul: 2,
+      secousse: 1.5,
+    },
+    {
+      nom: 'Winchester',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/winchester.png',
+      place: [5, 2],
+      rang: 2,
+      image: '/sprites/guns/winchester.png',
+      case: [64, 17],
+      pivot: [22, 10],
+      bouche: [55, 5],
+      images: { tir: [1, 11, 18] }, // pompe après chaque tir
+      chargeur: 6,
+      recharge: 1.9,
+      cadence: 0.75,
+      maintenu: 0.75,
+      degats: 4,
+      vitesseBalle: 330,
+      portee: 230,
+      dispersion: 0.24,
+      recul: 5,
+      secousse: 3.2,
+      plombs: 7,
+      son: 'chevrotine',
+    },
+    {
+      nom: 'Calibre .50',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/bmg.png',
+      place: [7, 2],
+      rang: 3,
+      image: '/sprites/guns/bmg.png',
+      case: [87, 53],
+      pivot: [28, 25],
+      bouche: [77, 22],
+      images: { recharge: [1, 43] },
+      chargeur: 3,
+      recharge: 2.2,
+      cadence: 0.9,
+      maintenu: 0.9,
+      degats: 90,
+      vitesseBalle: 700,
+      portee: 900,
+      dispersion: 0,
+      recul: 6,
+      secousse: 4.5,
+      son: 'lourd',
+    },
+    // Armes du « Basic gun pack » (scripts/extraire-basic-guns.py) : taille de
+    // pixel d'origine, main dessinée sur la poignée, pas d'animation de recharge.
+    // `balle` : couleur du tir (plasma, mousse) ; `douille: false` : pas de douille.
+    {
+      nom: 'G18',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/g18.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/g18.png',
+      case: [29, 20],
+      pivot: [8, 12],
+      bouche: [26, 4],
+      chargeur: 17,
+      recharge: 1.1,
+      cadence: 0.075,
+      maintenu: 0.075,
+      degats: 3,
+      vitesseBalle: 330,
+      portee: 420,
+      dispersion: 0.12,
+      recul: 1.5,
+      secousse: 1.1,
+    },
+    {
+      nom: 'G18 silencieux',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/g18-silencieux.png',
+      place: [4, 2],
+      rang: 1,
+      image: '/sprites/guns/g18-silencieux.png',
+      case: [39, 19],
+      pivot: [9, 11],
+      bouche: [36, 6],
+      chargeur: 17,
+      recharge: 1.15,
+      cadence: 0.075,
+      maintenu: 0.075,
+      degats: 3,
+      vitesseBalle: 340,
+      portee: 440,
+      dispersion: 0.09,
+      recul: 1.2,
+      secousse: 0.7,
+      son: 'sourd',
+    },
+    {
+      nom: 'G18 tactique',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/g18-tac.png',
+      place: [5, 2],
+      rang: 2,
+      image: '/sprites/guns/g18-tac.png',
+      case: [48, 21],
+      pivot: [18, 13],
+      bouche: [45, 8],
+      chargeur: 33,
+      recharge: 1.4,
+      cadence: 0.07,
+      maintenu: 0.07,
+      degats: 3,
+      vitesseBalle: 360,
+      portee: 480,
+      dispersion: 0.05,
+      recul: 1.2,
+      secousse: 0.8,
+      son: 'sourd',
+    },
+    {
+      nom: 'P320',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/p320.png',
+      place: [2, 2],
+      rang: 1,
+      image: '/sprites/guns/p320.png',
+      case: [22, 19],
+      pivot: [5, 11],
+      bouche: [19, 5],
+      chargeur: 12,
+      recharge: 1.0,
+      cadence: 0.11,
+      maintenu: 0.22,
+      degats: 6,
+      vitesseBalle: 340,
+      portee: 460,
+      dispersion: 0.04,
+      recul: 2,
+      secousse: 1.3,
+    },
+    {
+      nom: 'Auto silencieux',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/auto-silencieux.png',
+      place: [4, 2],
+      rang: 2,
+      image: '/sprites/guns/auto-silencieux.png',
+      case: [34, 20],
+      pivot: [6, 10],
+      bouche: [31, 5],
+      chargeur: 18,
+      recharge: 1.3,
+      cadence: 0.08,
+      maintenu: 0.08,
+      degats: 4,
+      vitesseBalle: 350,
+      portee: 460,
+      dispersion: 0.06,
+      recul: 1.3,
+      secousse: 0.8,
+      son: 'sourd',
+    },
+    {
+      nom: 'Desert Eagle',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/deagle.png',
+      place: [3, 2],
+      rang: 2,
+      image: '/sprites/guns/deagle.png',
+      case: [28, 20],
+      pivot: [6, 12],
+      bouche: [25, 6],
+      chargeur: 7,
+      recharge: 1.5,
+      cadence: 0.22,
+      maintenu: 0.4,
+      degats: 15,
+      vitesseBalle: 400,
+      portee: 540,
+      dispersion: 0.03,
+      recul: 4,
+      secousse: 2.8,
+      son: 'lourd',
+    },
+    {
+      nom: 'Desert Eagle laser',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/deagle-laser.png',
+      place: [3, 2],
+      rang: 2,
+      image: '/sprites/guns/deagle-laser.png',
+      case: [28, 21],
+      pivot: [6, 13],
+      bouche: [25, 7],
+      chargeur: 7,
+      recharge: 1.5,
+      cadence: 0.22,
+      maintenu: 0.4,
+      degats: 15,
+      vitesseBalle: 420,
+      portee: 620,
+      dispersion: 0,
+      recul: 4,
+      secousse: 2.8,
+      son: 'lourd',
+    },
+    {
+      nom: 'Chippa Rhino',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/rhino.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/rhino.png',
+      case: [31, 19],
+      pivot: [5, 11],
+      bouche: [28, 6],
+      chargeur: 6,
+      recharge: 1.7,
+      cadence: 0.18,
+      maintenu: 0.34,
+      degats: 13,
+      vitesseBalle: 390,
+      portee: 520,
+      dispersion: 0.02,
+      recul: 3.5,
+      secousse: 2.4,
+      son: 'lourd',
+    },
+    {
+      nom: 'Rhino tactique',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/rhino-tac.png',
+      place: [4, 2],
+      rang: 3,
+      image: '/sprites/guns/rhino-tac.png',
+      case: [40, 19],
+      pivot: [7, 10],
+      bouche: [37, 8],
+      chargeur: 6,
+      recharge: 1.4,
+      cadence: 0.15,
+      maintenu: 0.28,
+      degats: 18,
+      vitesseBalle: 420,
+      portee: 600,
+      dispersion: 0.01,
+      recul: 3.5,
+      secousse: 2.6,
+      son: 'lourd',
+    },
+    {
+      nom: 'PPG-22 plasma',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/ppg22.png',
+      place: [3, 2],
+      rang: 2,
+      image: '/sprites/guns/ppg22.png',
+      case: [24, 22],
+      pivot: [7, 14],
+      bouche: [21, 5],
+      chargeur: 14,
+      recharge: 1.2,
+      cadence: 0.14,
+      maintenu: 0.2,
+      degats: 8,
+      vitesseBalle: 260,
+      portee: 480,
+      dispersion: 0.03,
+      recul: 1.5,
+      secousse: 1.2,
+      son: 'plasma', balle: { couleur: '#7fe9ff', coeur: '#ffffff', eclat: '#bff6ff' }, douille: false,
+    },
+    {
+      nom: 'Gerf (mousse)',
+      famille: 'poing', // (planque : carton des armes de poing)
+      icone: '/sprites/guns/icones/gerf.png',
+      place: [3, 2],
+      rang: 1,
+      image: '/sprites/guns/gerf.png',
+      case: [25, 18],
+      pivot: [6, 10],
+      bouche: [22, 5],
+      chargeur: 6,
+      recharge: 1.3,
+      cadence: 0.2,
+      maintenu: 0.3,
+      degats: 2,
+      vitesseBalle: 220,
+      portee: 320,
+      dispersion: 0.06,
+      recul: 1,
+      secousse: 0.4,
+      son: 'mousse', balle: { couleur: '#ff9a2e', coeur: '#ffe2a8', eclat: '#ffd27a' }, douille: false,
+    },
+    {
+      nom: 'TMP',
+      famille: 'pm', // (planque : carton des pistolets mitrailleurs)
+      icone: '/sprites/guns/icones/tmp.png',
+      place: [3, 3],
+      rang: 2,
+      image: '/sprites/guns/tmp.png',
+      case: [26, 28],
+      pivot: [6, 10],
+      bouche: [23, 6],
+      chargeur: 30,
+      recharge: 1.4,
+      cadence: 0.05,
+      maintenu: 0.05,
+      degats: 3,
+      vitesseBalle: 340,
+      portee: 400,
+      dispersion: 0.15,
+      recul: 1.4,
+      secousse: 1.1,
+    },
+    {
+      nom: 'PPSh-41',
+      famille: 'pm', // (planque : carton des pistolets mitrailleurs)
+      icone: '/sprites/guns/icones/ppsh.png',
+      place: [4, 2],
+      rang: 2,
+      image: '/sprites/guns/ppsh.png',
+      case: [36, 18],
+      pivot: [11, 10],
+      bouche: [33, 5],
+      chargeur: 71,
+      recharge: 2.4,
+      cadence: 0.06,
+      maintenu: 0.06,
+      degats: 3,
+      vitesseBalle: 340,
+      portee: 440,
+      dispersion: 0.13,
+      recul: 1.5,
+      secousse: 1.2,
+    },
+    {
+      nom: 'ACR',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/acr.png',
+      place: [4, 2],
+      rang: 3,
+      image: '/sprites/guns/acr.png',
+      case: [41, 20],
+      pivot: [9, 12],
+      bouche: [38, 7],
+      chargeur: 30,
+      recharge: 1.5,
+      cadence: 0.085,
+      maintenu: 0.085,
+      degats: 5,
+      vitesseBalle: 420,
+      portee: 560,
+      dispersion: 0.045,
+      recul: 2.2,
+      secousse: 1.5,
+    },
+    {
+      nom: 'AUG',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/aug.png',
+      place: [4, 2],
+      rang: 3,
+      image: '/sprites/guns/aug.png',
+      case: [40, 19],
+      pivot: [13, 11],
+      bouche: [37, 7],
+      chargeur: 30,
+      recharge: 1.4,
+      cadence: 0.08,
+      maintenu: 0.08,
+      degats: 5,
+      vitesseBalle: 430,
+      portee: 580,
+      dispersion: 0.035,
+      recul: 2,
+      secousse: 1.4,
+    },
+    {
+      nom: 'PPG-36 plasma',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/ppg36.png',
+      place: [4, 2],
+      rang: 3,
+      image: '/sprites/guns/ppg36.png',
+      case: [34, 21],
+      pivot: [10, 13],
+      bouche: [31, 7],
+      chargeur: 40,
+      recharge: 1.6,
+      cadence: 0.075,
+      maintenu: 0.075,
+      degats: 5,
+      vitesseBalle: 300,
+      portee: 520,
+      dispersion: 0.05,
+      recul: 1.6,
+      secousse: 1.2,
+      son: 'plasma', balle: { couleur: '#7fe9ff', coeur: '#ffffff', eclat: '#bff6ff' }, douille: false,
+    },
+    {
+      nom: 'SR15',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/sr15.png',
+      place: [5, 2],
+      rang: 3,
+      image: '/sprites/guns/sr15.png',
+      case: [49, 22],
+      pivot: [17, 12],
+      bouche: [46, 10],
+      chargeur: 20,
+      recharge: 1.5,
+      cadence: 0.12,
+      maintenu: 0.2,
+      degats: 11,
+      vitesseBalle: 520,
+      portee: 700,
+      dispersion: 0.015,
+      recul: 2.8,
+      secousse: 1.9,
+    },
+    {
+      nom: 'Vintorez',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/vintorez.png',
+      place: [5, 2],
+      rang: 3,
+      image: '/sprites/guns/vintorez.png',
+      case: [44, 21],
+      pivot: [14, 12],
+      bouche: [41, 9],
+      chargeur: 20,
+      recharge: 1.6,
+      cadence: 0.1,
+      maintenu: 0.1,
+      degats: 8,
+      vitesseBalle: 460,
+      portee: 640,
+      dispersion: 0.03,
+      recul: 1.8,
+      secousse: 1,
+      son: 'sourd',
+    },
+    {
+      nom: 'KS-23',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/ks23.png',
+      place: [5, 2],
+      rang: 3,
+      image: '/sprites/guns/ks23.png',
+      case: [51, 18],
+      pivot: [11, 10],
+      bouche: [48, 4],
+      chargeur: 3,
+      recharge: 2,
+      cadence: 0.9,
+      maintenu: 0.9,
+      degats: 9,
+      vitesseBalle: 320,
+      portee: 240,
+      dispersion: 0.2,
+      recul: 6,
+      secousse: 4,
+      plombs: 5,
+      son: 'chevrotine',
+    },
+    {
+      nom: 'Trench gun',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/trench.png',
+      place: [6, 2],
+      rang: 2,
+      image: '/sprites/guns/trench.png',
+      case: [55, 18],
+      pivot: [13, 10],
+      bouche: [52, 5],
+      chargeur: 5,
+      recharge: 1.8,
+      cadence: 0.6,
+      maintenu: 0.6,
+      degats: 4,
+      vitesseBalle: 330,
+      portee: 230,
+      dispersion: 0.26,
+      recul: 4.5,
+      secousse: 3,
+      plombs: 6,
+      son: 'chevrotine',
+    },
+    {
+      nom: 'Barrett .50',
+      famille: 'fusil', // (planque : carton des fusils)
+      icone: '/sprites/guns/icones/barrett.png',
+      place: [6, 2],
+      rang: 3,
+      image: '/sprites/guns/barrett.png',
+      case: [58, 22],
+      pivot: [16, 13],
+      bouche: [55, 10],
+      chargeur: 10,
+      recharge: 2.4,
+      cadence: 0.45,
+      maintenu: 0.45,
+      degats: 45,
+      vitesseBalle: 680,
+      portee: 900,
+      dispersion: 0.01,
+      recul: 5,
+      secousse: 3.8,
+      son: 'lourd',
+    },
+  ],
+
+  // La mallette (jeu/mallette.js, rendu/mallette.js) : l'inventaire, façon
+  // attaché-case. Une grille de `colonnes` × `rangees` cases ; chaque arme
+  // ou objet y prend sa place (`place` des armes et des soins) et peut être
+  // tourné d'un quart de tour. Les armes portées sont celles de la mallette,
+  // numérotées dans l'ordre de lecture (de gauche à droite, de haut en bas).
+  // Ouverte, elle fige le jeu. Elle grandit (`agrandir` : cases en plus à
+  // chaque extension, en alternance, jusqu'à `max`) avec les extensions de
+  // la salle dorée et le boss de chaque étage ; selon sa largeur, elle change
+  // de modèle (`modeles` : à partir de `colonnes` colonnes). `case` : px
+  // d'une case (la mallette est ensuite agrandie d'un nombre entier de fois).
+  // `ouverture` / `fermeture` : durée des animations 3D, en s.
+  mallette: {
+    colonnes: 7,
+    rangees: 4,
+    agrandir: [[2, 0], [0, 1]], // +2 colonnes, puis +1 rangée, puis…
+    max: [12, 7],
+    case: 10,
+    depart: ['Pistolet'],
+    ouverture: 1.05,
+    fermeture: 0.45,
+    portee: 26, // px : on peut prendre un objet posé au sol à cette distance
+    inclinaison: [0.07, 0.05], // rad : la mallette ouverte penche vers la souris (lacet, tangage)
+    // Ouverte, elle « respire » : oscillations à peine visibles (rad) du lacet,
+    // du tangage et du couvercle, périodes en s (différentes : jamais en phase)
+    respiration: { lacet: 0.012, vue: 0.01, couvercle: 0.02, periodes: [6.1, 4.7, 3.9] },
+    // La petite mallette du HUD (ligne CASE, sous LIFE) : elle balance comme
+    // le dé prêt dans son coin (lacet autour de `lacet`, ± `balance`, et un
+    // peu de tangage), sa barre montre les cases prises et libres
+    hud: { lacet: 0.45, balance: 0.25, tangage: 0.12 },
+    modeles: [
+      { nom: 'Attaché-case', colonnes: 0, couleurs: { corps: '#36423d', clair: '#5a6b63', sombre: '#1f2724', metal: '#b9c6bf', metalSombre: '#6f7d76', mousse: '#121817', alveole: '#19211f', ligne: '#0b0f0e', occupe: '#1f2c28' } },
+      { nom: 'Valise militaire', colonnes: 9, sangles: true, couleurs: { corps: '#4b5a2f', clair: '#6d7f45', sombre: '#2c351b', metal: '#c9c2a0', metalSombre: '#7b7559', mousse: '#15180f', alveole: '#1c2114', ligne: '#0b0d07', occupe: '#262e1a', sangle: '#5b3c26', sangleClair: '#7d5636' } },
+      { nom: 'Malle blindée', colonnes: 11, coins: true, pochoir: true, couleurs: { corps: '#363d30', clair: '#4f5847', sombre: '#1d221a', metal: '#c3c8c6', metalSombre: '#757c7a', mousse: '#0f110e', alveole: '#161a14', ligne: '#080907', occupe: '#20261c', pochoir: '#8d9580' } }, // vert armée sombre, ferrures argent
+    ],
+  },
+  // Objets de soin, rangés dans la mallette et utilisés depuis elle
+  // Dessinés en 3D (modèles du pack « Retro PSX Horror Healing Items » :
+  // scripts/extraire-soins-re.py, rendu/soins3d.js). Effets : `soin` (crans
+  // de LIFE), `jauge` (part de la jauge du dé), `pvMax` (crans de LIFE max).
+  // Herbes à la façon de Resident Evil : posées dans certaines salles
+  // (`herbes`), on les combine dans la mallette en posant l'une sur l'autre
+  // (`melanges` : [herbe, herbe, résultat], dans un sens ou dans l'autre).
+  soins: {
+    spray: { nom: 'Spray', texte: 'Soigne 1 cran de LIFE', soin: 1, place: [1, 2] },
+    trousse: { nom: 'Trousse', texte: 'Soigne toute la LIFE', soin: 99, place: [2, 2] },
+    // `vitesse` : la marche accélérée (`fois`) pendant `duree` s
+    seringue: { nom: 'Seringue', texte: 'Soigne 1 cran · marche +35 % 15 s', soin: 1, vitesse: { fois: 1.35, duree: 15 }, place: [2, 1] },
+    herbeVerte: { nom: 'Herbe verte', texte: 'Soigne 1 cran · se combine', soin: 1, place: [1, 2] },
+    herbeRouge: { nom: 'Herbe rouge', texte: 'Seule, rien · a combiner', place: [1, 2] },
+    herbeBleue: { nom: 'Herbe bleue', texte: 'Jauge du de +50 % · se combine', jauge: 0.5, place: [1, 2] },
+    melangeVV: { nom: 'Melange vert', texte: 'Soigne 2 crans', soin: 2, place: [2, 2] },
+    melangeVR: { nom: 'Melange vert rouge', texte: 'Soigne toute la LIFE', soin: 99, place: [2, 2] },
+    melangeVB: { nom: 'Melange vert bleu', texte: 'Soigne 1 cran · jauge pleine', soin: 1, jauge: 1, place: [2, 2] },
+    melangeBB: { nom: 'Melange bleu', texte: 'Jauge du de pleine', jauge: 1, place: [2, 2] },
+    melangeRB: { nom: 'Melange rouge bleu', texte: '+1 cran de LIFE max', pvMax: 1, place: [2, 2] },
+  },
+  // Accessoires d'arme (à la Resident Evil) : dans la mallette, on pose
+  // l'accessoire sur une arme pour l'y monter (un par `emplacement`) ; R sur
+  // l'arme le retire. `dispersion` : facteur sur la dispersion de l'arme.
+  accessoires: {
+    laser: { nom: 'Laser', texte: 'Tir plus precis · a poser sur une arme', emplacement: 'dessous', dispersion: 0.4, place: [1, 1] },
+  },
+  melanges: [
+    ['herbeVerte', 'herbeVerte', 'melangeVV'],
+    ['herbeVerte', 'herbeRouge', 'melangeVR'],
+    ['herbeVerte', 'herbeBleue', 'melangeVB'],
+    ['herbeBleue', 'herbeBleue', 'melangeBB'],
+    ['herbeRouge', 'herbeBleue', 'melangeRB'],
+  ],
+  // Herbes en pot dans les salles de combat : `chance` qu'une salle en ait
+  // une (posée près d'un mur), puis le tirage de sa couleur (poids)
+  herbes: { chance: 0.35, poids: { herbeVerte: 6, herbeRouge: 2.5, herbeBleue: 2 } },
+  // Ce qu'on trouve : dans chaque trésor, une arme (pas encore vue dans la
+  // partie, de rang ≤ étage + 1) et un soin (`trousse` : chance que ce soit
+  // une trousse, `seringue` : que ce soit une seringue, sinon un spray) ;
+  // après un combat, `soinCombat` : chance qu'un spray tombe.
+  // `accessoire` : chance qu'un trésor ait aussi un accessoire (un carton de plus)
+  butin: { trousse: 0.3, seringue: 0.25, soinCombat: 0.12, accessoire: 0.5 },
+
+  // Cartons (jeu/carton.js, rendu/carton.js ; modèles 3D de T4Kum) : dans les
+  // salles au trésor et la salle dorée, chaque objet est dans un carton. On
+  // le crève en tirant dessus (`pv` : dégâts qu'il encaisse) ou on l'ouvre
+  // avec la touche d'action. `modeles` : numéros des modèles tirés au sort
+  // selon l'objet (scripts/extraire-cartons.py : 0 plat, 1 cube, 2 long, 3
+  // moyen, 4 colonne, 5 très plat, 6 grand cube, 7 large et plat).
+  cartons: { pv: 14, modeles: { arme: [6, 3], soin: [1, 3], petit: [0, 5, 1] } },
+
+  // La planque (jeu/planque.js, rendu/planque.js) : la salle où commence la
+  // partie, hors de l'étage (le dé de destin garde son rôle : il fixe les
+  // portes de la 1re salle de l'étage). On y essaie des armes sur le stand de
+  // tir (un présentoir : les armes de rang ≤ étage + 1, qu'on fait défiler
+  // avec les touches arme suivante / précédente ; l'arme essayée est rendue
+  // en partant), puis on descend par la trappe. La même trappe s'ouvre dans
+  // la salle du boss vaincu : on part quand on veut. `entreEtages` : elle
+  // ramène à la planque (sinon droit à l'étage suivant). `ciel` : éclairage
+  // d'intérieur [r, v, b, désaturation]. `chute` : hauteur (px) d'où le
+  // héros tombe en arrivant.
+  planque: {
+    nom: 'PLANQUE',
+    entreEtages: true,
+    ciel: [0.74, 0.7, 0.8, 0.12],
+    chute: 90,
+  },
+
+  // Menu pause (rendu/pause.js), d'après « Simple Pause Menu for Gamemaker »
+  // de jasontomlee (CC BY 4.0).
+  // Interface « agent secret » : police par défaut de tous les textes
+  // (rendu/texte.js : 'codec', 'hud', 'munitions' — polices MGS1 — ou
+  // 'fibberish', l'ancienne) et le vert néon des mises en valeur.
+  // `projection` : fond des panneaux (fiche de la mallette, arme en main),
+  // façon écran projeté (rendu/projection.js) — opacité du fond, lignes de
+  // balayage (opacité), bande claire qui descend (opacité, période en s).
+  interface: {
+    police: 'codec',
+    vert: '#3dff7f',
+    vertSombre: '#0f4f2a',
+    nom: 'MR. DICE',
+    projection: { opacite: 0.58, couleur: '#3dff7f', lignes: 0.045, bande: 0.07, balayage: 4.5 },
+  },
+
+  pause: {
+    fond: '#040406',
+    voile: 0.95, // opacité du fond sur le jeu figé
+    couleur: '#ffffff',
+    ombre: '#000000',
+    gris: [235, 96, 72, 52], // clarté de l'option choisie, puis à 1, 2 et 3 crans
+    base: 2, // agrandissement du texte des options (police MGS1 : petite)
+    grand: 1.5, // taille de l'option choisie (fois `base`)
+    ecart: 5, // px entre deux options
+    retrait: 6, // décalage à droite de l'option choisie
+    gauche: 0.3, // position de la liste (part de la largeur)
+    hauteur: 0.42, // hauteur où se tient l'option choisie (part de la hauteur)
+    vitesse: 14, // glissement de la liste
+    vitesseFondu: 16,
+    // Écran des touches (rendu/ecran-touches.js, touches « Simple Keys »)
+    touches: { gauche: 0.14, colonnes: 0.63, ecartColonnes: 76, ecart: 4, hauteur: 0.16, grand: 1 }, // grand : la ligne choisie ne grossit pas (elle passe au vert)
+  },
+
+  // Fumées et poussière (planches « Smoke Effect 01 » et « Smoke N Dust 03 »,
+  // copiées par scripts/extraire-murs-effets.py). Chaque planche : `case`,
+  // `images`, `fps`, `ancre` (point posé au sol, dans la case) ; `gauche` : la
+  // fumée part vers la gauche dans l'image (retournée selon le mouvement).
+  // `poussiere` : quel effet à quel moment ; `pas` = secondes entre deux
+  // bouffées en marchant (0 = aucune) ; `opacite` des petites bouffées de pas.
+  effets: {
+    pas: { image: '/sprites/effets/pas.png', case: [32, 16], images: 7, fps: 16, ancre: [16, 15] },
+    elan: { image: '/sprites/effets/elan.png', case: [48, 32], images: 8, fps: 20, ancre: [30, 31], gauche: true },
+    freinage: { image: '/sprites/effets/freinage.png', case: [64, 64], images: 7, fps: 15, ancre: [42, 47], gauche: true },
+    bouffee: { image: '/sprites/effets/bouffee.png', case: [32, 32], images: 6, fps: 16, ancre: [18, 25], gauche: true },
+  },
+  poussiere: { pas: 0.32, opacitePas: 0.75, depart: 'elan', departVertical: 'bouffee', atterrissage: 'freinage' },
+
+  // Mannequin d'entraînement : cases de 80 × 48, IDLE (1), HIT (7 : la
+  // première est la silhouette blanche du coup), BREAKING (9).
+  // La cible d'entraînement : le zombie de « Moutons de poussière »
+  // (ZombiePack_FREE, planches de 6 images de 64 × 64, tourné vers la gauche).
+  // Il se tourne vers le héros, flashe en blanc quand il est touché, s'effondre
+  // à 0 PV (mort.png) puis se relève (la même planche à l'envers).
+  mannequin: {
+    nom: 'Zombie',
+    contour: '#ffffff', // liseré autour (null = aucun)
+    case: [64, 64],
+    pied: [31, 48], // sous les pieds, dans la case
+    versGauche: true, // sens du dessin d'origine
+    pv: 100,
+    reparation: 3, // secondes à terre avant de se relever
+    corps: [-9, -29, 18, 29], // boîte touchée par les balles : x, y (depuis le pied), largeur, hauteur
+    rayon: 7, // cercle de collision au sol (le joueur ne le traverse pas)
+    hauteur: 31, // pour placer la barre de vie et les dégâts
+    ombre: [22, 6],
+    planches: {
+      repos: { image: '/sprites/zombie/repos.png', images: 6, fps: 6 },
+      mort: { image: '/sprites/zombie/mort.png', images: 6, fps: 12 },
+    },
+    releve: 10, // images / s quand il se relève
+    flash: 0.07, // s de flash blanc à chaque balle
+    touche: 0.15, // s de recul après une balle
+    eclats: ['#2ea082', '#266869', '#5c3841', '#402a33'], // morceaux qui volent
+    mort: 'Mort !',
+  },
+
+
+  // Caméra : elle suit le joueur et glisse vers le viseur (part `visee` de
+  // l'écart joueur → viseur), comme dans les twin-sticks. `lissage` : plus
+  // c'est haut, plus elle colle.
+  camera: { visee: 0.3, lissage: 9 },
+
+  // Vie du héros (en cœurs) : invincible un moment après un coup, repoussé.
+  vie: { pv: 3, invincible: 1.0, recul: 160 },
+
+  // Ennemis du pack Dicehead (HungryGator). `corps` : boîte touchée par les
+  // balles [x, y, l, h] depuis les pieds ; `rayon` : cercle au sol (contact
+  // et écartement) ; `contact` : dégâts quand il touche le héros.
+  ennemis: {
+    // Élites : un ennemi ordinaire sur ~12 à l’étage 1 (+4 points par étage,
+    // 35 % au plus), liseré rouge, plus solide et plus vif ; la bouteille
+    // élite lance toujours un éventail (de 5 bulles dès l'étage 2).
+    elite: { chance: 0.08, parEtage: 0.04, max: 0.35, pv: 2.5, vitesse: 1.3, tir: 0.75, couleur: '#ff2e4c' },
+    jeton: {
+      nom: 'Jeton', pv: 18, vitesse: 74, contact: 1, rayon: 7, corps: [-11, -28, 22, 28], case: 32, pied: [16, 31],
+      planches: { marche: { image: '/sprites/casino/Enemies/Poker_Chip/Poker_Chip_Chase.png', images: 8, fps: 12 }, mort: { image: '/sprites/casino/Enemies/Poker_Chip/Poker_Chip_Death.png', images: 5, fps: 12 } },
+      eclats: ['#ffffff', '#4aa3df', '#c9e6f5'],
+    },
+    // La bouteille garde ses distances et lance des bulles (elle clignote juste avant)
+    bouteille: {
+      nom: 'Bouteille', pv: 26, vitesse: 46, contact: 1, rayon: 6, corps: [-7, -30, 14, 30], case: 32, pied: [16, 31], distance: 95,
+      tir: { cadence: 1.9, vitesse: 108, rayon: 3, preavis: 0.4, eventail: 0.28 }, // à partir de l'étage 2 : trois bulles en éventail
+      planches: { repos: { image: '/sprites/casino/Enemies/Bottle/Bottle_Idle.png', images: 4, fps: 6 }, marche: { image: '/sprites/casino/Enemies/Bottle/Bottle_Chase.png', images: 6, fps: 10 }, mort: { image: '/sprites/casino/Enemies/Bottle/Bottle_Death.png', images: 3, fps: 10 } },
+      eclats: ['#7dd35a', '#3f8f3a', '#ffffff', '#b5562c'],
+    },
+    // Ennemis repris de « Moutons de poussière » (même comportement, adapté
+    // aux salles), à partir de l'étage 2 (`etage.nouveaux`). `regard` : sens
+    // où regarde le sprite (1 : droite, −1 : gauche), retourné selon sa marche ;
+    // `contour` : liseré d'un pixel ajouté au chargement (celui du jeu).
+    // Le zombie cracheur garde ses distances, tourne autour du héros et crache.
+    cracheur: {
+      contour: '#ffffff', nom: 'Zombie', pv: 24, vitesse: 44, contact: 1, rayon: 7, corps: [-9, -36, 18, 36], case: 64, pied: [31, 48], distance: 110, regard: -1,
+      tir: { cadence: 2.4, vitesse: 100, rayon: 3, preavis: 0.5, eventail: 0.25 },
+      planches: { marche: { image: '/sprites/zombie/marche.png', images: 6, fps: 7 }, tir: { image: '/sprites/zombie/attaque.png', images: 6, suite: [0, 1, 3, 4, 5] }, mort: { image: '/sprites/zombie/mort.png', images: 6, fps: 12 } },
+      eclats: ['#45b08c', '#2a6f57', '#c9e6d5'],
+    },
+    // Le squelette s'arrête, lève son épée pour viser (ligne rouge au sol),
+    // puis fonce. `charge` : recharge (s), preparation (visée, s), duree et
+    // vitesse de la ruée.
+    bondisseur: {
+      contour: '#ffffff', nom: 'Squelette', pv: 34, vitesse: 60, contact: 1, rayon: 7, corps: [-9, -36, 18, 36], case: 64, pied: [33, 48], regard: -1,
+      charge: { recharge: 2.6, preparation: 0.55, duree: 0.4, vitesse: 330, portee: 190 },
+      planches: { marche: { image: '/sprites/squelette/marche.png', images: 6, fps: 8 }, prepare: { image: '/sprites/squelette/attaque.png', images: 2 }, charge: { image: '/sprites/squelette/course.png', images: 6, fps: 16 } },
+      eclats: ['#e6dfcf', '#a89f8c', '#ffffff'],
+    },
+    // Le fantôme flotte à travers les murs en ondulant ; par moments il
+    // s'efface (`cache` s toutes les `visible` + `cache` s) : intouchable,
+    // inoffensif, et il file (`elan` ×).
+    fantome: {
+      contour: '#ffffff', nom: 'Fantome', pv: 16, vitesse: 52, contact: 1, rayon: 6, corps: [-8, -24, 16, 24], case: 32, pied: [16, 30], regard: -1,
+      spectre: { visible: 3, cache: 1.4, elan: 1.5, ondule: 0.45, frequence: 2.2, min: 0.28 },
+      planches: { marche: { image: '/sprites/fantome/marche.png', images: 6, fps: 12.5 } },
+      eclats: ['#cbdbfc', '#8f9fd8', '#ffffff'],
+    },
+    // Le boss de fin d'étage. Il enchaîne des attaques (préavis : il clignote),
+    // marche un peu entre deux, et change de phase à 66 % et 33 % de ses PV :
+    // il rugit (onde qui repousse, bulles effacées), puis attaque plus vite et
+    // plus fort. Phase 2 : il appelle des jetons ; phase 3 : spirale double,
+    // ruées en série. `vitesse` des bulles : px/s.
+    boss: {
+      nom: 'JETON GÉANT', pv: 650, vitesse: 40, contact: 1, rayon: 17, corps: [-26, -58, 52, 58], case: 64, pied: [32, 63],
+      phases: [0.66, 0.33],
+      marche: [1.1, 0.8, 0.5], // pause entre deux attaques, par phase
+      attaques: {
+        spirale: { duree: 3, cadence: [0.09, 0.07, 0.055], pas: 0.37, vitesse: 85, bras: [1, 2, 2] },
+        eventail: { salves: [3, 4, 5], ecart: 0.45, bulles: [5, 7, 7], angle: 0.95, vitesse: 120 },
+        ruee: { fois: [2, 3, 4], preavis: 0.55, duree: 0.5, vitesse: 270, eclats: [0, 8, 12] },
+        anneaux: { fois: [2, 3, 4], ecart: 0.65, bulles: 26, trou: 4, vitesse: 78 },
+        invocation: { jetons: [0, 2, 3], max: 4 },
+      },
+      preavis: 0.55,
+      rayonBulle: 4,
+      planches: { marche: { image: '/sprites/casino/Enemies/Poker_Chip_Boss/Boss_Chase.png', images: 8, fps: 8 } },
+      eclats: ['#ffffff', '#8b5fbf', '#d9c8ef'],
+    },
+  },
+  apparition: 0.8, // un ennemi met ce temps à apparaître (inoffensif)
+  bulles: { couleur: '#ff6b8a', coeur: '#ffd1dc' }, // tirs ennemis
+
+  // Étages : un plan de salles en grille, qu'on peut parcourir dans tous les
+  // sens (les salles vidées le restent). La 1re salle est un combat ; quand
+  // elle est vidée, le dé de destin fixe ses portes et le reste de l'étage
+  // est tiré au sort à partir d'elles. Le boss est dans la salle la plus
+  // éloignée ; le vaincre mène à l'étage suivant.
+  etage: {
+    salles: 8, // salles de l'étage 1 (départ et boss compris) ; +1 par étage
+    sallesMax: 12,
+    ennemis: 3, // ennemis d'un combat à 1 salle du départ ; +1 par salle d'écart, +2 par étage
+    bouteilles: 0.4, // part de bouteilles parmi les ennemis
+    // À partir de l'étage `etage` : `part` des ennemis sont tirés parmi ceux
+    // de Moutons de poussière (`poids`)
+    nouveaux: { etage: 2, part: 0.55, poids: { cracheur: 1, bondisseur: 1, fantome: 0.8 } },
+    pvParEtage: 0.3, // les ennemis ont +30 % de PV à chaque étage
+    tresors: 1, // salles au trésor par étage (une arme et un soin, cf. butin)
+    // Formes des salles (jeu/forme.js) et leurs chances relatives. Le départ
+    // et le boss sont toujours carrés ; les trésors n'ont pas de couloir ni
+    // d'anneau (leurs objets sont au milieu).
+    formes: { carre: 4, L: 2, couloir: 1.5, croix: 1.5, anneau: 1, piliers: 1.5 },
+  },
+
+  // Dé de destin (même physique que le dé de chance, autres couleurs). Lancé
+  // tout seul : à la fin de la 1re salle de l'étage, il fixe les portes ; à
+  // l'entrée des salles de combat suivantes, il fixe la difficulté.
+  destin: {
+    couleurs: { face: '#a8303f', bord: '#8a2535', coin: '#5e1828', un: '#f4d58d', pip: '#f4d58d' },
+    portes: [
+      { nom: 'UNE SEULE PORTE', texte: 'Un seul chemin', couleur: '#e0566c', portes: 1 },
+      { nom: 'DEUX PORTES', texte: 'Deux chemins', couleur: '#f1e6cf', portes: 2 },
+      { nom: 'TROIS PORTES', texte: 'Trois chemins', couleur: '#f1e6cf', portes: 3 },
+      { nom: 'QUATRE PORTES', texte: 'Quatre chemins', couleur: '#f1e6cf', portes: 4 },
+      { nom: 'CARTE', texte: 'Trois chemins · tout l’étage sur la carte', couleur: '#8fd3ff', portes: 3, revele: true },
+      { nom: 'PORTE DORÉE', texte: 'Quatre chemins · une salle dorée sur l’étage', couleur: '#f4d58d', portes: 4, doree: true },
+    ],
+    // Aucun bonus : 1 est le pire, 6 le moins grave
+    difficulte: [
+      { nom: 'EMBUSCADE', texte: '3 ennemis de plus · plus rapides', couleur: '#e0566c', ennemis: 3, vitesse: 1.25 },
+      { nom: 'ÉLITE', texte: '1 ennemi de plus · 2 élites', couleur: '#e0566c', ennemis: 1, elites: 2 },
+      { nom: 'RENFORTS', texte: '2 ennemis de plus', couleur: '#ffb347', ennemis: 2 },
+      { nom: 'NERVEUX', texte: '1 ennemi de plus · ils tirent plus vite', couleur: '#ffb347', ennemis: 1, tir: 0.7 },
+      { nom: 'VIGILANTS', texte: '1 ennemi de plus', couleur: '#f1e6cf', ennemis: 1 },
+      { nom: 'SANS SURPRISE', texte: 'Rien de plus', couleur: '#f1e6cf', ennemis: 0 },
+    ],
+  },
+
+  // Lancer de dé (touche F par défaut, voir jeu/de.js et rendu/de.js) : la
+  // jauge se remplit avec les dégâts infligés ; pleine, on peut lancer : un
+  // vrai dé en 3D roule à l'écran pendant que le monde ralentit ; la face du
+  // dessus donne un effet de `duree` secondes. Multiplicateurs : `vitesse` du
+  // héros, `cadence` (temps entre deux tirs : 0.5 = deux fois plus vite),
+  // `degats`, `recharge` (durée) ; `infini` : le chargeur ne baisse plus ;
+  // `remplir` / `vider` : le chargeur tout de suite.
+  de: {
+    charge: 200, // dégâts à infliger pour remplir la jauge du dé (un lancer la vide)
+    arete: 24, // côté du dé, en pixels
+    vue: 1.0, // angle de la vue au-dessus du plateau (0 : de face, 1.57 : de dessus)
+    ralenti: 0.3, // vitesse du monde pendant le lancer
+    voile: 0.35, // assombrissement pendant le lancer
+    arrivee: [0.5, 0.75], // où il s'arrête (part de l'écran)
+    lance: 330, // vitesse de départ (ajustée pour finir sur `arrivee`)
+    elan: 170, // vitesse vers le haut au départ
+    hauteurDepart: 26,
+    tours: 20, // vitesse de rotation au départ (radians/s)
+    gravite: 1150,
+    rebond: 0.42, // part de la vitesse gardée à chaque rebond
+    frottement: 0.74, // part de la vitesse au sol gardée à chaque rebond
+    glisse: 3.2, // freinage quand il roule au sol
+    arret: 34, // en dessous de cette vitesse, il bascule à plat
+    bascule: 0.32, // durée de la bascule finale (avec un petit balancement)
+    finRalenti: 0.55, // le ralenti dure encore ce temps après le résultat
+    envol: 1.45, // le dé part se ranger…
+    fin: 1.9, // … et y arrive
+    couleurs: { face: '#f2f0e5', bord: '#d6cfc2', coin: '#b9b0a3', un: '#e0566c' },
+    faces: [
+      { nom: 'PAS DE CHANCE', texte: 'Chargeur vidé · on recharge', couleur: '#e0566c', duree: 0, vider: true },
+      { nom: 'RECHARGE ÉCLAIR', texte: 'Chargeur plein · recharge ×3 · 8 s', couleur: '#8fd3ff', duree: 8, remplir: true, recharge: 1 / 3 },
+      { nom: 'PIEDS LÉGERS', texte: 'Vitesse +40 % · 8 s', couleur: '#7dff8a', duree: 8, vitesse: 1.4 },
+      { nom: 'GÂCHETTE FOLLE', texte: 'Cadence ×2 · 8 s', couleur: '#ffb347', duree: 8, cadence: 0.5 },
+      { nom: 'BALLES LOURDES', texte: 'Dégâts ×2 · 8 s', couleur: '#ff7aa2', duree: 8, degats: 2 },
+      { nom: 'JACKPOT !', texte: 'Tout à la fois · munitions infinies · 6 s', couleur: '#f4d58d', duree: 6, vitesse: 1.3, cadence: 0.6, degats: 1.5, infini: true, remplir: true },
+    ],
+  },
+
+  // Le sol : le générateur du premier jeu (src/rendu/sol.js) et son pack
+  // « Forgotten Memories » (tuiles de 16 px) : herbe claire, taches d'herbe
+  // moyenne et sombre, un peu de terre battue, touffes pliées par le vent.
+  sol: {
+    tuiles: '/sprites/sol/forgotten.png',
+    taille: 16,
+    case: 2,
+    terre: {
+      texture: [20, 0, 16],
+      chemins: { echelle: 4.5, seuil: 0.76, detail: { poids: 0.15, echelle: 2.5 } },
+    },
+    densite: { echelle: 7, min: 0.15, max: 1.9 },
+    nettoyages: 4,
+    niveaux: [
+      { gabarits: [0, 0], pleine: [20, 16], touffes: [20, 17, 48], semis: 0.3 },
+      { gabarits: [0, 10], pleine: [21, 16], touffes: [20, 20, 48], semis: 0.3, taches: { echelle: 6, seuil: 0.66, sel: 41 } },
+      { gabarits: [0, 20], pleine: [22, 16], touffes: [20, 23, 48], semis: 0.26, taches: { echelle: 4, seuil: 0.7, sel: 42 } },
+    ],
+    vent: {
+      pointes: [236, 204, 120],
+      direction: 0.35,
+      biais: 0.35,
+      balancement: { force: 0.9, vitesse: 1.6 },
+      rafales: { ecart: 520, vitesse: 110, largeur: 0.22, force: 2.6, ondulation: 0.012, lumiere: 0.5 },
+      ecarter: 3.6,
+      penchee: 3,
+    },
+    // Brins « shader » (rendu/prairie.js) : petits traits de 2-3 px semés sur
+    // l'herbe, un ton plus clair que le sol, penchés par le vent ci-dessus.
+    brins: {
+      pas: 3, // grille du semis (px) : plus petit = plus dense
+      densite: 0.85, // part des cases gardées là où les touffes sont pleines
+      touffes: { echelle: 26, seuil: 0.28 }, // taches denses / clairsemées
+      couleur: [226, 236, 160], // vers quoi on éclaircit
+      clair: 0.24, // corps du brin
+      pointe: 0.16, // pointe encore un peu plus claire
+      rafale: 0.22, // en plus quand une rafale passe
+      souplesse: 0.6, // penchée du brin par rapport à celle des touffes
+      penchee: 2, // penchée maximum (px)
+      marge: 4, // pas de brins tout contre le mur du haut
+    },
+    // Ombres de nuages qui glissent sur le pré (bord tramé)
+    nuages: {
+      echelle: 95, // taille des nuages (px)
+      couverture: 0.63, // seuil : plus haut = moins de nuages
+      fondu: 0.08, // largeur du bord tramé
+      vitesse: [6, 2.5], // px / s
+      couleur: [24, 34, 40],
+      opacite: 0.2,
+      periode: 512, // le ciel se répète tous les… px
+    },
+  },
+
+  // Lumière et post-traitement (src/rendu/lumiere.js, WebGL, repris du
+  // premier jeu) : posés sur le monde, sous l'interface. ?post=0 dans
+  // l'adresse coupe tout (pour comparer). Sans WebGL : rendu d'avant.
+  // `etages` : le ciel de chaque étage [r, v, b, désaturation] (le dernier
+  // vaut pour la suite) : plein jour, heure dorée, crépuscule, nuit. Plus il
+  // fait sombre, plus les lumières comptent. Rayons en px du jeu, couleurs
+  // [r, v, b] de 0 à 1.
+  lumiere: {
+    etages: [[1, 1, 1, 0], [1.04, 0.94, 0.82, 0], [0.82, 0.68, 0.78, 0.2], [0.5, 0.54, 0.76, 0.4]],
+    fond: [0.05, 0.07, 0.14], // les ombres de la nuit gardent ce bleu (jamais de noir)
+    teinte: 0.3,
+    halo: 0.08,
+    nuages: { force: 1, echelle: 230, vitesse: [9, 3.5] }, // ombres de nuages qui glissent
+    teinteOmbre: [0.66, 0.71, 0.86], // ce par quoi une ombre pleine multiplie la couleur
+    brume: { force: 0.2, couleur: [0.5, 0.58, 0.8], echelle: 90, vitesse: [6, 2.5] }, // la nuit seulement
+    joueur: { rayon: 130, couleur: [1, 0.88, 0.7], force: 1 },
+    eclair: { rayon: 26, couleur: [1, 0.84, 0.5], force: 1.1 }, // au bout du canon, à chaque tir
+    balle: { rayon: 24, couleur: [1, 0.8, 0.4], force: 0.6 },
+    bulle: { rayon: 26, couleur: [1, 0.42, 0.56], force: 0.6 },
+    elite: { rayon: 46, couleur: [1, 0.18, 0.28], force: 0.75 },
+    boss: { rayon: 110, couleur: [0.72, 0.5, 1], force: 0.8 },
+    objet: { rayon: 44, force: 0.8 },
+    porteDoree: { rayon: 80, couleur: [1, 0.82, 0.4], force: 0.9 },
+  },
+  // `bloom` : ce qui brille déborde en lueur douce (`blanc` : part du blanc
+  // ignorée, le héros et les jetons sont blancs). `etalonnage` : contraste en
+  // S, vibrance, ombres refroidies / lumières réchauffées. `vignette` : coins.
+  post: {
+    bloom: { seuil: 0.78, genou: 0.22, etalement: 1.6, passes: 2, force: 0.55, nuit: 0.95, blanc: 0.85 },
+    etalonnage: { contraste: 0.22, contrasteNuit: 0.5, vibrance: 0.18, ombres: [-0.012, 0.0, 0.035], lumieres: [0.035, 0.015, -0.025] },
+    vignette: 0.28,
+  },
+
+  // Murs : gabarit de salle du pack « Resurrected RPG » (Immunity), découpé
+  // par scripts/extraire-murs-effets.py → /sprites/murs/salle.png (193 × 147).
+  // Tranches, en pixels du gabarit : `cotes` = largeur des côtés gauche et
+  // droit ; `interieur` = colonnes [début, fin[ répétées en largeur ;
+  // `bandes` = lignes empilées pour le mur du haut (la 1re commence par le
+  // dessus du mur, haut de `dessus` px) ; `longCote` = lignes répétées le
+  // long des côtés ; `bas` = le rebord du bas.
+  // Bandes du gabarit : 0-16 dessus, 16-32 tranche du dessus, 32-48 corniche,
+  // 48-80 bande lisse, 80-129 briques moussues et herbe.
+  // Mur complet (plus haut) : bandes [[0, 129]].
+  murs: {
+    image: '/sprites/murs/salle.png',
+    cotes: [16, 16],
+    interieur: [16, 176],
+    bandes: MURS_BANDES,
+    dessus: 16,
+    longCote: [48, 128],
+    bas: [129, 147],
+  },
+};

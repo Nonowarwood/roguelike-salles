@@ -1,0 +1,10 @@
+« Dicehead and Casino Asset Pack » de HungryGator (https://hungrygator.itch.io/dicehead-and-casino-asset-pack),
+téléchargé par Noah le 4 déc. 2026.
+Licence : usage commercial et non commercial autorisé, modifications autorisées ; interdit de revendre ou de
+redistribuer les images, même modifiées ; interdit pour l'IA ou les NFT. Créditer « HungryGator » dans un projet commercial.
+=> Pas de dépôt public avec ces PNG.
+
+Player_Idle.png : 5 images de 32 × 32 (de face).
+Player_Movement.png : 8 × 4 (lignes : face, dos, gauche, droite).
+Player_Dodge_Roll.png : 6 × 4 (lignes : droite, gauche, dos, face).
+Les ennemis et le décor du pack sont rangés dans ../casino/ pour plus tard.
