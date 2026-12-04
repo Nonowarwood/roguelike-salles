@@ -9,7 +9,9 @@
 //  - presentoir { x, y, armes, i, ref } : une arme à essayer (m.essai), rendue
 //    en partant ; à portée, les touches arme suivante / précédente (E / A en
 //    AZERTY) font défiler ses armes ;
-//  - carton (jeu/carton.js) : un objet dedans, à crever ou à ouvrir.
+//  - carton (jeu/carton.js) : un objet dedans, à crever ou à ouvrir ;
+//  - decor { modele, x, y, lacet, bloc, corps } : un meuble du bureau
+//    (casiers, étagère…), qui arrête le héros et les balles.
 // Ceux qui ont un `bloc` [x0, y0, x1, y1] arrêtent le héros.
 // Touche d'action : celle de la mallette (main.js), comme pour prendre un objet.
 //
@@ -21,6 +23,7 @@ import { creerMasque } from './forme.js';
 import { particule, effet } from './particules.js';
 import { changerArme } from './arme.js';
 import { majCarton, ouvrirCarton, majSauts, TAILLES } from './carton.js';
+import { pourChaque, champ, rangerContexte } from './joueurs.js';
 
 // Plan de la planque (salle de 480 × 320) : la trappe au milieu, le stand
 // de tir à gauche (ligne au sol, cibles), à droite trois cartons ouverts, un
@@ -29,14 +32,73 @@ import { majCarton, ouvrirCarton, majSauts, TAILLES } from './carton.js';
 export const PLAN = {
   trappe: [240, 142],
   ligne: 100, // x de la ligne de tir
-  cibles: [[38, 86], [38, 164], [38, 242]],
+  cibles: [[40, 124], [40, 222]],
   cartons: [
     ['poing', 'ARMES DE POING', 'POING', 1, 312, 84, 0.45],
     ['pm', 'PISTOLETS MITRAILLEURS', 'PM', 3, 382, 84, -0.4],
     ['fusil', 'FUSILS ET FUSILS A POMPE', 'FUSILS', 3, 452, 84, 0.35],
   ],
   echelle: 1.45, // taille des cartons (×)
+  // Le bureau (rendu/bureau.js) : panneaux du mur du haut, de gauche à droite
+  // (96 px chacun), avec leurs décorations [modèle, dx depuis le milieu du
+  // panneau, hauteur du bas au-dessus du sol (px)]
+  murs: {
+    panneaux: [
+      ['mur', [['cadre1', -28, 36], ['cadre4', -9, 45], ['cadre3', 10, 34], ['cadre2', 29, 42]]],
+      ['murFenetre'],
+      ['murPorte'],
+      ['murFenetre'],
+      ['mur', [['liege', -22, 22]]],
+    ],
+  },
+  // Meubles posés au sol : [modèle, x, y (milieu de la base), lacet] ;
+  // y = 0 : collé au mur du haut. « carton » : un carton du jeu (le même que
+  // ceux des trésors, jeu/carton.js), son numéro de modèle en 5e.
+  meubles: [
+    ['casiers', 48, 0, 0],
+    ['casiersEmpiles', 166, 0, 0],
+    ['portemanteau', 296, 14, 0],
+    ['etagere', 454, 0, 0],
+    ['carton', 450, 294, 0.3, 6],
+    ['carton', 422, 304, -0.35, 1],
+    ['carton', 456, 262, 0.5, 3],
+    ['carton', 152, 302, 0.25, 7],
+  ],
+  // Le ventilateur de plafond (rendu/planque.js) : [x, y] de son point au
+  // sol (il pend `hauteur` px au-dessus), et sa lampe, la lumière de la pièce
+  ventilateur: { x: 214, y: 236, hauteur: 46, tours: 0.9 },
 };
+
+// Taille des meubles du bureau, en blocs de 16 px [largeur x, hauteur y,
+// profondeur z] (public/sprites/bureau/bureau.json, scripts/extraire-bureau.py)
+export const TAILLES_BUREAU = {
+  casiers: [2.658, 2.6404, 0.9567],
+  casiersEmpiles: [1.8408, 2.6404, 1.0084],
+  etagere: [3.0, 3.0, 0.5357],
+  portemanteau: [1.003, 2.9623, 1.003],
+};
+const SOL3D = 0.745; // profondeur au sol → px à l'écran (rendu/modele3d.js)
+const HAUT3D = 0.67; // hauteur → px à l'écran
+
+// Un meuble du bureau : `bloc` arrête le héros (sa base), `corps` arrête les
+// balles (tout ce qu'on voit de lui, hauteur comprise)
+export function nouveauDecor(modele, x, y, lacet = 0, carton = 0) {
+  const [l, h, p] = modele === 'carton' ? TAILLES[carton] : TAILLES_BUREAU[modele];
+  const demiL = (l * 16) / 2;
+  const demiP = (p * 16 * SOL3D) / 2;
+  if (y === 0) y = Math.ceil(demiP) + 1; // collé au mur du haut
+  const fin = modele === 'portemanteau' ? 0.3 : 1; // (un pied fin : on passe presque autour)
+  return {
+    sorte: 'decor',
+    modele,
+    carton,
+    x,
+    y,
+    lacet,
+    bloc: [x - demiL * fin, y - demiP * fin, x + demiL * fin, y + demiP * fin],
+    corps: [x - demiL * fin, y - demiP - h * 16 * HAUT3D, x + demiL * fin, y + demiP],
+  };
+}
 
 export const nouvelleTrappe = (x, y, apparait = false) => ({ sorte: 'trappe', x, y, ouverture: 0, cible: 0, apparition: apparait ? 0 : 1 });
 
@@ -65,9 +127,12 @@ export function creerPlanque(m, numero) {
     const r = (Math.max(T[0], T[2]) * 16 * P.echelle) / 2;
     meubles.push({ sorte: 'presentoir', famille, nom, court, carton, lacet, x, y, armes, i: 0, ref: armes[0] ?? null, t: Math.random() * 3, change: 0, bloc: [x - r * 0.8, y - r * 0.45, x + r * 0.8, y + r * 0.45] });
   }
+  for (const [modele, x, y, lacet, carton] of P.meubles) meubles.push(nouveauDecor(modele, x, y, lacet, carton));
   salle.meubles = meubles;
   // La jauge du dé est rendue telle quelle en partant (pas de dé chargé sur les cibles)
-  return { numero, planque: true, charge: m.charge, salles: new Map([[salle.cle, salle]]), cle: salle.cle, genere: true, revele: true };
+  rangerContexte(m);
+  const charges = Object.fromEntries(m.joueurs.map((P) => [P.id, P.charge]));
+  return { numero, planque: true, charges, salles: new Map([[salle.cle, salle]]), cle: salle.cle, genere: true, revele: true };
 }
 
 // Présentoir à portée : passe à l'arme suivante (sens = 1) ou précédente (−1)
@@ -92,10 +157,11 @@ function prise(M) {
   return null;
 }
 
-// Chaque image (après majSalle) : animations, meuble à portée, descente, chute
+// Chaque image (après majSalle) : animations des meubles (une fois), puis
+// pour chaque joueur : meuble à portée, descente, chute, collisions
 export function majMeubles(m, dt) {
-  const j = m.joueur;
   const meubles = m.salle.descr.meubles ?? [];
+  const descente = m.joueurs.some((P) => champ(m, P, 'descente'));
   for (const M of meubles) {
     if (M.sorte === 'trappe') {
       if (M.apparition < 1) {
@@ -106,10 +172,10 @@ export function majMeubles(m, dt) {
           m.evenements.push({ type: 'porteFerme' });
         }
       }
-      // Elle s'entrouvre quand le héros approche (on voit la lueur dessous)
-      const pres = Math.hypot(j.x - M.x, j.y - M.y) < 34 && M.apparition >= 1;
-      const cible = m.descente ? 1 : pres ? 0.18 : 0;
-      M.ouverture += (cible - M.ouverture) * (1 - Math.exp(-dt * (m.descente ? 9 : 6)));
+      // Elle s'entrouvre quand un héros approche (on voit la lueur dessous)
+      const pres = M.apparition >= 1 && m.joueurs.some((P) => Math.hypot(P.joueur.x - M.x, P.joueur.y - M.y) < 34);
+      const cible = descente ? 1 : pres ? 0.18 : 0;
+      M.ouverture += (cible - M.ouverture) * (1 - Math.exp(-dt * (descente ? 9 : 6)));
     }
     if (M.sorte === 'carton') majCarton(m, M, dt);
     else if (M.t != null) M.t += dt;
@@ -117,10 +183,14 @@ export function majMeubles(m, dt) {
   }
 
   majSauts(m, dt);
+  pourChaque(m, (P) => majMeublesJoueur(m, P, meubles, dt));
+}
 
+function majMeublesJoueur(m, P, meubles, dt) {
+  const j = P.joueur;
   // Meuble à portée (sauf si un objet au sol est plus près)
   m.interactif = null;
-  if (!m.descente && !m.chute && !m.perdu) {
+  if (!m.descente && !m.chute && !m.perdu && !P.aTerre) {
     let proche = Infinity;
     for (const M of meubles) {
       const p = prise(M);
@@ -138,7 +208,8 @@ export function majMeubles(m, dt) {
     }
   }
 
-  // Descente : le héros va au milieu de la trappe, puis s'y enfonce
+  // Descente : le héros va au milieu de la trappe, puis s'y enfonce ; le
+  // groupe change d'étage avec lui
   const D = m.descente;
   if (D) {
     D.t += dt;
@@ -220,11 +291,13 @@ export function interagir(m) {
 // En partant de la planque : l'arme essayée reste ici, chargeurs pleins,
 // jauge du dé et effet du dé comme en arrivant
 function quitterPlanque(m) {
-  m.essai = null;
-  m.arme.chargeurs = m.cfg.armes.map((A) => A.chargeur);
-  m.arme.recharge = 0;
-  m.charge = m.etage.charge ?? m.charge;
-  m.chance = null;
+  pourChaque(m, (P) => {
+    m.essai = null;
+    m.arme.chargeurs = m.cfg.armes.map((A) => A.chargeur);
+    m.arme.recharge = 0;
+    m.charge = m.etage.charges?.[P.id] ?? m.charge;
+    m.chance = null;
+  });
 }
 
 // La trappe franchie (ou F2 › étage suivant) : planque → 1re salle de l'étage ;
@@ -233,15 +306,18 @@ export function suite(m) {
   const cfg = m.cfg;
   const E = m.etage;
   m.changerEtage = false;
-  m.descente = null;
+  pourChaque(m, () => (m.descente = null));
   if (E.planque) {
     quitterPlanque(m);
     m.etage = creerEtage(cfg, E.numero);
   } else if (cfg.planque.entreEtages) m.etage = creerPlanque(m, E.numero + 1);
   else m.etage = creerEtage(cfg, E.numero + 1);
   entrerSalle(m, m.etage.cle, null);
-  m.joueur.z = cfg.planque.chute;
-  m.chute = { v: 0 };
+  // Tout le groupe tombe du plafond (en léger décalé)
+  pourChaque(m, (P) => {
+    P.joueur.z = cfg.planque.chute + m.joueurs.indexOf(P) * 14;
+    m.chute = { v: 0 };
+  });
 }
 
 // Début de partie : dans la planque, d'avant l'étage 1

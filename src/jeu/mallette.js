@@ -35,6 +35,32 @@ export function accessoiresArme(m, ref, E = null) {
   return o?.accessoires ?? {};
 }
 
+// Fiche de l'arme `ref` avec ses accessoires montés (une copie si besoin)
+const FACTEURS = ['dispersion', 'cadence', 'maintenu', 'recharge', 'chargeur', 'vitesseBalle', 'portee', 'degats', 'secousse', 'recul'];
+export function statsArme(m, ref, E = null) {
+  const A = m.cfg.armes[ref];
+  const acc = Object.values(accessoiresArme(m, ref, E));
+  if (!acc.length) return A;
+  const S = { ...A };
+  for (const r of acc) {
+    const F = m.cfg.accessoires[r];
+    for (const k of FACTEURS) if (F[k] != null) S[k] *= F[k];
+  }
+  S.chargeur = Math.ceil(S.chargeur);
+  return S;
+}
+
+// Un accessoire au hasard (selon leurs `poids`)
+export function accessoireAuHasard(cfg) {
+  const L = Object.entries(cfg.accessoires);
+  let r = Math.random() * L.reduce((t, [, F]) => t + (F.poids ?? 1), 0);
+  for (const [ref, F] of L) if ((r -= F.poids ?? 1) < 0) return ref;
+  return L[0][0];
+}
+
+// Raison pour laquelle l'accessoire `ref` ne se monte pas sur l'arme (ou null)
+export const refusAccessoire = (cfg, ref, arme) => (cfg.accessoires[ref].pasSniper && cfg.armes[arme].sniper ? 'PAS SUR UN SNIPER' : null);
+
 // Largeur et hauteur (en cases) de l'objet, tourné ou non
 export function dims(cfg, o, tourne = o.tourne) {
   const p = fiche(cfg, o).place;
@@ -184,7 +210,10 @@ export function apercu(m, E) {
   if (gene.length === 1) {
     const r = melange(cfg, o, gene[0]);
     if (r) return { action: 'combiner', x, y, autre: gene[0], resultat: r };
-    if (o.sorte === 'accessoire' && gene[0].sorte === 'arme') return { action: 'combiner', x, y, autre: gene[0], monter: true };
+    if (o.sorte === 'accessoire' && gene[0].sorte === 'arme') {
+      const raison = refusAccessoire(cfg, o.ref, gene[0].ref);
+      return raison ? { action: 'bloque', x, y, raison } : { action: 'combiner', x, y, autre: gene[0], monter: true };
+    }
     return { action: 'echanger', x, y, autre: gene[0] };
   }
   return { action: 'bloque', x, y };
@@ -267,6 +296,7 @@ export function actionMallette(m, E) {
       return 'jeter';
     case 'bloque':
       if (E.dehors) dire(E, 'IL TE FAUT AU MOINS UNE ARME');
+      else if (A.raison) dire(E, A.raison);
       return 'vide';
   }
   return null;
@@ -404,4 +434,41 @@ export function fermerMallette(m, E) {
   }
   E.tenu = null;
   return true;
+}
+
+// Prendre l'objet au sol `sol` sans ouvrir la mallette : il se range tout
+// seul à la première place libre (on le réagence plus tard si on veut).
+// Rend le nom du son, ou null s'il n'y tient pas (la mallette s'ouvre alors).
+export function rangerDuSol(m, sol) {
+  const cfg = m.cfg;
+  const d = m.salle.descr;
+  if (!d.objets.includes(sol)) return null; // (déjà pris : en ligne, par un autre)
+  const o = { sorte: sol.sorte, ref: sol.ref, x: 0, y: 0, tourne: false };
+  if (!ranger(cfg, m.mallette, o)) return null;
+  d.objets = d.objets.filter((p) => p !== sol);
+  m.objets = d.objets;
+  const F = fiche(cfg, o);
+  const j = m.joueur;
+  nombre(m, j.x, j.y - 34, o.sorte === 'arme' ? `${F.nom} : arme ${armesDe(m).indexOf(o.ref) + 1}` : F.nom, cfg.interface.vert);
+  return 'ramasse';
+}
+
+// Se soigner sans ouvrir la mallette (touche SOIN) : prend le plus petit
+// soin qui remonte la LIFE au max, sinon le plus gros. Rend le nom du son.
+export function soinRapide(m) {
+  const cfg = m.cfg;
+  const j = m.joueur;
+  const refus = (texte) => {
+    nombre(m, j.x, j.y - 34, texte, '#f4d58d');
+    return 'vide';
+  };
+  const soins = m.mallette.objets.filter((o) => o.sorte === 'soin' && fiche(cfg, o).soin);
+  if (!soins.length) return refus('Pas de soin');
+  const manque = j.pvMax - j.pv;
+  if (manque <= 0) return refus('Life pleine');
+  const v = (o) => fiche(cfg, o).soin;
+  const assez = soins.filter((o) => v(o) >= manque).sort((a, b) => v(a) - v(b));
+  const o = assez[0] ?? soins.sort((a, b) => v(b) - v(a))[0];
+  // (comme s'il était utilisé depuis la mallette ouverte)
+  return utiliserMallette(m, { tenu: null, dehors: false, curseur: [o.x, o.y] }, () => {});
 }

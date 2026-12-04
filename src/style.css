@@ -35,6 +35,15 @@ body {
   cursor: none; /* le viseur est dessiné dans le jeu */
 }
 
+/* Menu pause, par-dessus le jeu, à sa taille à lui (main.js : echelleMenu) */
+#menu {
+  position: fixed;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
 #aide {
   /* --px : un pixel du jeu (main.js) ; police MGS1 à 16 pixels du jeu, nette */
   position: fixed;

@@ -1,5 +1,5 @@
 // Petits dessins des objets de la mallette (jeu/mallette.js) : les soins et
-// l'extension de mallette, au sol comme dans la mallette.
+// l'extension de mallette, les accessoires d'arme, au sol comme dans la mallette.
 
 function motif(lignes, couleurs) {
   const c = document.createElement('canvas');
@@ -17,6 +17,10 @@ function motif(lignes, couleurs) {
 }
 
 const NOIR = '#0a070d';
+// Couleurs des accessoires d'arme : métal (m, M clair, k sombre, a, A acier),
+// bois (w, W clair, v sombre), verre (g, G reflet), point rouge (r, R),
+// laiton (o), tirette (t), trou du canon (n)
+const COUL_ACC = { '#': NOIR, n: NOIR, m: '#3a3f4a', M: '#6b7384', k: '#252a33', a: '#9aa3b4', A: '#c9d0dc', w: '#7a4a2a', W: '#a8683c', v: '#4e2e1a', g: '#2f6f9a', G: '#9fd8ff', r: '#ff2a3a', R: '#ffd0d4', o: '#d9a441', t: '#ff8a2a' };
 
 export const IMAGES_SOINS = {
   // Bombe de soin : verte, étiquette blanche à croix rouge
@@ -33,6 +37,41 @@ export const IMAGES_SOINS = {
   laser: motif(
     ['.##########..', '#mMMMMMMMm#..', '#mkkkkkkkm###', '#mkkkkkkkm#rR', '#mkkkkkkkm#rR', '#mmmmmmmmm###', '.##########..', '...#a#a#.....', '...#####.....'],
     { '#': NOIR, m: '#3a3f4a', M: '#6b7384', k: '#252a33', r: '#ff2a3a', R: '#ffd0d4', a: '#9aa3b4' },
+  ),
+  // Autres accessoires (générés par un petit script : remplissage puis
+  // contour noir) : poignée, silencieux, crosses légère (évidée) et lourde
+  // (bois), chargeurs tactique (tirette orange) et grand, lunette, viseur holo
+  poignee: motif(
+    [".#######.", "#aaaaaaa#", "#mmmmmmm#", ".#Mmmmk#.", ".#Mmmmk#.", ".#kkkkk#.", ".#Mmmmk#.", ".#Mmmmk#.", ".#kkkkk#.", ".#Mmmmk#.", ".#Mmmmk#.", ".#kkkkk#.", "..#####.."],
+    COUL_ACC,
+  ),
+  silencieux: motif(
+    ["...##############.", ".##MMMMkMMMMkMMMM#", "#aaaaaakaaaakaaan#", "#aammmmkmmmmkmmmn#", ".##kkkkkkkkkkkkkk#", "...##############."],
+    COUL_ACC,
+  ),
+  crosseLegere: motif(
+    [".#####.............", "#kkAAA#######......", "#kkaaaAAAAAAA#####.", "#kkaa#aaaaaaaAAaaa#", "#kkaa####a###aammm#", "#kkaa#aaaaaaammmmm#", "#kkaaammmmmmm#####.", "#kkmmm#######......", ".#####............."],
+    COUL_ACC,
+  ),
+  crosseLourde: motif(
+    [".#####.............", "#kkWWW#######......", "#kkwwwWWWWWWW#####.", "#kkwwwwwwwwwwWWaaa#", "#kkwwwwwwwwwwwwmmm#", "#kkwwwwwwwwwwvvmmm#", "#kkwwwvvvvvvv#####.", "#kkvvv#######......", ".#####............."],
+    COUL_ACC,
+  ),
+  chargeurRapide: motif(
+    [".#####..", "#aaoaa#.", "#Mmmmk#.", "#Mmmmk#.", "#Mmmmk#.", "#Mmmmk#.", ".#kkkkk#", ".#ktttk#", "..#####."],
+    COUL_ACC,
+  ),
+  grandChargeur: motif(
+    [".#####...", "#aaoaa#..", "#Mmmmk#..", "#Mmmmk#..", "#Mmmmk#..", "#Mmmmk#..", "#Mmmmk#..", "#Mmmmk#..", "#Mmmmk#..", "#Mmmmk#..", ".#Mmmmk#.", ".#Mmmmk#.", ".#Mmmmk#.", ".#Mmmmk#.", ".#Mmmmk#.", "..#Mmmmk#", "..#kkkkk#", "..#kkkkk#", "...#####."],
+    COUL_ACC,
+  ),
+  lunette: motif(
+    ["........###...####.", ".####..#aaa#.#MMMM#", "#MMMM###mmm###mmmG#", "#gmmMMMMMMMMMMMmmg#", "#gmmmmmmmmmmmmmmmg#", "#gmmkkkkkkkkkkkmmg#", "#mmmm#kk###kk#mmmm#", ".#####kk#.#kk#####.", "......##...##......"],
+    COUL_ACC,
+  ),
+  holo: motif(
+    [".#######.", "#aaaaaaa#", "#mGGgggm#", "#mgggrgm#", "#mgggggm#", "#mmmmmmm#", "#kkkkkkk#", ".#######."],
+    COUL_ACC,
   ),
 };
 

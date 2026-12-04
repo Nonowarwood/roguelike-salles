@@ -31,20 +31,68 @@ export function policeParDefaut(p) {
   if (POLICES[p]) parDefaut = p;
 }
 
+// Les lettres, déjà en pixels (scripts/atlas-polices.py) : les polices du
+// navigateur sont lissées autrement selon le système (Windows ≠ macOS), et
+// les textes changeaient d'un ordinateur à l'autre. Avec l'atlas, ils sont
+// pareils partout. ATLAS[police] = { im, ascendante, glyphes, crenage } ;
+// glyphe = [x, y, l, h (dans l'image), ox, oy (depuis l'origine sur la ligne
+// de base), avance].
+const ATLAS = {};
+export async function chargerPolices(racine) {
+  const donnees = await (await fetch(`${racine}/polices/atlas.json`)).json();
+  await Promise.all(
+    Object.entries(donnees).map(
+      ([cle, A]) =>
+        new Promise((ok, ko) => {
+          const im = new Image();
+          im.onload = () => {
+            ATLAS[cle] = { ...A, im };
+            ok();
+          };
+          im.onerror = () => ko(new Error(`Police ${cle} introuvable`));
+          im.src = `${racine}/polices/${A.image}`;
+        }),
+    ),
+  );
+}
+const glyphe = (A, ch) => A.glyphes[ch] ?? A.glyphes['?'];
+// Largeur du texte (avances et crénage), comme measureText
+function mesurer(A, texte) {
+  let x = 0;
+  let avant = null;
+  for (const ch of texte) {
+    const G = glyphe(A, ch);
+    if (!G) continue;
+    if (avant) x += A.crenage[avant + ch] ?? 0;
+    x += G[6];
+    avant = ch;
+  }
+  return x;
+}
+
 // Le texte en blanc, bords tranchés (tout ou rien), le premier glyphe à (MARGE, MARGE)
 function tramer(texte, police = null) {
-  const P = POLICES[police ?? parDefaut] ?? POLICES.fibberish;
+  const cle = POLICES[police ?? parDefaut] ? (police ?? parDefaut) : 'fibberish';
+  const P = POLICES[cle];
   if (P.ascii) texte = enAscii(texte);
+  const A = ATLAS[cle];
   const t = document.createElement('canvas');
   const g = t.getContext('2d', { willReadFrequently: true });
-  const fonte = `16px "${P.famille}"`;
-  g.font = fonte;
-  t.width = Math.ceil(g.measureText(texte).width) + 2 * MARGE + 4;
+  t.width = (A ? mesurer(A, texte) : 0) + 2 * MARGE + 4;
   t.height = 16 + 2 * MARGE;
-  g.font = fonte;
-  g.textBaseline = P.base;
-  g.fillStyle = '#fff';
-  g.fillText(texte, MARGE, P.base === 'top' ? MARGE : MARGE + 12);
+  if (A) {
+    const by = P.base === 'top' ? MARGE + A.ascendante : MARGE + 12; // (ligne de base)
+    let x = MARGE;
+    let avant = null;
+    for (const ch of texte) {
+      const G = glyphe(A, ch);
+      if (!G) continue;
+      if (avant) x += A.crenage[avant + ch] ?? 0;
+      if (G[2]) g.drawImage(A.im, G[0], G[1], G[2], G[3], x + G[4], by + G[5], G[2], G[3]);
+      x += G[6];
+      avant = ch;
+    }
+  }
   const img = g.getImageData(0, 0, t.width, t.height);
   const b = { x0: t.width, x1: -1, y0: t.height, y1: -1 };
   for (let i = 0; i < img.data.length; i += 4) {
@@ -60,7 +108,7 @@ function tramer(texte, police = null) {
   }
   g.putImageData(img, 0, 0);
   if (b.x1 < 0) Object.assign(b, { x0: MARGE, x1: MARGE, y0: MARGE, y1: MARGE });
-  return { t, b, g };
+  return { t, b, mesure: (s) => (A ? mesurer(A, s) : 0) };
 }
 
 // Recadre (x0, y0, l, h) de la trame, recolore et entoure d'un contour d'un pixel
@@ -125,7 +173,7 @@ export function lettresNettes(texte, couleur = '#f1e6cf', contour = '#0a070d', p
   let avant = '';
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
-    const dx = mot.g.measureText(avant).width; // avance du début du mot à cette lettre
+    const dx = mot.mesure(avant); // avance du début du mot à cette lettre
     avant += ch;
     if (ch.trim() === '') continue;
     const { t, b } = tramer(ch, police);

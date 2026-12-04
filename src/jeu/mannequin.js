@@ -1,4 +1,4 @@
-// La cible d'entraînement (le zombie, CONFIG.mannequin) : elle encaisse,
+// La cible d'entraînement (le mannequin de tir, CONFIG.mannequin) : elle encaisse,
 // affiche ses dégâts et ses DPS, s'effondre à 0 PV puis se relève au bout de
 // quelques secondes. Elle regarde toujours le héros.
 
@@ -18,6 +18,9 @@ export function imageMannequin(mq, cfg, temps) {
       return ['mort', Math.min(M.images - 1, Math.floor(mq.t * M.fps))];
     case 'remonte':
       return ['mort', Math.max(0, M.images - 1 - Math.floor(mq.t * C.releve))];
+    case 'touche':
+      if (C.planches.touche) return ['touche', Math.min(C.planches.touche.images - 1, Math.floor(mq.t * C.planches.touche.fps))];
+      return ['repos', 0];
     default:
       return ['repos', Math.floor(temps * R.fps) % R.images];
   }

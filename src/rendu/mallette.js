@@ -18,7 +18,7 @@
 // agrandi K fois à l'écran.
 
 import { texteNet } from './texte.js';
-import { dims, fiche, apercu, coinTenu, armesDe, casesPrises, modele, placeLibre } from '../jeu/mallette.js';
+import { dims, fiche, statsArme, apercu, coinTenu, armesDe, casesPrises, modele, placeLibre } from '../jeu/mallette.js';
 import { cadreProjete } from './projection.js';
 import { IMAGES_SOINS } from './objets.js';
 
@@ -207,31 +207,39 @@ function pixelsNets(g, L, Hh) {
 const CHIFFRES = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
 
 // iconeArme(i) : l'image d'une arme ; jouer(nom) : un son
-// L'icône d'une arme avec son laser : un petit boîtier (5 × 3 px) collé sous
-// le canon, vers l'avant, avec son œil rouge ; le contour clair de l'icône
-// est refait autour de lui (gardée par image)
-const LASERS = new WeakMap();
-function avecLaser(im) {
-  if (LASERS.has(im)) return LASERS.get(im);
-  const L = im.width;
-  const H = im.height + 3;
+// L'icône d'une arme avec ses accessoires visibles, collés au pixel : le
+// laser (petit boîtier sous le canon, vers l'avant, œil rouge), le
+// silencieux (tube au bout du canon), la lunette ou le holo (sur le dessus).
+// Le contour clair de l'icône est refait autour de chaque pièce. Crosses et
+// chargeurs ne se voient pas (ils iraient sur la crosse et le chargeur
+// d'origine). Gardée par image et par combinaison.
+const PIECES = {
+  laser: ['nnnnn', 'nggrn', 'nnnnn'],
+  silencieux: { haut: ['nnnnnnn', 'ggggggn', 'kkkkkkn', 'nnnnnnn'] },
+  lunette: ['.nnnnnnnnn.', 'nGgggggggkn', '.nnnnnnnnn.', '...n...n...'],
+  holo: ['nnnnn', 'nbrbn', 'nnnnn'],
+};
+const COUL_PIECES = { n: [10, 7, 13], g: [58, 63, 74], k: [37, 42, 51], G: [159, 216, 255], b: [47, 111, 154], r: [255, 42, 58] };
+const AVEC = new WeakMap();
+function avecPieces(im, acc) {
+  const voit = ['dessous', 'bouche', 'dessus'].map((e) => acc[e]).filter((r) => r && (PIECES[r] || r === 'silencieux'));
+  if (!voit.length) return im;
+  const cle = voit.join('+');
+  const cache = AVEC.get(im) ?? new Map();
+  AVEC.set(im, cache);
+  if (cache.has(cle)) return cache.get(cle);
+  const HAUT = 5; // place au-dessus (lunette), à droite (silencieux), dessous (laser)
+  const DROITE = 8;
+  const L = im.width + DROITE;
+  const H = im.height + HAUT + 4;
   const c = document.createElement('canvas');
   c.width = L;
   c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(im, 0, 0);
+  g.drawImage(im, 0, HAUT);
   const D = g.getImageData(0, 0, L, H);
   const d = D.data;
   const plein = (x, y) => x >= 0 && y >= 0 && x < L && y < H && d[(y * L + x) * 4 + 3] > 0;
-  // Colonne vers l'avant ; le haut du canon (le contour clair : sa couleur),
-  // puis on descend jusqu'au bas de l'arme (dernier pixel, le contour clair)
-  const x = Math.round(L * (L > 30 ? 0.76 : 0.62)); // (armes longues : devant le chargeur)
-  let y = 0;
-  while (y < H && !plein(x, y)) y++;
-  const k = (y * L + x) * 4;
-  const clair = [d[k], d[k + 1], d[k + 2]];
-  while (y < H && plein(x, y)) y++;
-  y -= 1; // (ce pixel du contour clair devient le haut du boîtier)
   const poser = (px, py, rgb) => {
     const i = (py * L + px) * 4;
     d[i] = rgb[0];
@@ -239,20 +247,64 @@ function avecLaser(im) {
     d[i + 2] = rgb[2];
     d[i + 3] = 255;
   };
-  const NOIR = [10, 7, 13];
-  const lignes = ['nnnnn', 'nggrn', 'nnnnn'];
-  const coul = { n: NOIR, g: [58, 63, 74], r: [255, 42, 58] };
-  const boite = [];
-  lignes.forEach((l, j) => [...l].forEach((ch, i) => {
-    poser(x - 1 + i, y + j, coul[ch]);
-    boite.push([x - 1 + i, y + j]);
-  }));
-  // Contour clair autour du boîtier
-  for (const [bx, by] of boite)
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!plein(bx + dx, by + dy) && by + dy < H) poser(bx + dx, by + dy, clair);
+  // Le contour clair : la couleur du premier pixel en haut, au milieu
+  const x0 = Math.round(im.width / 2);
+  let y0 = 0;
+  while (y0 < H && !plein(x0, y0)) y0++;
+  const k0 = (y0 * L + x0) * 4;
+  const clair = [d[k0], d[k0 + 1], d[k0 + 2]];
+  const collees = [];
+  const coller = (lignes, x, y) =>
+    lignes.forEach((l, j) =>
+      [...l].forEach((ch, i) => {
+        if (ch === '.') return;
+        poser(x + i, y + j, COUL_PIECES[ch]);
+        collees.push([x + i, y + j]);
+      }),
+    );
+  const haut = (x) => {
+    let y = 0;
+    while (y < H && !plein(x, y)) y++;
+    return y;
+  };
+  for (const r of voit) {
+    if (r === 'laser') {
+      // Sous le canon, vers l'avant (armes longues : devant le chargeur)
+      const x = Math.round(im.width * (im.width > 30 ? 0.76 : 0.62));
+      let y = haut(x);
+      while (y < H && plein(x, y)) y++;
+      coller(PIECES.laser, x - 1, y - 1);
+    } else if (r === 'silencieux') {
+      // Au bout du canon : la colonne pleine la plus à droite, son haut
+      let x = im.width - 1;
+      while (x > 0 && haut(x) >= H) x--;
+      const y = haut(x);
+      coller(PIECES.silencieux.haut, x, y);
+    } else {
+      // Lunette / holo : posés sur le dessus, un peu en arrière du milieu
+      const P = PIECES[r];
+      const x = Math.round(im.width * 0.45);
+      coller(P, x - (P[0].length >> 1), haut(x) - P.length);
+    }
+  }
+  for (const [bx, by] of collees)
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const X = bx + dx;
+      const Y = by + dy;
+      if (X >= 0 && Y >= 0 && X < L && Y < H && !plein(X, Y)) poser(X, Y, clair);
+    }
   g.putImageData(D, 0, 0);
-  LASERS.set(im, c);
-  return c;
+  // Recadrée sur ses pixels (l'icône reste centrée dans ses cases)
+  let [xa, ya, xb, yb] = [L, H, 0, 0];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < L; x++)
+      if (plein(x, y)) [xa, ya, xb, yb] = [Math.min(xa, x), Math.min(ya, y), Math.max(xb, x), Math.max(yb, y)];
+  const r = document.createElement('canvas');
+  r.width = xb - xa + 1;
+  r.height = yb - ya + 1;
+  r.getContext('2d').drawImage(c, -xa, -ya);
+  cache.set(cle, r);
+  return r;
 }
 
 export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
@@ -261,7 +313,7 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
   const vert = cfg.interface.vert;
   const icone = (o) => {
     let im = o.sorte === 'arme' ? iconeArme(o.ref) : IMAGES_SOINS[o.ref];
-    if (o.accessoires?.dessous === 'laser') im = avecLaser(im);
+    if (o.accessoires) im = avecPieces(im, o.accessoires);
     return o.tourne ? tournee(im) : im;
   };
 
@@ -735,7 +787,7 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
       ctx.drawImage(petit(E.sol ? 'RANGE CE QUE TU RAMASSES' : 'VISE UN OBJET', '#7f8b90'), x, y);
       return;
     }
-    const F = fiche(cfg, o);
+    const F = o.sorte === 'arme' ? statsArme(m, o.ref, E) : fiche(cfg, o); // (accessoires compris)
     let nom = petit(F.nom, '#e9eef0', 'codec');
     if (nom.width > x1 - x) nom = petit(F.nom, '#e9eef0');
     ctx.drawImage(nom, x, y);

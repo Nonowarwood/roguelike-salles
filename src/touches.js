@@ -16,6 +16,7 @@ export const ACTIONS = [
   { id: 'armePrecedente', nom: 'ARME PRÉCÉDENTE', defaut: ['KeyQ', null] },
   { id: 'de', nom: 'LANCER LE DÉ', defaut: ['KeyF', null] },
   { id: 'mallette', nom: 'MALLETTE', defaut: ['Tab', 'KeyI'] }, // (prend aussi l'objet à portée)
+  { id: 'soin', nom: 'SE SOIGNER', defaut: ['KeyC', null] }, // (un soin de la mallette, sans l'ouvrir)
 ];
 
 // Touches réservées (pause, aide, réglages) : on ne peut pas les attribuer.

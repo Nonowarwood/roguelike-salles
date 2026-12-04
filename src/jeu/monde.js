@@ -11,22 +11,23 @@ import { majSalle } from './etage.js';
 import { entrerPlanque, majMeubles } from './planque.js';
 import { murEn } from './forme.js';
 import { boiteCarton, toucherCarton } from './carton.js';
-import { creerMallette, armesDe } from './mallette.js';
+import { armesDe } from './mallette.js';
+import { creerFiche, contexte, pourChaque, majATerre } from './joueurs.js';
 
 // Une partie : le héros, dans la planque (jeu/planque.js), avant l'étage 1.
+// Les joueurs (jeu/joueurs.js) : m.joueurs ; m.joueur, m.arme, m.mallette,
+// m.charge… sont ceux du joueur courant (contexte).
 export function creerMonde(cfg) {
   const S = cfg.salle;
   const W = S.largeur * S.tuile;
   const H = S.hauteur * S.tuile;
-  const joueur = creerJoueur(W / 2, Math.round(H * 0.72));
-  joueur.pv = joueur.pvMax = cfg.vie.pv;
-  joueur.blesse = 0;
+  const P0 = creerFiche(cfg, 0, 'J1', W / 2, Math.round(H * 0.72));
   const m = {
     cfg,
     salle: { W, H },
     temps: 0,
-    joueur,
-    arme: creerArme(cfg.armes),
+    joueurs: [P0],
+    P: null,
     mannequins: [], // cibles du stand de tir (planque)
     balles: [],
     douilles: [],
@@ -45,24 +46,22 @@ export function creerMonde(cfg) {
     gel: 0, // hitstop : le monde se fige un instant (coup fatal, blessure)
     coup: { x: 0, y: 0 }, // recul de la caméra, dans l'axe du dernier tir
     ondes: [], // ondes de choc (morts d'ennemis) : { x, y, t, r, couleur }
-    chance: null, // effet du dé en cours (jeu/de.js)
-    charge: 0, // jauge du dé : dégâts infligés depuis le dernier lancer
     recoil: null,
-    mallette: creerMallette(cfg), // l'inventaire (jeu/mallette.js)
     armesVues: new Set(), // armes déjà posées dans un trésor de la partie
-    aPortee: null, // objet au sol qu'on peut prendre (arme, soin)
-    interactif: null, // meuble à portée (trappe, soin, présentoir : jeu/planque.js)
-    essai: null, // arme d'un présentoir, en main pour l'essayer
-    descente: null, // le héros descend par la trappe
-    chute: null, // il tombe du plafond en arrivant
+    // Du joueur courant (jeu/joueurs.js) : chance (effet du dé en cours),
+    // charge (jauge du dé), aPortee (objet au sol qu'on peut prendre),
+    // interactif (meuble à portée), essai (arme d'un présentoir), descente
+    // (par la trappe), chute (du plafond en arrivant)
   };
+  contexte(m, P0);
   m.arme.choix = armesDe(m)[0] ?? 0;
   entrerPlanque(m);
   return m;
 }
 
-// c : commandes de l'image (voir main.js)
-export function majMonde(m, dt, c) {
+// commandes : { [id du joueur]: commandes de l'image (voir main.js) } ; un
+// joueur sans commandes ne bouge pas et garde sa visée
+export function majMonde(m, dt, commandes) {
   m.temps += dt;
   m.secousse = Math.max(0, m.secousse - dt * 14);
   const kc = Math.exp(-16 * dt);
@@ -75,19 +74,25 @@ export function majMonde(m, dt, c) {
     m.gel -= dt;
     return;
   }
-  m.joueur.blesse = Math.max(0, m.joueur.blesse - dt);
   if (m.perdu) m.perdu.t += dt;
-  // Perdu, descente par la trappe, chute en arrivant : le héros ne répond plus
-  const fige = m.perdu || m.descente || m.chute;
-  majJoueur(m, m.joueur, dt, fige ? { ...c, dx: 0, dy: 0, roulade: false } : c);
-  majArme(m, m.arme, m.joueur, dt, fige ? { ...c, tirAppui: false, tirMaintenu: false, recharger: false } : c);
+  pourChaque(m, (P) => {
+    const j = P.joueur;
+    j.blesse = Math.max(0, j.blesse - dt);
+    const c = commandes[P.id] ?? P.dernieres ?? { dx: 0, dy: 0, cx: j.x + 1, cy: j.y - 11 };
+    P.dernieres = { dx: 0, dy: 0, cx: c.cx, cy: c.cy };
+    // Perdu, à terre, descente par la trappe, chute en arrivant : il ne répond plus
+    const fige = m.perdu || P.aTerre || m.descente || m.chute;
+    majJoueur(m, j, dt, fige ? { ...c, dx: 0, dy: 0, roulade: false } : c);
+    majArme(m, m.arme, j, dt, fige ? { ...c, tirAppui: false, tirMaintenu: false, recharger: false } : c);
+    majChance(m, dt);
+  });
+  majATerre(m, dt);
   majEnnemis(m, dt);
   majProjectiles(m, dt);
   majSalle(m, dt);
   majMeubles(m, dt);
   for (const mq of m.mannequins) majMannequin(m, mq, dt);
   majBalles(m, dt);
-  majChance(m, dt);
   majParticules(m, dt);
   for (const e of m.eclairs) e.t += dt;
   m.eclairs = m.eclairs.filter((e) => e.t < 0.05);
@@ -111,11 +116,23 @@ function majChance(m, dt) {
 }
 
 function majBalles(m, dt) {
+  const avant = m.P;
+  for (const b of m.balles) {
+    // (ses dégâts remplissent la jauge du dé de son tireur)
+    const T = m.joueurs.find((P) => P.id === b.tireur);
+    if (T) contexte(m, T);
+    majBalle(m, b, dt);
+  }
+  if (avant) contexte(m, avant);
+  m.balles = m.balles.filter((b) => !b.fini);
+}
+
+function majBalle(m, b, dt) {
   const { W, H } = m.salle;
   const B = m.cfg.mannequin.corps;
   const haut = -m.cfg.salle.face * 0.5; // les balles s'enfoncent un peu dans la face du mur du haut
   const PAS = 3;
-  for (const b of m.balles) {
+  {
     for (let k = 0; k < PAS && !b.fini; k++) {
       b.x += (b.vx * dt) / PAS;
       b.y += (b.vy * dt) / PAS;
@@ -137,6 +154,21 @@ function majBalles(m, dt) {
         const [x0, y0, x1, y1] = boiteCarton(K);
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           toucherCarton(m, K, b.degats, b.vx);
+          b.fini = true;
+          break;
+        }
+      }
+      if (b.fini) break;
+      // Meubles du bureau (planque) : la balle s'y écrase
+      for (const K of m.salle.descr?.meubles ?? []) {
+        if (K.sorte !== 'decor') continue;
+        const [x0, y0, x1, y1] = K.corps;
+        if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
+          for (let i = 0; i < 4; i++) {
+            const a = Math.atan2(-b.vy, -b.vx) + (Math.random() - 0.5) * 1.6;
+            const v = 40 + Math.random() * 50;
+            particule(m, { x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vie: 0.15 + Math.random() * 0.15, couleur: Math.random() < 0.5 ? '#d8cfc0' : '#8a7f8f', frein: 8 });
+          }
           b.fini = true;
           break;
         }
@@ -164,7 +196,6 @@ function majBalles(m, dt) {
       }
     }
   }
-  m.balles = m.balles.filter((b) => !b.fini);
 }
 
 function etincelles(m, x, y, angle, couleurs, n = 5) {

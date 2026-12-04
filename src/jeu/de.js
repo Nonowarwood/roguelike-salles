@@ -10,6 +10,8 @@
 // Ici : la logique (pas de dessin) ; rendu/de.js dessine.
 
 // Quaternions [w, x, y, z]
+import { statsArme } from './mallette.js';
+
 export function qMul(a, b) {
   return [
     a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
@@ -168,13 +170,21 @@ export function preparerLancer(D, L, H) {
   // Un essai pour mesurer la distance parcourue, puis la bonne vitesse
   const essai = simuler(D, dir.map((c) => c * D.lance), graine).images.at(-1);
   const k = dist / Math.max(1, Math.hypot(essai.x, essai.y));
-  const course = simuler(D, dir.map((c) => c * D.lance * k), graine);
+  return rejouerLancer(D, L, H, { graine, vitesse: dir.map((c) => c * D.lance * k), cible: [cible[0] / L, cible[1] / H] });
+}
+
+// La course d'un lancer d'après ses réglages `tir` (graine, vitesse, cible
+// en fraction de l'écran) : en ligne, les invités rejouent ainsi le dé de
+// destin de l'hôte, sur leur écran (même course, même face).
+export function rejouerLancer(D, L, H, tir) {
+  const course = simuler(D, tir.vitesse, tir.graine);
   const fin = course.images.at(-1);
+  const cible = [tir.cible[0] * L, tir.cible[1] * H];
   for (const im of course.images) {
     im.x += cible[0] - fin.x;
     im.y += cible[1] - fin.y;
   }
-  return { ...course, duree: course.images.length * PAS };
+  return { ...course, duree: course.images.length * PAS, tir };
 }
 
 // Image de la course à l'instant t (secondes)
@@ -185,9 +195,10 @@ export const creerDe = (destin = false) => ({ destin, lancer: null, ralenti: 0, 
 
 // Dé de destin : `faces` (ce que veut dire chaque face) et `genre` (portes,
 // difficulte) ; le résultat est renvoyé par l'événement destinResultat.
-export function lancerDestin(de, D, L, H, faces, genre) {
+// tir : rejouer ce lancer-là (en ligne, celui de l'hôte) plutôt qu'un neuf
+export function lancerDestin(de, D, L, H, faces, genre, tir = null) {
   if (de.lancer) return false;
-  de.lancer = { ...preparerLancer(D, L, H), t: 0, chocs: [], tr: -1, faces, genre };
+  de.lancer = { ...(tir ? rejouerLancer(D, L, H, tir) : preparerLancer(D, L, H)), t: 0, chocs: [], tr: -1, faces, genre };
   return true;
 }
 
@@ -231,6 +242,7 @@ export function majDe(m, de, D, dt) {
         l.tr = 0;
         de.derniere = l.face;
         if (de.destin) m.evenements.push({ type: 'destinResultat', face: l.face, genre: l.genre });
+        else if (m.distant) m.distant(l.face); // (en ligne, chez un invité : c'est l'hôte qui l'applique)
         else appliquer(m, D.faces[l.face - 1], l.face);
         m.evenements.push({ type: 'deResultat', face: l.face });
         m.secousse = Math.max(m.secousse, 2);
@@ -246,9 +258,12 @@ export function majDe(m, de, D, dt) {
   return 1 - de.ralenti * (1 - D.ralenti);
 }
 
+// Le résultat `face` du dé de chance d'un joueur (en ligne : celui d'un invité, chez l'hôte)
+export const appliquerFace = (m, D, face) => appliquer(m, D.faces[face - 1], face);
+
 function appliquer(m, F, face) {
   const a = m.arme;
-  const A = m.cfg.armes[a.choix];
+  const A = statsArme(m, a.choix);
   if (F.vider) {
     // Chargeur jeté : la recharge démarre tout de suite
     a.chargeurs[a.choix] = 0;

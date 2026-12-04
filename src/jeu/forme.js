@@ -218,7 +218,7 @@ export function placeLibre(m, loin = 0) {
       if (!ok) continue;
       const x = (c + 0.5) * M.T;
       const y = (r + 0.5) * M.T;
-      places.push([x, y, Math.hypot(x - j.x, y - j.y) > loin]);
+      places.push([x, y, (m.joueurs ?? [{ joueur: j }]).every((P) => Math.hypot(x - P.joueur.x, y - P.joueur.y) > loin)]); // (loin de tous les héros)
     }
   const loins = places.filter((p) => p[2]);
   const p = hasard(loins.length ? loins : places);

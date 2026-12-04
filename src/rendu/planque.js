@@ -20,7 +20,7 @@ const bruit = (x, y) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-export function creerRenduPlanque(ctx, cfg, img, iconeArme) {
+export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   const cartons = creerRenduCarton(img.cartons.texture, img.cartons.donnees);
 
   // Carton : son ombre, puis le modèle 3D posé (cerné de vert à portée)
@@ -154,8 +154,64 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme) {
   }
 
   // Au sol, sous tout le reste (coordonnées du monde)
+  // Fenêtres du mur du haut (PLAN.murs) : milieu et largeur (px) de chacune
+  const fenetres = [];
+  {
+    let x = 0;
+    for (const [nom] of PLAN.murs.panneaux) {
+      if (nom === 'murFenetre') fenetres.push(x + 48);
+      x += 96;
+    }
+  }
+  const RAYON = { largeur: 74, profondeur: 78, pente: 0.42, lame: 6, jour: 4 };
+
+  // La lumière des fenêtres au sol : un parallélogramme qui part du pied du
+  // mur et s'allonge vers le bas en penchant (soleil haut, sur la droite),
+  // rayé par les lames du store, plus faible en s'éloignant ; quelques grains
+  // de poussière y flottent
+  function dessinerFenetres(t) {
+    const R = RAYON;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const cx of fenetres) {
+      for (let y = 0; y < R.profondeur; y++) {
+        if (y % R.lame >= R.jour) continue;
+        const a = 0.2 * (1 - y / R.profondeur) + 0.05;
+        ctx.fillStyle = `rgba(255,232,190,${a.toFixed(3)})`;
+        const x0 = Math.round(cx - R.largeur / 2 + y * R.pente);
+        ctx.fillRect(x0, y + 2, R.largeur, 1);
+      }
+      // Poussière : des grains qui montent et dérivent lentement dans le rayon
+      for (let i = 0; i < 7; i++) {
+        const u = (t * 0.06 + i * 0.143) % 1;
+        const y = R.profondeur * (1 - u);
+        const x = cx - R.largeur / 2 + y * R.pente + ((i * 37) % R.largeur) + Math.sin(t * 0.7 + i * 2.1) * 4;
+        ctx.fillStyle = `rgba(255,240,210,${(0.55 * Math.sin(u * Math.PI)).toFixed(3)})`;
+        ctx.fillRect(Math.round(x), Math.round(y + 2), 1, 1);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Le ventilateur de plafond : il pend au-dessus de tout et tourne ; quand
+  // le héros passe dessous, il s'efface à moitié pour qu'on le voie
+  let voileVentilo = 1;
+  function dessinerPlafond(m) {
+    if (!m.etage.planque) return;
+    const V = PLAN.ventilateur;
+    // (voilé dès qu'un joueur passe dessous, en ligne aussi)
+    const dessous = (m.joueurs ?? [{ joueur: m.joueur }]).some(({ joueur: j }) => Math.abs(j.x - V.x) < 40 && j.y > V.y - 60 && j.y < V.y + 34);
+    voileVentilo += ((dessous ? 0.4 : 0.95) - voileVentilo) * 0.15;
+    const lacet = (m.temps * V.tours * 2 * Math.PI) % (Math.PI / 2); // (4 pales : un quart de tour suffit)
+    const R = bureau.image('ventilateur', { lacet });
+    ctx.globalAlpha = voileVentilo;
+    ctx.drawImage(R.image, Math.round(V.x - R.ox), Math.round(V.y - V.hauteur - R.oy));
+    ctx.globalAlpha = 1;
+  }
+
   function dessinerSol(m) {
     const d = m.salle.descr;
+    if (m.etage.planque) dessinerFenetres(m.temps);
     if (d.decor) dessinerLigne(d.decor.ligne, m.salle.H);
     for (const M of d.meubles ?? []) if (M.sorte === 'trappe') dessinerTrappe(M, m.temps);
   }
@@ -214,6 +270,17 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme) {
   }
 
   // Meubles debout, à trier avec les personnages : [{ y, f }]
+  // Meuble du bureau (rendu/bureau.js) : son ombre au sol, puis le modèle 3D
+  function dessinerDecor(M) {
+    const [x0, y0, x1, y1] = M.bloc;
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = NOIR;
+    ctx.fillRect(Math.round(x0 - 1), Math.round(y1 - 1), Math.round(x1 - x0 + 3), 3);
+    ctx.globalAlpha = 1;
+    const R = M.modele === 'carton' ? cartons.image(M.carton, 'ferme', { lacet: M.lacet }) : bureau.image(M.modele, { lacet: M.lacet });
+    ctx.drawImage(R.image, Math.round(M.x - R.ox), Math.round(M.y - R.oy));
+  }
+
   function scene(m) {
     const L = [];
     for (const M of m.salle.descr.meubles ?? []) {
@@ -223,6 +290,7 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme) {
         // (crevé : à plat, sous tout ce qui passe dessus)
         L.push({ y: M.etat === 'casse' ? M.y - 30 : M.y + (Math.max(T[0], T[2]) * 16 * 0.74) / 2 - 2, f: () => dessinerCarton(M, ici) });
       } else if (M.sorte === 'presentoir') L.push({ y: M.y + 6, f: () => dessinerPresentoir(m, M, ici) });
+      else if (M.sorte === 'decor') L.push({ y: M.bloc[3], f: () => dessinerDecor(M) });
     }
     return L;
   }
@@ -235,6 +303,13 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme) {
     }
     // Lampe du stand de tir
     if (m.salle.descr.decor) ajouter(PLAN.ligne - 30, 160, 110, [1, 0.88, 0.7], 0.55);
+    if (!m.etage.planque) return;
+    // Lampe du ventilateur (la lumière de la pièce), et son ampoule
+    const V = PLAN.ventilateur;
+    ajouter(V.x, V.y, 190, [1, 0.86, 0.62], 0.85);
+    ajouter(V.x, V.y - V.hauteur, 26, [1, 0.8, 0.5], 0.7);
+    // Jour des fenêtres, là où tombe leur rayon
+    for (const cx of fenetres) ajouter(cx + RAYON.profondeur * RAYON.pente * 0.5, RAYON.profondeur * 0.45, 70, [1, 0.94, 0.82], 0.55);
   }
 
   // Au-dessus du meuble à portée : [touche] VERBE, puis son nom (et, pour une
@@ -282,5 +357,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme) {
     });
   }
 
-  return { dessinerSol, scene, lumieres, dessinerInvite };
+  // La lampe de la pièce (pour les ombres portées) : le ventilateur de la planque
+  const lampe = (m) => (m.etage.planque ? PLAN.ventilateur : null);
+
+  return { dessinerSol, scene, lumieres, dessinerInvite, dessinerPlafond, lampe };
 }

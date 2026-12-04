@@ -10,5 +10,8 @@
   },
   "devDependencies": {
     "vite": "6.4.6"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5"
   }
 }

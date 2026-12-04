@@ -14,11 +14,13 @@ import { ennemiPrevient } from '../jeu/ennemis.js';
 import { creerRenduPortes, imageBulle } from './portes.js';
 import { dessinerMinimap } from './minimap.js';
 import { creerLumiere, MAX_LUMIERES } from './lumiere.js';
-import { armesDe, fiche, accessoiresArme } from '../jeu/mallette.js';
+import { armesDe, fiche, accessoiresArme, statsArme } from '../jeu/mallette.js';
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
 import { cadreProjete } from './projection.js';
 import { creerEtatVide } from './vide.js';
 import { creerRenduPlanque } from './planque.js';
+import { creerRenduBureau } from './bureau.js';
+import { contexte, champ } from '../jeu/joueurs.js';
 
 // Petit dessin en pixels à partir de lignes de caractères ('.' = vide).
 function motif(lignes, couleurs) {
@@ -54,7 +56,8 @@ export function creerRendu(toile, cfg, img) {
   const W = S.largeur * S.tuile;
   const H = S.hauteur * S.tuile;
   const portes = creerRenduPortes(ctx, W, H);
-  const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i)); // meubles (jeu/planque.js)
+  const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
+  const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i), bureau); // meubles (jeu/planque.js)
   let sol = null;
 
   // Lumière et post-traitement (lumiere.js, CONFIG.lumiere et CONFIG.post)
@@ -126,11 +129,11 @@ export function creerRendu(toile, cfg, img) {
       ciel.vide.salle[0] = m.salle.W;
       ciel.vide.salle[1] = m.salle.H;
     }
-    ciel.nuages = Lc.nuages.force * (1 - nuit * 0.8);
+    ciel.nuages = m.etage.planque ? 0 : Lc.nuages.force * (1 - nuit * 0.8); // (pas de nuages sous un toit)
     ciel.nuagesEch = Lc.nuages.echelle;
     ciel.nuagesVit = Lc.nuages.vitesse;
     ciel.teinteOmbre = Lc.teinteOmbre;
-    ciel.brume = Lc.brume ? (Lc.brume.force * Math.max(0, nuit - 0.3)) / 0.7 : 0;
+    ciel.brume = Lc.brume && !m.etage.planque ? (Lc.brume.force * Math.max(0, nuit - 0.3)) / 0.7 : 0;
     if (Lc.brume) {
       ciel.brumeCoul = Lc.brume.couleur;
       ciel.brumeEch = Lc.brume.echelle;
@@ -148,10 +151,11 @@ export function creerRendu(toile, cfg, img) {
   let murs = null;
 
   // Nouvelle salle : son sol (graine = où on la prend dans le pré infini) et
-  // ses murs, selon sa forme (masque de jeu/forme.js)
-  function nouvelleSalle(graine, masque) {
-    sol = creerSolSalle(cfg.sol, img.sol, S.largeur, S.hauteur, graine, masque, cfg.ecran.fond);
-    murs = construireMurs(cfg, img.murs, masque);
+  // ses murs, selon sa forme (masque de jeu/forme.js) ; la planque est un
+  // bureau (rendu/bureau.js : dalles, murs du pack)
+  function nouvelleSalle(graine, masque, enBureau = false) {
+    sol = enBureau ? bureau.sol(S.largeur, S.hauteur, S.tuile, graine) : creerSolSalle(cfg.sol, img.sol, S.largeur, S.hauteur, graine, masque, cfg.ecran.fond);
+    murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, img.murs, masque);
   }
 
   const pieds = [];
@@ -313,13 +317,38 @@ export function creerRendu(toile, cfg, img) {
     const [cl, ch] = C.case;
     const [px, py] = C.pied;
     const dx = mq.secoue > 0 ? mq.sens : 0;
-    // Dessiné vers la gauche : retourné quand le héros est à droite.
-    const miroir = (mq.regard > 0) === C.versGauche;
-    const planche = img.mannequin[mq.flash > 0 ? nom + 'Flash' : nom];
+    // Tourné vers le héros : de face s'il est devant ou derrière, de plus en
+    // plus de profil quand il passe sur le côté
+    const vx = m.joueur.x - mq.x;
+    const vy = m.joueur.y - mq.y;
+    const cote = Math.abs(vx) / (Math.hypot(vx, vy) || 1);
+    const tour = cote < 0.45 ? 0 : cote < 0.8 ? 1 : 2;
+    const planche = img.mannequin[mq.flash > 0 ? nom + 'Flash' : nom][tour];
+    ctx.drawImage(planche, f * cl, 0, cl, ch, Math.round(mq.x + dx - px), Math.round(mq.y - py), cl, ch);
+  }
+
+  // Ombre portée du mannequin : sa silhouette couchée au sol, étirée à
+  // l'opposé de la lampe de la pièce (le ventilateur de la planque)
+  function ombreMannequin(m, mq) {
+    const C = cfg.mannequin;
+    const O = C.ombrePortee;
+    const [nom, f] = imageMannequin(mq, cfg, m.temps);
+    const [cl, ch] = C.case;
+    const [px, py] = C.pied;
+    const lampe = planque.lampe(m) ?? { x: mq.x + 60, y: mq.y + 60 };
+    let ux = mq.x - lampe.x;
+    let uy = mq.y - lampe.y;
+    const n = Math.hypot(ux, uy) || 1;
+    ux /= n;
+    uy /= n;
     ctx.save();
-    ctx.translate(Math.round(mq.x + dx), Math.round(mq.y - py));
-    if (miroir) ctx.scale(-1, 1);
-    ctx.drawImage(planche, f * cl, 0, cl, ch, -px, 0, cl, ch);
+    ctx.globalAlpha = O.force;
+    // (x, y) de l'image, y compté depuis les pieds (négatif vers le haut) →
+    // sol : chaque px de hauteur recule de `longueur` px loin de la lampe
+    ctx.translate(Math.round(mq.x), Math.round(mq.y));
+    // (jamais tout à fait à plat : au moins `epaisseur` px par px de hauteur vers le haut)
+    ctx.transform(1, 0, -O.longueur * ux, Math.max(O.epaisseur, -O.longueur * uy), 0, 0);
+    ctx.drawImage(img.mannequin[nom + 'Ombre'][0], f * cl, 0, cl, ch, -px, -py, cl, ch);
     ctx.restore();
   }
 
@@ -463,8 +492,19 @@ export function creerRendu(toile, cfg, img) {
     const sy = m.secousse ? Math.round((Math.random() * 2 - 1) * m.secousse) : 0;
     const ox = Math.round(L / 2 - cam.x) + sx;
     const oy = Math.round(Hh / 2 - cam.y) + sy;
-    const j = m.joueur;
-    const a = m.arme;
+    // j, a : le héros et l'arme dessinés (le joueur local, puis chacun à son tour)
+    let j = m.joueur;
+    let a = m.arme;
+    const moi = m.P;
+    const dessinerChacun = (P, f) => {
+      contexte(m, P);
+      j = m.joueur;
+      a = m.arme;
+      f(P);
+      contexte(m, moi);
+      j = m.joueur;
+      a = m.arme;
+    };
 
     // Sol et touffes (coordonnées d'écran)
     if (sol) {
@@ -483,10 +523,16 @@ export function creerRendu(toile, cfg, img) {
     planque.dessinerSol(m); // tapis, ligne de tir, trappe
 
     // Ombres
-    for (const mq of m.mannequins) ombre(mq.x, mq.y - 1, cfg.mannequin.ombre[0], cfg.mannequin.ombre[1], 0.8);
+    for (const mq of m.mannequins) {
+      ombreMannequin(m, mq);
+      ombre(mq.x, mq.y - 1, cfg.mannequin.ombre[0], cfg.mannequin.ombre[1], 0.8);
+    }
     for (const e of m.ennemis) if (e.etat === 'actif' || (e.etat === 'meurt' && e.t < 0.3)) ombre(e.x, e.y - 1, cfg.ennemis[e.sorte].rayon * 2.8, Math.max(4, cfg.ennemis[e.sorte].rayon * 0.9), 0.8);
-    const hauteur = Math.min(1, j.z / 10);
-    if (!m.descente) ombre(j.x, j.y, 18 - 6 * hauteur, 6 - 2 * hauteur);
+    for (const P of m.joueurs) {
+      const q = P.joueur;
+      const hauteur = Math.min(1, q.z / 10);
+      if (!champ(m, P, 'descente')) ombre(q.x, q.y, P.aTerre ? 22 : 18 - 6 * hauteur, 6 - 2 * hauteur);
+    }
 
     // Douilles (au sol ou en l'air)
     for (const d of m.douilles) {
@@ -506,8 +552,20 @@ export function creerRendu(toile, cfg, img) {
 
     // Personnages et fumées, triés par leurs pieds (une fumée passe derrière
     // ce qui est posé à la même hauteur)
-    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y, f: () => (BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...planque.scene(m), { y: j.y, f: () => dessinerHeros() }];
+    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y, f: () => (BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
     scene.sort((p, q) => p.y - q.y);
+    // Héros à terre : couché sur le côté, il clignote doucement
+    function dessinerATerre(P) {
+      const im = imageJoueur(j);
+      if (Math.floor(P.aTerre.t * 3) % 2 === 1) ctx.globalAlpha = 0.65;
+      ctx.save();
+      ctx.translate(Math.round(j.x), Math.round(j.y - 3));
+      ctx.rotate(j.miroir ? Math.PI / 2 : -Math.PI / 2);
+      ctx.translate(-Math.round(j.x), -Math.round(j.y));
+      dessinerJoueur(j, im);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
     function dessinerHeros() {
       if (j.blesse > 0 && Math.floor(j.blesse * 18) % 2 === 1) return; // clignote après un coup
       const im = imageJoueur(j);
@@ -528,6 +586,7 @@ export function creerRendu(toile, cfg, img) {
       if (D) ctx.restore();
     }
     for (const e of scene) e.f();
+    planque.dessinerPlafond(m); // ventilateur (au-dessus de tout le monde)
 
     // Balles : petite traînée puis la balle
     for (const b of m.balles) {
@@ -594,6 +653,24 @@ export function creerRendu(toile, cfg, img) {
     if (lumiere.pret) eclairer(m, ox, oy);
     ctx.setTransform(1, 0, 0, 1, ox, oy);
 
+    // Coop : le nom des autres joueurs au-dessus d'eux, et la jauge de qui est à terre
+    for (const P of m.joueurs) {
+      const q = P.joueur;
+      if (P !== moi) texte(P.nom, q.x, q.y - q.z - 40, P.couleur);
+      const A = P.aTerre;
+      if (!A) continue;
+      const l = 24;
+      const x = Math.round(q.x - l / 2);
+      const y = Math.round(q.y - 30);
+      ctx.fillStyle = '#0a070d';
+      ctx.fillRect(x - 1, y - 1, l + 2, 5);
+      ctx.fillStyle = '#3b2f46';
+      ctx.fillRect(x, y, l, 3);
+      ctx.fillStyle = cfg.interface.vert;
+      ctx.fillRect(x, y, Math.round(l * A.releve), 3);
+      if (!A.aide && Math.floor(m.temps * 3) % 2 === 0) texte('A L AIDE !', q.x, q.y - 40, '#ff6b75');
+    }
+
     // Barre de vie et DPS des mannequins
     for (const mq of m.mannequins) {
       if (mq.barre > 0 && mq.etat !== 'casse' && mq.etat !== 'remonte') {
@@ -626,7 +703,7 @@ export function creerRendu(toile, cfg, img) {
       const l = 24;
       const x = Math.round(j.x - l / 2);
       const y = Math.round(j.y - j.z - 36);
-      const p = 1 - a.recharge / (a.rechargeTotale || cfg.armes[a.choix].recharge);
+      const p = 1 - a.recharge / (a.rechargeTotale || statsArme(m, a.choix).recharge);
       ctx.fillStyle = '#0a070d';
       ctx.fillRect(x - 1, y - 1, l + 2, 3);
       ctx.fillStyle = '#f1e6cf';
@@ -648,6 +725,8 @@ export function creerRendu(toile, cfg, img) {
     if (!m.etage.planque) dessinerMinimap(ctx, m, L, 22, m.temps);
     dessinerSalle(m, L, Hh);
     if (options.fps) texte(`${options.fps} i/s`, L - 24, 10, '#9a90a8');
+    // Partie en ligne : son code et le nombre de joueurs, en bas
+    if (options.reseau) texte(options.reseau, L / 2, Hh - 10, cfg.interface.vert);
     if (options.message) {
       ctx.globalAlpha = Math.min(1, options.message.t * 3);
       texte(options.message.texte, L / 2, 16, '#f1e6cf');
@@ -887,7 +966,7 @@ export function creerRendu(toile, cfg, img) {
   function dessinerMunitions(m, a, L, Hh) {
     const portees = armesDe(m);
     const n = portees.length;
-    const A = cfg.armes[a.choix];
+    const A = statsArme(m, a.choix); // (grand chargeur compris)
     const balles = a.chargeurs[a.choix];
     const infini = bonusChance(m).infini;
     const H = hudArme;

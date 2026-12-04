@@ -13,7 +13,7 @@
 
 import { particule, douille } from './particules.js';
 import { bonusChance } from './de.js';
-import { armesDe, accessoiresArme } from './mallette.js';
+import { armesDe, statsArme } from './mallette.js';
 
 export function creerArme(armes) {
   return {
@@ -36,7 +36,8 @@ export function creerArme(armes) {
   };
 }
 
-export const armeEnMain = (m) => m.cfg.armes[m.arme.choix];
+// (avec ses accessoires montés : cf. statsArme)
+export const armeEnMain = (m) => statsArme(m, m.arme.choix);
 
 // Point (px, py) de la case de l'arme, placé dans le monde.
 export function pointArme(A, a, px, py) {
@@ -82,6 +83,8 @@ export function majArme(m, a, j, dt, c) {
     changerArme(m, a, portees[(((k < 0 ? 0 : k + c.armeSuivante) % n) + n) % n]);
   }
   const A = armeEnMain(m);
+  // (grand chargeur retiré : les balles en trop s'en vont avec lui)
+  if (a.chargeurs[a.choix] > A.chargeur) a.chargeurs[a.choix] = A.chargeur;
   const G = m.cfg.maniement;
   const cote = Math.cos(j.visee) >= 0 ? 1 : -1;
   a.retourne = cote < 0;
@@ -141,13 +144,11 @@ function tirer(m, a, A, j, c) {
   const plombs = A.plombs ?? 1;
   const B = bonusChance(m);
   let angle = vise;
-  // Accessoires montés (laser : dispersion réduite)
-  let dispersion = A.dispersion;
-  for (const ref of Object.values(accessoiresArme(m, a.choix))) dispersion *= m.cfg.accessoires[ref].dispersion ?? 1;
+  const dispersion = A.dispersion; // (accessoires compris, cf. armeEnMain)
   for (let i = 0; i < plombs; i++) {
     angle = vise + (Math.random() * 2 - 1) * dispersion;
     const v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
-    m.balles.push({ x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats: Math.round(A.degats * B.degats), angle, teinte: A.balle ?? null }); // (teinte : plasma, mousse…)
+    m.balles.push({ x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats: Math.round(A.degats * B.degats), angle, teinte: A.balle ?? null, tireur: m.P?.id }); // (teinte : plasma, mousse…)
   }
   angle = vise;
   if (!B.infini) a.chargeurs[a.choix]--;

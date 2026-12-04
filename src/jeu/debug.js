@@ -6,7 +6,7 @@
 // `agir` rend le message à afficher ([texte, couleur]). Action principale :
 // Entrée / clic ; secondaire : Espace / clic droit (si l'onglet en a une).
 
-import { ranger, agrandir, modele, casesPrises, dims } from './mallette.js';
+import { ranger, agrandir, modele, casesPrises, dims, accessoireAuHasard } from './mallette.js';
 import { toucherEnnemi } from './ennemis.js';
 import { particule } from './particules.js';
 import { nouveauCarton } from './carton.js';
@@ -178,7 +178,7 @@ export function lignes(m, onglet) {
       };
       for (const [nom, faire] of [
         ['CARTON : UNE ARME', () => ({ sorte: 'arme', ref: armeLibre() })],
-        ['CARTON : UN LASER', () => ({ sorte: 'accessoire', ref: 'laser' })],
+        ['CARTON : UN ACCESSOIRE', () => ({ sorte: 'accessoire', ref: accessoireAuHasard(cfg) })],
         ['CARTON : UN SOIN', () => ({ sorte: 'soin', ref: ['spray', 'trousse', 'seringue'][Math.floor(Math.random() * 3)] })],
         ['CARTON : UN COEUR MAX', () => ({ sorte: 'coeurMax', ref: null })],
       ])

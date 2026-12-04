@@ -3,3 +3,4 @@ dist/
 .serveur.log
 .avant-16-bits/
 .avant-menus/
+.DS_Store

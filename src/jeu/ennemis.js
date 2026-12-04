@@ -13,6 +13,7 @@
 
 import { particule, nombre } from './particules.js';
 import { glisser, chemin, voit, murEn, libre } from './forme.js';
+import { contexte, plusProche, mettreATerre } from './joueurs.js';
 
 export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
   const E = cfg.ennemis[sorte];
@@ -63,7 +64,7 @@ export function blesserJoueur(m, degats, ox, oy) {
   j.vx += (dx / d) * V.recul;
   j.vy += (dy / d) * V.recul;
   m.secousse = Math.max(m.secousse, 5);
-  m.gel = Math.max(m.gel, 0.09); // (le coup reçu se sent)
+  if (m.cfg.gel.actif) m.gel = Math.max(m.gel, m.cfg.gel.blessure); // (le coup reçu se sent)
   m.evenements.push({ type: 'blesse' });
   for (let i = 0; i < 10; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -71,8 +72,7 @@ export function blesserJoueur(m, degats, ox, oy) {
     particule(m, { x: j.x, y: j.y - 12, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, vie: 0.4 + Math.random() * 0.2, couleur: i % 3 ? '#e0566c' : '#ffffff', taille: Math.random() < 0.4 ? 2 : 1, gravite: 200, frein: 2 });
   }
   if (j.pv <= 0) {
-    m.perdu = { t: 0 };
-    m.evenements.push({ type: 'perdu' });
+    mettreATerre(m); // (partie perdue si plus personne n'est debout)
   }
   return true;
 }
@@ -102,8 +102,8 @@ export function toucherEnnemi(m, e, degats, vx, vy) {
     e.t = 0;
     m.evenements.push({ type: e.sorte === 'boss' ? 'bossMeurt' : 'ennemiMeurt' });
     m.secousse = Math.max(m.secousse, e.sorte === 'boss' ? 8 : 3.5);
-    // Coup fatal : hitstop et onde de choc
-    m.gel = Math.max(m.gel, e.sorte === 'boss' ? 0.2 : 0.055);
+    // Coup fatal : hitstop (CONFIG.gel) et onde de choc
+    if (m.cfg.gel.actif) m.gel = Math.max(m.gel, e.sorte === 'boss' ? m.cfg.gel.boss : m.cfg.gel.ennemi);
     m.ondes.push({ x: e.x, y: e.y + E.corps[1] / 2, t: 0, r: e.sorte === 'boss' ? 70 : 26, couleur: E.eclats[0] });
     const n = e.sorte === 'boss' ? 40 : 12;
     for (let i = 0; i < n; i++) {
@@ -273,9 +273,15 @@ function majBoss(m, e, dt, ux, uy) {
   return [0, 0];
 }
 
+// Chaque ennemi vise le joueur debout le plus proche (le monde pointe sur lui
+// le temps de le mettre à jour : jeu/joueurs.js)
 export function majEnnemis(m, dt) {
-  const j = m.joueur;
+  const avant = m.P;
+  let j = m.joueur;
   for (const e of m.ennemis) {
+    const cible = plusProche(m, e.x, e.y);
+    if (cible) contexte(m, cible);
+    j = m.joueur;
     const E = m.cfg.ennemis[e.sorte];
     e.t += dt;
     e.tAnim += dt;
@@ -414,6 +420,7 @@ export function majEnnemis(m, dt) {
       }
     }
   }
+  if (avant) contexte(m, avant);
   m.ennemis = m.ennemis.filter((e) => !e.fini);
 }
 
@@ -426,7 +433,7 @@ export function ennemiPrevient(m, e) {
 }
 
 export function majProjectiles(m, dt) {
-  const j = m.joueur;
+  const avant = m.P;
   const { W, H } = m.salle;
   for (const p of m.projectiles) {
     p.t += dt;
@@ -439,8 +446,17 @@ export function majProjectiles(m, dt) {
       for (let i = 0; i < 3; i++) particule(m, { x: p.x, y: p.y, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vie: 0.2, couleur: m.cfg.bulles.couleur, frein: 4 });
       continue;
     }
-    // Le héros est touché au milieu du corps
-    if (Math.hypot(p.x - j.x, p.y - (j.y - 9 - j.z)) < p.r + 5 && blesserJoueur(m, 1, p.x - p.vx, p.y - p.vy)) p.fini = true;
+    // Un héros est touché au milieu du corps
+    for (const P of m.joueurs) {
+      const q = P.joueur;
+      if (P.aTerre || Math.hypot(p.x - q.x, p.y - (q.y - 9 - q.z)) >= p.r + 5) continue;
+      contexte(m, P);
+      if (blesserJoueur(m, 1, p.x - p.vx, p.y - p.vy)) {
+        p.fini = true;
+        break;
+      }
+    }
   }
+  if (avant) contexte(m, avant);
   m.projectiles = m.projectiles.filter((p) => !p.fini);
 }

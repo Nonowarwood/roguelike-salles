@@ -431,6 +431,7 @@ export const CONFIG = {
     },
     {
       nom: 'Calibre .50',
+      sniper: true, // (pas de grand chargeur)
       famille: 'fusil', // (planque : carton des fusils)
       icone: '/sprites/guns/icones/bmg.png',
       place: [7, 2],
@@ -892,6 +893,7 @@ export const CONFIG = {
     },
     {
       nom: 'Barrett .50',
+      sniper: true, // (pas de grand chargeur)
       famille: 'fusil', // (planque : carton des fusils)
       icone: '/sprites/guns/icones/barrett.png',
       place: [6, 2],
@@ -973,8 +975,20 @@ export const CONFIG = {
   // Accessoires d'arme (à la Resident Evil) : dans la mallette, on pose
   // l'accessoire sur une arme pour l'y monter (un par `emplacement`) ; R sur
   // l'arme le retire. `dispersion` : facteur sur la dispersion de l'arme.
+  // Les autres nombres sont aussi des facteurs sur la fiche de l'arme
+  // (cadence, maintenu, recharge, chargeur, vitesseBalle, portee, degats,
+  // secousse, recul) ; `pasSniper` : refusé sur les armes `sniper`.
+  // `poids` : chance relative de le trouver dans un trésor.
   accessoires: {
-    laser: { nom: 'Laser', texte: 'Tir plus precis · a poser sur une arme', emplacement: 'dessous', dispersion: 0.4, place: [1, 1] },
+    laser: { nom: 'Laser', texte: 'Tir bien plus precis', emplacement: 'dessous', dispersion: 0.4, place: [2, 1], poids: 3 },
+    poignee: { nom: 'Poignee', texte: 'Moins de recul · plus precis', emplacement: 'dessous', dispersion: 0.7, secousse: 0.5, recul: 0.5, place: [1, 2], poids: 3 },
+    silencieux: { nom: 'Silencieux', texte: 'Balles plus rapides · portee', emplacement: 'bouche', vitesseBalle: 1.45, portee: 1.2, place: [2, 1], poids: 3 },
+    crosseLegere: { nom: 'Crosse legere', texte: 'Tir plus rapide', emplacement: 'crosse', cadence: 0.8, maintenu: 0.8, place: [2, 1], poids: 2 },
+    crosseLourde: { nom: 'Crosse lourde', texte: 'Plus stable · plus precis', emplacement: 'crosse', dispersion: 0.6, secousse: 0.7, recul: 0.6, place: [2, 1], poids: 2 },
+    chargeurRapide: { nom: 'Chargeur tactique', texte: 'Recharge plus rapide', emplacement: 'chargeur', recharge: 0.6, place: [1, 1], poids: 3 },
+    grandChargeur: { nom: 'Grand chargeur', texte: 'Munitions +50 % · pas sur un sniper', emplacement: 'chargeur', chargeur: 1.5, pasSniper: true, place: [1, 2], poids: 2 },
+    lunette: { nom: 'Lunette', texte: 'Degats +25 % · portee', emplacement: 'dessus', degats: 1.25, portee: 1.5, place: [2, 1], poids: 1.5 },
+    holo: { nom: 'Viseur holo', texte: 'Plus precis · portee', emplacement: 'dessus', dispersion: 0.75, portee: 1.2, place: [1, 1], poids: 2 },
   },
   melanges: [
     ['herbeVerte', 'herbeVerte', 'melangeVV'],
@@ -1016,6 +1030,9 @@ export const CONFIG = {
     entreEtages: true,
     ciel: [0.74, 0.7, 0.8, 0.12],
     chute: 90,
+    // Le bureau (rendu/bureau.js) : palette du pack (« palette » pastel ou
+    // « palette-retro », plus désaturée), côté des dalles du sol (px)
+    bureau: { palette: 'palette-retro', dalle: 64 },
   },
 
   // Menu pause (rendu/pause.js), d'après « Simple Pause Menu for Gamemaker »
@@ -1048,6 +1065,7 @@ export const CONFIG = {
     hauteur: 0.42, // hauteur où se tient l'option choisie (part de la hauteur)
     vitesse: 14, // glissement de la liste
     vitesseFondu: 16,
+    ecran: 360, // hauteur du menu en pixels (sa taille ne suit pas le zoom du jeu)
     // Écran des touches (rendu/ecran-touches.js, touches « Simple Keys »)
     touches: { gauche: 0.14, colonnes: 0.63, ecartColonnes: 76, ecart: 4, hauteur: 0.16, grand: 1 }, // grand : la ligne choisie ne grossit pas (elle passe au vert)
   },
@@ -1073,26 +1091,38 @@ export const CONFIG = {
   // Il se tourne vers le héros, flashe en blanc quand il est touché, s'effondre
   // à 0 PV (mort.png) puis se relève (la même planche à l'envers).
   mannequin: {
-    nom: 'Zombie',
-    contour: '#ffffff', // liseré autour (null = aucun)
-    case: [64, 64],
-    pied: [31, 48], // sous les pieds, dans la case
-    versGauche: true, // sens du dessin d'origine
+    // Le mannequin de tir (public/sprites/mannequin) : chaque image de 80 × 48
+    // (`source`) reçoit 2 px de marge (`case`), puis ses contours, du plus
+    // proche au plus loin (`contour` : noir collé au sprite, blanc autour)
+    nom: 'Mannequin',
+    contour: ['#0a070d', '#ffffff'],
+    source: [80, 48],
+    case: [84, 52],
+    pied: [40, 46], // sous les pieds, dans la case
+    // Il se tourne vers le héros : largeur de l'image de face, de trois
+    // quarts, puis presque de profil (selon l'angle du héros)
+    tours: [1, 0.8, 0.62],
+    // Ombre portée : sa silhouette couchée au sol, à l'opposé de la lampe de
+    // la pièce (`longueur` : px d'ombre par px de hauteur), `force` : opacité
+    ombrePortee: { longueur: 0.75, epaisseur: 0.28, force: 0.36 },
     pv: 100,
     reparation: 3, // secondes à terre avant de se relever
-    corps: [-9, -29, 18, 29], // boîte touchée par les balles : x, y (depuis le pied), largeur, hauteur
+    corps: [-10, -38, 20, 38], // boîte touchée par les balles : x, y (depuis le pied), largeur, hauteur
     rayon: 7, // cercle de collision au sol (le joueur ne le traverse pas)
-    hauteur: 31, // pour placer la barre de vie et les dégâts
-    ombre: [22, 6],
+    hauteur: 40, // pour placer la barre de vie et les dégâts
+    ombre: [26, 7], // tache sous le socle
+    // `debut` : 1re image prise dans la planche (l'image 0 de HIT et
+    // BREAKING est une silhouette blanche : le flash, le jeu fait le sien)
     planches: {
-      repos: { image: '/sprites/zombie/repos.png', images: 6, fps: 6 },
-      mort: { image: '/sprites/zombie/mort.png', images: 6, fps: 12 },
+      repos: { image: '/sprites/mannequin/IDLE.png', images: 1, fps: 1 },
+      touche: { image: '/sprites/mannequin/HIT.png', debut: 1, images: 6, fps: 24 }, // il vacille
+      mort: { image: '/sprites/mannequin/BREAKING.png', debut: 1, images: 8, fps: 12 }, // il vole en morceaux
     },
     releve: 10, // images / s quand il se relève
     flash: 0.07, // s de flash blanc à chaque balle
-    touche: 0.15, // s de recul après une balle
-    eclats: ['#2ea082', '#266869', '#5c3841', '#402a33'], // morceaux qui volent
-    mort: 'Mort !',
+    touche: 0.25, // s de vacillement après une balle
+    eclats: ['#8a4b32', '#a8623f', '#5c2f22', '#e9e2d6'], // morceaux qui volent (bois, cible)
+    mort: 'Casse !',
   },
 
 
@@ -1100,9 +1130,22 @@ export const CONFIG = {
   // l'écart joueur → viseur), comme dans les twin-sticks. `lissage` : plus
   // c'est haut, plus elle colle.
   camera: { visee: 0.3, lissage: 9 },
+  // Hitstop : le monde se fige un instant (s) sur un coup reçu, un ennemi
+  // tué, un boss tué. Coupé (affreux en duo, à retravailler) : actif: true
+  // pour le remettre.
+  gel: { actif: false, blessure: 0.09, ennemi: 0.055, boss: 0.2 },
 
   // Vie du héros (en cœurs) : invincible un moment après un coup, repoussé.
   vie: { pv: 3, invincible: 1.0, recul: 160 },
+  // Coop en ligne (jeu/joueurs.js, reseau/) : jusqu'à `max` joueurs, chacun
+  // sa couleur (liseré, nom). Un joueur à terre est relevé par un coéquipier
+  // debout qui reste à moins de `distance` px de lui pendant `duree` s ; il
+  // repart avec `pv` crans de LIFE.
+  coop: {
+    max: 4,
+    couleurs: ['#3dff7f', '#ffb347', '#6ec8ff', '#ff7aa2'],
+    releve: { distance: 24, duree: 2.5, pv: 2 },
+  },
 
   // Ennemis du pack Dicehead (HungryGator). `corps` : boîte touchée par les
   // balles [x, y, l, h] depuis les pieds ; `rayon` : cercle au sol (contact

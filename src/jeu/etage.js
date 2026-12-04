@@ -21,10 +21,11 @@
 import { creerEnnemi, ennemisVivants } from './ennemis.js';
 import { particule, nombre } from './particules.js';
 import { choisirForme, creerMasque, placeLibre } from './forme.js';
-import { agrandir, modele } from './mallette.js';
+import { agrandir, modele, accessoireAuHasard } from './mallette.js';
 import { creerMannequin } from './mannequin.js';
 import { nouvelleTrappe } from './planque.js';
 import { nouveauCarton } from './carton.js';
+import { pourChaque, champ } from './joueurs.js';
 
 export { PORTE } from './forme.js';
 
@@ -104,7 +105,7 @@ function genererEtage(m, n, doree, revele) {
       const a = tirerArme(m);
       if (a >= 0) carton(s, objet('arme', 0, 0, a), -26, 0);
       carton(s, objet('soin', 0, 0, soinAuHasard(cfg)), a >= 0 ? 30 : 0, 10);
-      if (Math.random() < cfg.butin.accessoire) carton(s, objet('accessoire', 0, 0, 'laser'), 0, 44);
+      if (Math.random() < cfg.butin.accessoire) carton(s, objet('accessoire', 0, 0, accessoireAuHasard(cfg)), 0, 44);
     }
     if (s.type === 'or') {
       carton(s, objet('coeurMax', 0, 0), 0, -6);
@@ -242,14 +243,20 @@ export function entrerSalle(m, cle, entree) {
   // laquelle on arrive est encore ouverte et retombe derrière le héros.
   portesSalle(m, d.videe);
   if (!d.videe) for (const p of m.salle.portes) if (p.cote === entree) p.ouverture = 1;
-  const j = m.joueur;
+  // Tout le groupe arrive ensemble, côte à côte (en travers de la porte)
   const place = { haut: [W / 2, 22], bas: [W / 2, H - 14], gauche: [18, H / 2 + 8], droite: [W - 18, H / 2 + 8] }[entree] ?? [W / 2, H * 0.72];
-  j.x = place[0];
-  j.y = place[1];
-  j.vx = j.vy = 0;
-  j.roulade = null;
-  j.z = 0;
-  j.tour = 0;
+  const n = m.joueurs.length;
+  const enLargeur = entree !== 'gauche' && entree !== 'droite';
+  m.joueurs.forEach((P, i) => {
+    const j = P.joueur;
+    const d = (i - (n - 1) / 2) * 20;
+    j.x = place[0] + (enLargeur ? d : 0);
+    j.y = place[1] + (enLargeur ? 0 : d);
+    j.vx = j.vy = 0;
+    j.roulade = null;
+    j.z = 0;
+    j.tour = 0;
+  });
   const titres = { tresor: 'TRÉSOR', or: 'SALLE DORÉE', boss: m.cfg.ennemis.boss.nom };
   if (d.type === 'planque') m.banniere = { titre: m.cfg.planque.nom, sous: m.cfg.planque.nom, t: 0 };
   else m.banniere = { titre: `ÉTAGE ${m.etage.numero}`, sous: d.videe ? null : entree ? titres[d.type] : `ÉTAGE ${m.etage.numero}`, t: 0 };
@@ -306,20 +313,24 @@ export function majSalle(m, dt) {
     }
   }
   // Cœurs, jauges, extensions : ramassés en passant dessus. Armes et soins :
-  // on les prend avec la mallette (le plus proche à portée)
-  m.aPortee = null;
-  let proche = m.cfg.mallette.portee;
-  for (const o of m.objets) {
-    o.t += dt;
-    if (o.saut) continue; // (il sort d'un carton)
-    const d = Math.hypot(o.x - j.x, o.y - j.y);
-    if (o.sorte === 'arme' || o.sorte === 'soin' || o.sorte === 'accessoire') {
-      if (d < proche && !m.perdu) {
-        proche = d;
-        m.aPortee = o;
-      }
-    } else if (!o.pris && d < 15) ramasser(m, o);
-  }
+  // on les prend avec la mallette (le plus proche à portée). Chaque joueur
+  // a les siens (le premier arrivé ramasse).
+  for (const o of m.objets) o.t += dt;
+  pourChaque(m, (P) => {
+    const q = P.joueur;
+    m.aPortee = null;
+    let proche = m.cfg.mallette.portee;
+    for (const o of m.objets) {
+      if (o.saut || o.pris || P.aTerre) continue; // (il sort d'un carton)
+      const d = Math.hypot(o.x - q.x, o.y - q.y);
+      if (o.sorte === 'arme' || o.sorte === 'soin' || o.sorte === 'accessoire') {
+        if (d < proche && !m.perdu) {
+          proche = d;
+          m.aPortee = o;
+        }
+      } else if (d < 15) ramasser(m, o);
+    }
+  });
   if (m.objets.some((o) => o.pris)) {
     d.objets = d.objets.filter((o) => !o.pris);
     m.objets = d.objets;
@@ -327,7 +338,7 @@ export function majSalle(m, dt) {
 
   switch (S.etat) {
     case 'debut':
-      if (S.t < 0.5 || m.chute) break; // (le héros tombe encore du plafond)
+      if (S.t < 0.5 || m.joueurs.some((P) => champ(m, P, 'chute'))) break; // (un héros tombe encore du plafond)
       if (d.type === 'tresor' || d.type === 'or') {
         d.videe = true;
         ouvrirPortes(m);
@@ -339,8 +350,8 @@ export function majSalle(m, dt) {
     case 'combat':
       if (S.t > 0.5 && !ennemisVivants(m)) {
         d.videe = true;
-        // Boss vaincu : la mallette grandit
-        if (d.type === 'boss' && agrandir(m.cfg, m.mallette)) nombre(m, j.x, j.y - 34, 'Mallette agrandie', m.cfg.interface.vert);
+        // Boss vaincu : la mallette de chacun grandit
+        if (d.type === 'boss') pourChaque(m, (P) => agrandir(m.cfg, m.mallette) && nombre(m, P.joueur.x, P.joueur.y - 34, 'Mallette agrandie', m.cfg.interface.vert));
         if (d.type === 'combat' && Math.random() < m.cfg.butin.soinCombat) {
           const [x, y] = placeLibre(m, 0);
           const o = objet('soin', x - S.W / 2, y - S.H / 2, 'spray');
@@ -369,11 +380,14 @@ export function majSalle(m, dt) {
       } else ouvrirPortes(m);
       break;
     case 'ouverte': {
-      // Franchir une porte ouverte
+      // Franchir une porte ouverte (un joueur passe : tout le groupe suit)
       for (const p of S.portes) {
         if (p.ouverture < 0.8) continue;
-        const dehors = { haut: j.y < -3, bas: j.y > S.H + 3, gauche: j.x < -3, droite: j.x > S.W + 3 }[p.cote];
-        if (dehors) m.sortie = p;
+        for (const P of m.joueurs) {
+          const q = P.joueur;
+          const dehors = { haut: q.y < -3, bas: q.y > S.H + 3, gauche: q.x < -3, droite: q.x > S.W + 3 }[p.cote];
+          if (dehors) m.sortie = p;
+        }
       }
       break;
     }
