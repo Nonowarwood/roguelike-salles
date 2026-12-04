@@ -11,6 +11,7 @@ import { Peer } from 'peerjs';
 const PREFIXE = 'roguelike-salles-';
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // (ni I ni O : pas de confusion avec 1 et 0)
 const OPTIONS = { reliable: true, serialization: 'raw' };
+const SEUIL = 6000; // octets encore à partir vers un invité : au-delà, on attend
 
 // L'état du monde part compressé (deflate : ~5 fois moins lourd, pour les
 // connexions par internet). Compresser et décompresser se font en tâche de
@@ -34,6 +35,7 @@ export function heberger(code, max, rappels) {
   let suivant = 1;
   let file = Promise.resolve();
   let envoye = 0;
+  const enVol = new Map(); // id → états en train d'être compressés pour lui
   peer.on('open', () => rappels.pret(code));
   peer.on('error', (e) => rappels.erreur(e.type === 'unavailable-id' ? 'CODE DEJA PRIS' : 'RESEAU : ' + (e.type ?? e.message)));
   peer.on('connection', (conn) => {
@@ -83,15 +85,27 @@ export function heberger(code, max, rappels) {
     hote: true,
     code,
     joueurs: () => liens.size + 1,
-    // texte : l'état du monde (JSON), compressé, à tous ou au joueur `id`
-    envoyer(texte, id = null) {
+    ids: () => [...liens.keys()],
+    // Le joueur `id` peut-il recevoir un nouvel état ? Non tant que le
+    // précédent n'est pas parti : sur une connexion lente, les états
+    // s'empileraient et il verrait la partie de plus en plus en retard
+    // (au ralenti). On saute alors cet état ; il aura le suivant.
+    peutEnvoyer(id) {
+      const conn = liens.get(id);
+      return !!conn && conn.open && !enVol.get(id) && !(conn.bufferSize > 0) && (conn.dataChannel?.bufferedAmount ?? 0) < SEUIL;
+    },
+    // texte : l'état du monde (JSON), compressé, au joueur `id`
+    envoyer(texte, id) {
+      enVol.set(id, (enVol.get(id) ?? 0) + 1);
       file = file
         .then(() => compresser(texte))
         .then((octets) => {
           envoye = octets.byteLength;
-          for (const [k, conn] of liens) if ((id == null || k === id) && conn.open) conn.send(octets);
+          const conn = liens.get(id);
+          if (conn?.open) conn.send(octets);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => enVol.set(id, enVol.get(id) - 1));
     },
     taille: () => envoye, // (octets du dernier état envoyé)
     fermer() {

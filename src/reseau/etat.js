@@ -29,8 +29,11 @@ const relire = (k, v) => {
 const numero = (liste, o) => (o ? liste.indexOf(o) : -1);
 
 // L'état à envoyer (une chaîne JSON). avecEtage : joindre tout l'étage.
-// evenements : ce qui s'est passé depuis le dernier envoi (sons, résultats).
-export function serialiser(m, avecEtage, evenements) {
+// Le champ `envoi` vaut MARQUE : chaque invité y reçoit ses événements et
+// ses sons depuis son dernier état (main.js), car un état peut être sauté
+// pour lui si sa connexion est lente.
+export const MARQUE = '"envoi":"§"';
+export function serialiser(m, avecEtage) {
   rangerContexte(m);
   const objets = m.objets;
   const meubles = m.salle.descr?.meubles ?? [];
@@ -50,7 +53,6 @@ export function serialiser(m, avecEtage, evenements) {
     chute: P.chute,
     aTerre: P.aTerre,
     E: P.E ? { ...P.E, sol: P.E.sol ? true : null } : null, // mallette ouverte (joueurs distants)
-    sons: P.sons?.splice(0) ?? [],
   }));
   for (const P of m.joueurs) if (P.E) P.E.message = null; // (parti une fois : le joueur l'affiche et l'use chez lui)
   const S = m.salle;
@@ -79,7 +81,7 @@ export function serialiser(m, avecEtage, evenements) {
     coup: m.coup,
     etageInfo: { numero: m.etage.numero, planque: !!m.etage.planque, cle: m.etage.cle, genere: m.etage.genere, revele: m.etage.revele },
     etage: avecEtage ? [...m.etage.salles.entries()].map(([cle, d]) => [cle, { ...d, objets: [], meubles: [] }]) : null,
-    evenements,
+    envoi: '§',
   };
   return JSON.stringify(etat, remplacer);
 }
@@ -104,5 +106,5 @@ export function appliquerEtat(m, texte, idLocal) {
   }));
   m.P = null;
   contexte(m, m.joueurs.find((P) => P.id === idLocal) ?? m.joueurs[0]);
-  return { evenements: e.evenements ?? [], sons: m.P.sons ?? [], E: m.P.E };
+  return { evenements: e.envoi?.evenements ?? [], sons: e.envoi?.sons ?? [], E: m.P.E };
 }

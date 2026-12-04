@@ -27,7 +27,7 @@ import { creerSoins3D } from './rendu/soins3d.js';
 import { IMAGES_SOINS } from './rendu/objets.js';
 import { contexte, pourChaque, ajouterJoueur, retirerJoueur } from './jeu/joueurs.js';
 import { heberger, rejoindre, codeAuHasard } from './reseau/session.js';
-import { serialiser, appliquerEtat } from './reseau/etat.js';
+import { serialiser, appliquerEtat, MARQUE } from './reseau/etat.js';
 import { ONGLETS as ONGLETS_DEBUG } from './jeu/debug.js';
 
 policeParDefaut(CONFIG.interface.police); // police MGS1 partout (rendu/texte.js)
@@ -313,7 +313,8 @@ async function demarrer() {
   let reseau = null; // session (reseau/session.js), ou null hors ligne
   const invite = () => !!reseau && !reseau.hote;
   const distants = new Map(); // (hôte) id → commandes reçues depuis la dernière image
-  const aEnvoyer = []; // (hôte) événements depuis le dernier état envoyé
+  const aEnvoyer = []; // (hôte) événements depuis le dernier état préparé
+  const attente = new Map(); // (hôte) id → { ev, sons, etage } : ce qu'il n'a pas encore reçu
   const LOCAUX = new Set(['dePret', 'deLance', 'deChoc', 'deResultat', 'destinResultat']); // (les dés de l'hôte : pas pour les autres)
   const ENVOI = 1 / 30;
   let tEnvoi = 0;
@@ -352,7 +353,7 @@ async function demarrer() {
       arrivee: (id) => {
         if (reseau !== R) return;
         ajouterJoueur(monde, id, `J${id + 1}`);
-        cleEnvoyee = ''; // (il lui faut tout l'étage)
+        attente.set(id, { ev: [], sons: [], etage: true }); // (il lui faut tout l'étage)
         dire(`J${id + 1} A REJOINT LA PARTIE`);
         son.valider();
       },
@@ -360,6 +361,7 @@ async function demarrer() {
         if (reseau !== R) return;
         retirerJoueur(monde, id);
         distants.delete(id);
+        attente.delete(id);
         dire(`J${id + 1} EST PARTI`);
       },
       message: (id, o) => reseau === R && messageHote(id, o),
@@ -492,16 +494,32 @@ async function demarrer() {
     tEnvoi += dt;
     if (tEnvoi < ENVOI * 0.9) return;
     tEnvoi = 0;
-    if (!reseau.pret || reseau.joueurs() < 2) {
-      aEnvoyer.length = 0;
-      return;
-    }
+    const ev = aEnvoyer.splice(0);
+    if (!reseau.pret) return;
     const cle = cleSalle();
-    const avecEtage = cle !== cleEnvoyee || ++nEnvois % 30 === 0; // (l'étage entier, pour la minimap)
+    const etage = cle !== cleEnvoyee || ++nEnvois % 30 === 0; // (l'étage entier, pour la minimap)
     cleEnvoyee = cle;
-    const texte = serialiser(monde, avecEtage, aEnvoyer.splice(0));
-    tailleEnvoi = [texte.length, reseau.taille()];
-    reseau.envoyer(texte);
+    const textes = {}; // (l'état, avec ou sans l'étage, préparé une fois pour tous)
+    for (const id of reseau.ids()) {
+      // Ce qu'il n'a pas reçu s'accumule (sons, dé de destin…) jusqu'à
+      // ce que sa connexion puisse prendre un nouvel état
+      const A = attente.get(id) ?? { ev: [], sons: [], etage: true };
+      attente.set(id, A);
+      A.ev.push(...ev);
+      if (A.ev.length > 300) A.ev.splice(0, A.ev.length - 300);
+      if (etage) A.etage = true;
+      const P = monde.joueurs.find((Q) => Q.id === id);
+      if (P?.sons?.length) A.sons.push(...P.sons.splice(0));
+      if (!reseau.peutEnvoyer(id)) continue;
+      const k = A.etage ? 'avec' : 'sans';
+      textes[k] ??= serialiser(monde, A.etage);
+      const texte = textes[k].replace(MARQUE, () => `"envoi":${JSON.stringify({ evenements: A.ev, sons: A.sons })}`);
+      A.ev = [];
+      A.sons = [];
+      A.etage = false;
+      tailleEnvoi = [texte.length, reseau.taille()];
+      reseau.envoyer(texte, id);
+    }
   }
   // (invité) L'état reçu de l'hôte
   function recevoirEtat(texte) {
