@@ -18,6 +18,17 @@
 import { majJoueur } from '../jeu/joueur.js';
 import { bloquerMeubles } from '../jeu/planque.js';
 import { majParticules } from '../jeu/particules.js';
+import { armeEnMain, pointArme } from '../jeu/arme.js';
+
+// L'arme en main suit le héros tel qu'il est montré ici (même calcul que
+// majArme chez l'hôte) ; visee : où vise le joueur (sinon : angle reçu)
+function placerArme(m, a, j, visee = null) {
+  const G = m.cfg.maniement;
+  const cote = Math.cos(j.visee) >= 0 ? 1 : -1;
+  a.retourne = cote < 0;
+  a.pivot = { x: j.x + cote * G.main[0], y: j.y + G.main[1] - j.z };
+  if (visee) a.angle = Math.atan2(visee[1] - a.pivot.y, visee[0] - a.pivot.x);
+}
 
 // Ce que le héros calculé ici garde à lui (le reste vient de l'hôte : vie…)
 const MOUVEMENT = ['x', 'y', 'vx', 'vy', 'visee', 'cote', 'miroir', 'bouge', 'tAnim', 'roulade', 'recup', 'tampon', 'invincible', 'z', 'tour', 'pas', 'pied'];
@@ -99,7 +110,11 @@ export function avancerInvite(I, m, dt, c, lent) {
     o.y = A[1] + (B[1] - A[1]) * a;
     if (z) o.z = A[2] + (B[2] - A[2]) * a;
   };
-  for (const P of m.joueurs) if (!(P === m.P && I.actif)) poser('j' + P.id, P.joueur, true);
+  for (const P of m.joueurs) {
+    if (P === m.P && I.actif) continue;
+    poser('j' + P.id, P.joueur, true);
+    placerArme(m, P.arme, P.joueur);
+  }
   for (const e of m.ennemis) poser('e' + e.id, e);
   for (const b of m.balles) poser('b' + b.id, b);
   for (const p of m.projectiles) poser('p' + p.id, p);
@@ -122,4 +137,9 @@ export function avancerInvite(I, m, dt, c, lent) {
   const vu = { ...I.j, x: I.j.x - I.off.x, y: I.j.y - I.off.y };
   m.P.joueur = vu;
   m.joueur = vu;
+  // Son arme : sur son héros, tournée vers son viseur, sans attendre l'hôte
+  if (c) {
+    placerArme(m, m.arme, vu, [c.cx, c.cy]);
+    m.arme.bouche = pointArme(armeEnMain(m), m.arme, armeEnMain(m).bouche[0], armeEnMain(m).bouche[1]);
+  }
 }

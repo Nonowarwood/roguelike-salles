@@ -1164,7 +1164,7 @@ async function demarrer() {
     requestAnimationFrame(boucle);
   }
   // Pour les tests (mode développement seulement)
-  if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, heberger: hebergerPartie, rejoindre: rejoindrePartie }) });
+  if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, inv, heberger: hebergerPartie, rejoindre: rejoindrePartie }) });
   // Rejoindre directement une partie : adresse du jeu suivie de ?partie=CODE
   const codeAdresse = new URLSearchParams(location.search).get('partie');
   if (codeAdresse) rejoindrePartie(codeAdresse);
