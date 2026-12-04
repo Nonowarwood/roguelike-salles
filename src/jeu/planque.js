@@ -238,7 +238,12 @@ function majMeublesJoueur(m, P, meubles, dt) {
     }
   }
 
-  // Le héros ne traverse pas les meubles (cercle contre rectangle)
+  bloquerMeubles(m, j, meubles);
+}
+
+// Le héros j ne traverse pas les meubles (cercle contre rectangle) ; en
+// ligne, l'invité s'en sert aussi pour son héros calculé chez lui
+export function bloquerMeubles(m, j, meubles) {
   const r = m.cfg.joueur.rayon;
   for (const M of meubles) {
     const b = M.bloc;

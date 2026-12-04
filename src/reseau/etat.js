@@ -52,6 +52,7 @@ export function serialiser(m, avecEtage) {
     descente: P.descente ? { ...P.descente, trappe: numero(meubles, P.descente.trappe) } : null,
     chute: P.chute,
     aTerre: P.aTerre,
+    ack: P.ack ?? 0, // (sa dernière commande prise en compte : reseau/invite.js)
     E: P.E ? { ...P.E, sol: P.E.sol ? true : null } : null, // mallette ouverte (joueurs distants)
   }));
   for (const P of m.joueurs) if (P.E) P.E.message = null; // (parti une fois : le joueur l'affiche et l'use chez lui)
@@ -60,6 +61,7 @@ export function serialiser(m, avecEtage) {
   const etat = {
     temps: m.temps,
     graine: m.graine,
+    lent: m.lentApplique ?? 1, // (ralenti du dé en cours)
     joueurs,
     salle: { W: S.W, H: S.H, masque: S.masque, descr, entree: S.entree, etat: S.etat, t: S.t, portes: S.portes, demande: S.demande },
     objets,
@@ -90,7 +92,7 @@ export function serialiser(m, avecEtage) {
 // rend les événements à jouer. idLocal : ce joueur-ci (le monde pointe sur lui).
 export function appliquerEtat(m, texte, idLocal) {
   const e = JSON.parse(texte, relire);
-  for (const k of ['temps', 'graine', 'mannequins', 'balles', 'douilles', 'particules', 'nombres', 'eclairs', 'effets', 'ondes', 'ennemis', 'projectiles', 'banniere', 'perdu', 'secousse', 'gel', 'coup']) m[k] = e[k];
+  for (const k of ['temps', 'graine', 'lent', 'mannequins', 'balles', 'douilles', 'particules', 'nombres', 'eclairs', 'effets', 'ondes', 'ennemis', 'projectiles', 'banniere', 'perdu', 'secousse', 'gel', 'coup']) m[k] = e[k];
   m.objets = e.objets;
   const descr = { ...e.salle.descr, objets: e.objets, meubles: e.meubles, masque: e.salle.masque };
   m.salle = { ...e.salle, descr, champ: null };

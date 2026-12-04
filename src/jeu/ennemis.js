@@ -11,7 +11,7 @@
 // Les murs des salles (jeu/forme.js) arrêtent ennemis et bulles : un ennemi
 // qui ne voit pas le héros le contourne, une bouteille ne tire qu'à vue.
 
-import { particule, nombre } from './particules.js';
+import { particule, nombre, nouvelId } from './particules.js';
 import { glisser, chemin, voit, murEn, libre } from './forme.js';
 import { contexte, plusProche, mettreATerre } from './joueurs.js';
 
@@ -20,6 +20,7 @@ export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
   const El = mult.elite ? cfg.ennemis.elite : null;
   const pv = Math.round(E.pv * (mult.pv ?? 1) * (El?.pv ?? 1));
   return {
+    id: nouvelId(),
     sorte,
     x,
     y,
@@ -118,7 +119,7 @@ export function toucherEnnemi(m, e, degats, vx, vy) {
 const dureeMort = (E) => (E.planches.mort ? E.planches.mort.images / E.planches.mort.fps + 0.25 : 0.9);
 
 function bulle(m, x, y, angle, vitesse, r) {
-  m.projectiles.push({ x, y, vx: Math.cos(angle) * vitesse, vy: Math.sin(angle) * vitesse, r, t: 0 });
+  m.projectiles.push({ id: nouvelId(), x, y, vx: Math.cos(angle) * vitesse, vy: Math.sin(angle) * vitesse, r, t: 0 });
 }
 
 // Boss : renvoie la vitesse voulue. Entre deux attaques il marche vers le

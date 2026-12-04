@@ -28,6 +28,7 @@ import { IMAGES_SOINS } from './rendu/objets.js';
 import { contexte, pourChaque, ajouterJoueur, retirerJoueur } from './jeu/joueurs.js';
 import { heberger, rejoindre, codeAuHasard } from './reseau/session.js';
 import { serialiser, appliquerEtat, MARQUE } from './reseau/etat.js';
+import { creerInvite, etatRecu, avancerInvite } from './reseau/invite.js';
 import { ONGLETS as ONGLETS_DEBUG } from './jeu/debug.js';
 
 policeParDefaut(CONFIG.interface.police); // police MGS1 partout (rendu/texte.js)
@@ -321,6 +322,7 @@ async function demarrer() {
   let nEnvois = 0;
   let cleEnvoyee = '';
   let tailleEnvoi = 0; // (pour les tests)
+  let inv = creerInvite(); // (invité) son héros calculé ici, le monde lissé (reseau/invite.js)
   let videeLocale = false; // (invité) jauge vidée en lançant le dé, en attendant que l'hôte le sache
   const visee = { x: 0, y: 0 }; // dernière visée du joueur local
   const cleSalle = () => `${monde.etage.numero}|${monde.etage.cle}|${monde.etage.planque}|${monde.graine}`;
@@ -328,8 +330,10 @@ async function demarrer() {
   const dire = (texte, t = 3) => (options.message = { texte, t });
   const texteReseau = () => {
     if (!reseau) return null;
-    if (reseau.hote) return reseau.pret ? `EN LIGNE · CODE ${reseau.code} · ${reseau.joueurs()}/${CONFIG.coop.max} JOUEURS` : 'OUVERTURE DE LA PARTIE...';
-    return idLocal ? `EN LIGNE · PARTIE ${reseau.code} · J${idLocal + 1}` : `CONNEXION A LA PARTIE ${reseau.code}...`;
+    // (le ping de chacun, et s'il passe par un relais)
+    const liaison = (i) => (i?.rtt != null ? ` ${i.rtt} MS${i.voie ? ' ' + i.voie : ''}` : '');
+    if (reseau.hote) return reseau.pret ? `EN LIGNE · CODE ${reseau.code} · ${reseau.joueurs()}/${CONFIG.coop.max} JOUEURS${reseau.ids().map((id) => ` · J${id + 1}${liaison(reseau.info(id))}`).join('')}` : 'OUVERTURE DE LA PARTIE...';
+    return idLocal ? `EN LIGNE · PARTIE ${reseau.code} · J${idLocal + 1}${liaison(reseau.info())}` : `CONNEXION A LA PARTIE ${reseau.code}...`;
   };
   function quitterReseau(texte) {
     const R = reseau;
@@ -376,6 +380,7 @@ async function demarrer() {
       bienvenue: (id) => {
         if (reseau !== R || idLocal) return; // (l'hôte peut la redire)
         idLocal = id;
+        inv = creerInvite();
         mallette = null;
         debug = null;
         renduMallette.effacer();
@@ -402,6 +407,8 @@ async function demarrer() {
     if (c) C[idLocal] = c;
     for (const [id, D] of distants) {
       C[id] = { ...D };
+      const P = monde.joueurs.find((Q) => Q.id === id);
+      if (P) P.ack = D.seq; // (sa dernière commande jouée, renvoyée avec l'état)
       D.roulade = D.tirAppui = D.recharger = false;
       D.arme = -1;
       D.armeSuivante = 0;
@@ -426,6 +433,7 @@ async function demarrer() {
         if (n.arme < 0) n.arme = D.arme;
         n.armeSuivante ||= D.armeSuivante;
       }
+      n.seq = Number.isInteger(c.seq) ? c.seq : 0; // (son numéro : reseau/invite.js)
       n.lent = Math.max(CONFIG.de.ralenti, Math.min(1, Number(c.lent) || 1)); // (son dé ralentit le monde, comme celui de l'hôte)
       distants.set(id, n);
       return;
@@ -525,7 +533,9 @@ async function demarrer() {
   function recevoirEtat(texte) {
     const avant = cleSalle();
     const r = appliquerEtat(monde, texte, idLocal);
-    if (cleSalle() !== avant) {
+    const change = cleSalle() !== avant;
+    etatRecu(inv, monde, change);
+    if (change) {
       rendu.nouvelleSalle(monde.graine, monde.salle.masque, monde.etage.planque);
       cam.x = monde.joueur.x;
       cam.y = monde.joueur.y - 12;
@@ -567,7 +577,10 @@ async function demarrer() {
   // pas (menu ouvert). Joue les sons des événements, les envoie aux invités.
   function avancer(dt, c, lent = 1) {
     if (invite()) {
-      if (idLocal) reseau.envoyer({ c: c ? { ...c, lent } : repos() });
+      // Commandes numérotées : envoyées, et jouées tout de suite ici
+      const cc = { ...(c ?? repos()), seq: ++inv.seq };
+      if (idLocal) reseau.envoyer({ c: { ...cc, lent } });
+      avancerInvite(inv, monde, dt, cc, Math.min(lent, monde.lent ?? 1));
       if (transition) transition.t += dt;
     } else {
       // Porte franchie : fondu au noir, salle suivante, fondu
@@ -587,6 +600,7 @@ async function demarrer() {
       }
       // (le dé d'un joueur ralentit le monde de tous)
       for (const D of distants.values()) lent = Math.min(lent, D.lent ?? 1);
+      monde.lentApplique = lent;
       if (!transition || transition.faite) majMonde(monde, dt * lent, commandesDe(c));
     }
     for (const e of monde.evenements) {

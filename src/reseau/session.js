@@ -36,6 +36,7 @@ export function heberger(code, max, rappels) {
   let file = Promise.resolve();
   let envoye = 0;
   const enVol = new Map(); // id → états en train d'être compressés pour lui
+  const infos = new Map(); // id → { rtt (ms), voie : DIRECT | RELAIS } (dits par l'invité)
   peer.on('open', () => rappels.pret(code));
   peer.on('error', (e) => rappels.erreur(e.type === 'unavailable-id' ? 'CODE DEJA PRIS' : 'RESEAU : ' + (e.type ?? e.message)));
   peer.on('connection', (conn) => {
@@ -68,6 +69,12 @@ export function heberger(code, max, rappels) {
             return;
           }
           entendu = true;
+          if (o.ping != null) {
+            // (son ping : il mesure l'aller-retour, et nous dit ce qu'il voit)
+            conn.send(JSON.stringify({ pong: o.ping }));
+            infos.set(id, { rtt: o.rtt, voie: o.voie });
+            return;
+          }
           rappels.message(id, o);
         } catch {
           /* message illisible : ignoré */
@@ -76,6 +83,7 @@ export function heberger(code, max, rappels) {
       conn.on('close', () => {
         clearInterval(relance);
         liens.delete(id);
+        infos.delete(id);
         console.info(`[reseau] J${id + 1} parti`);
         rappels.depart(id);
       });
@@ -86,6 +94,7 @@ export function heberger(code, max, rappels) {
     code,
     joueurs: () => liens.size + 1,
     ids: () => [...liens.keys()],
+    info: (id) => infos.get(id) ?? null,
     // Le joueur `id` peut-il recevoir un nouvel état ? Non tant que le
     // précédent n'est pas parti : sur une connexion lente, les états
     // s'empileraient et il verrait la partie de plus en plus en retard
@@ -118,6 +127,31 @@ export function heberger(code, max, rappels) {
 export function rejoindre(code, rappels) {
   const peer = new Peer();
   let conn = null;
+  // Ping (aller-retour jusqu'à l'hôte) et voie : DIRECT (d'un ordinateur à
+  // l'autre) ou RELAIS (par un serveur relais : plus lent)
+  let rtt = null;
+  let voie = null;
+  const chrono = setInterval(() => {
+    if (conn?.open) conn.send(JSON.stringify({ ping: performance.now(), rtt, voie }));
+  }, 2000);
+  async function majVoie() {
+    try {
+      const stats = await conn.peerConnection.getStats();
+      let paire = null;
+      stats.forEach((s) => {
+        if (s.type === 'transport' && s.selectedCandidatePairId) paire = stats.get(s.selectedCandidatePairId);
+      });
+      if (!paire) stats.forEach((s) => {
+        if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') paire = s;
+      });
+      if (!paire) return;
+      const ici = stats.get(paire.localCandidateId);
+      const la = stats.get(paire.remoteCandidateId);
+      voie = ici?.candidateType === 'relay' || la?.candidateType === 'relay' ? 'RELAIS' : 'DIRECT';
+    } catch {
+      /* pas de statistiques */
+    }
+  }
   peer.on('error', (e) => rappels.erreur(e.type === 'peer-unavailable' ? 'PARTIE ' + code + ' INTROUVABLE' : 'RESEAU : ' + (e.type ?? e.message)));
   peer.on('open', () => {
     conn = peer.connect(PREFIXE + code, OPTIONS);
@@ -129,6 +163,11 @@ export function rejoindre(code, rappels) {
     let file = Promise.resolve();
     conn.on('data', (d) => {
       if (typeof d === 'string') {
+        if (d.startsWith('{"pong"')) {
+          rtt = Math.round(performance.now() - JSON.parse(d).pong);
+          majVoie();
+          return;
+        }
         if (d.startsWith('{"bienvenue"')) rappels.bienvenue(JSON.parse(d).id);
         else if (d.startsWith('{"refus"')) rappels.refus(JSON.parse(d).refus);
         return;
@@ -143,10 +182,12 @@ export function rejoindre(code, rappels) {
   return {
     hote: false,
     code,
+    info: () => ({ rtt, voie }),
     envoyer(objet) {
       if (conn?.open) conn.send(JSON.stringify(objet));
     },
     fermer() {
+      clearInterval(chrono);
       peer.destroy();
     },
   };

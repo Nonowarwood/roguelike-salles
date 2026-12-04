@@ -11,7 +11,7 @@
 // On ne porte que les armes rangées dans la mallette (jeu/mallette.js) :
 // touches 1 à 9 et molette suivent leur ordre dans la mallette.
 
-import { particule, douille } from './particules.js';
+import { particule, douille, nouvelId } from './particules.js';
 import { bonusChance } from './de.js';
 import { armesDe, statsArme } from './mallette.js';
 
@@ -148,7 +148,7 @@ function tirer(m, a, A, j, c) {
   for (let i = 0; i < plombs; i++) {
     angle = vise + (Math.random() * 2 - 1) * dispersion;
     const v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
-    m.balles.push({ x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats: Math.round(A.degats * B.degats), angle, teinte: A.balle ?? null, tireur: m.P?.id }); // (teinte : plasma, mousse…)
+    m.balles.push({ id: nouvelId(), x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats: Math.round(A.degats * B.degats), angle, teinte: A.balle ?? null, tireur: m.P?.id }); // (teinte : plasma, mousse…)
   }
   angle = vise;
   if (!B.infini) a.chargeurs[a.choix]--;

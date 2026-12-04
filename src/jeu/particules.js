@@ -4,6 +4,11 @@
 import { murEn } from './forme.js';
 
 const MAX_PARTICULES = 300;
+
+// Numéro unique d'un ennemi, d'une balle, d'un projectile : en ligne, les
+// invités suivent ainsi chacun d'un état reçu à l'autre (reseau/invite.js)
+let dernierId = 0;
+export const nouvelId = () => ++dernierId;
 const MAX_DOUILLES = 80;
 
 // p : { x, y, vx, vy, vie, couleur, taille, frein, gravite }
