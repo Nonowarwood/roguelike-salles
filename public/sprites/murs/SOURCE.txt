@@ -1,2 +1,0 @@
-salle.png : gabarit de salle découpé dans Wall.png du pack « Resurrected RPG 1.1 » d'Immunity
-(déjà utilisé par le premier jeu pour le temple), par scripts/extraire-murs-effets.py.

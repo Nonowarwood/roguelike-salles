@@ -1,2 +1,0 @@
-Touches : « Simple Keys » par @beamedeighth (dossier SimpleKeys, version Classic, sombre et claire).
-Assemblées par scripts/extraire-touches.py. Licence du pack à vérifier sur sa page.
