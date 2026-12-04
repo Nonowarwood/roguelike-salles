@@ -1,0 +1,56 @@
+@font-face {
+  font-family: 'Fibberish';
+  src: url('/polices/fibberish-fr.ttf') format('truetype');
+  font-display: block;
+}
+
+/* Polices de Metal Gear Solid recréées (MGS1 Fonts, Andrew Gleeson, CC BY-SA 4.0) */
+@font-face {
+  font-family: 'MGS1 HUD';
+  src: url('/polices/mgs1-hud.ttf') format('truetype');
+  font-display: block;
+}
+@font-face {
+  font-family: 'MGS1 Codec';
+  src: url('/polices/mgs1-codec.ttf') format('truetype');
+  font-display: block;
+}
+@font-face {
+  font-family: 'MGS1 Ammo';
+  src: url('/polices/mgs1-ammo.ttf') format('truetype');
+  font-display: block;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0f0c12;
+}
+
+#jeu {
+  display: block;
+  image-rendering: pixelated;
+  cursor: none; /* le viseur est dessiné dans le jeu */
+}
+
+#aide {
+  /* --px : un pixel du jeu (main.js) ; police MGS1 à 16 pixels du jeu, nette */
+  position: fixed;
+  left: calc(7 * var(--px, 2px));
+  top: calc(54 * var(--px, 2px)); /* sous la barre de vie et la mallette */
+  max-width: 40vw;
+  font: calc(16 * var(--px, 2px)) 'MGS1 HUD', monospace;
+  line-height: calc(10 * var(--px, 2px));
+  color: #c5ced1aa;
+  text-shadow: var(--px, 2px) var(--px, 2px) 0 #0a070d;
+  pointer-events: none;
+}
+#aide b {
+  color: #3dff7f;
+  font-weight: normal;
+}
+#aide[hidden] {
+  display: none;
+}

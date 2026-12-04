@@ -1,0 +1,4 @@
+Zombie : « ZombiePack_FREE_v1-00 » (pack gratuit téléchargé par Noah, version Default).
+Planches de 6 images de 64 × 64, personnage tourné vers la gauche.
+marche.png = Zombie_Default_Walk ; attaque.png = Zombie_Default_Attack1 ; mort.png = Zombie_Default_Dead.
+Ressources libres de droits (confirmé par Noah le 28 nov. 2026) : utilisables dans le jeu, y compris en ligne.

@@ -1,0 +1,4 @@
+Squelette : « FREE Skeleton Pack » de Phewcumber (pack gratuit téléchargé par Noah, version Default, avec épée).
+Planches de 6 images de 64 × 64, personnage tourné vers la gauche.
+marche.png = MP_Skeleton_Default_Walk_Sword ; attaque.png = Skeleton_Default_Attack_Sword ; course.png = Skeleton_Default_Run_Sword.
+Ressources libres de droits (confirmé par Noah le 28 nov. 2026) : utilisables dans le jeu, y compris en ligne.

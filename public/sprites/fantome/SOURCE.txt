@@ -1,0 +1,5 @@
+Fantôme : planche d'aperçu GIF (768 × 768, 4 directions, pixels ×4) fournie par Noah le 2 déc. 2026.
+Découpée par scripts/extraire-fantome.py : fantôme de gauche (tourné vers la gauche), taille d'origine,
+fond en damier et ombre retirés, contour noir passé à la couleur du chevalier (#1a0e13).
+repos.png = 4 images ; marche.png = 6 images ; cases de 32 × 32 ; 80 ms par image (12,5 i/s).
+Auteur et licence : à préciser (le GIF porte un petit logo rouge en bas à droite).
