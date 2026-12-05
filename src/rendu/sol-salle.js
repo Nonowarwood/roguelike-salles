@@ -9,6 +9,7 @@
 import { creerSol, hacher } from './sol.js';
 import { creerVent } from './vent.js';
 import { creerPrairie } from './prairie.js';
+import { dehors } from '../jeu/forme.js';
 
 // Atlas des touffes : chaque touffe dans toutes ses penchées (−M à +M pixels),
 // à l'endroit et en miroir, normale et « au soleil » (pointes éclaircies).
@@ -88,6 +89,7 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
   fond.width = nx * T;
   fond.height = ny * T;
   const g = fond.getContext('2d');
+  const horsSalle = masque ? dehors(masque) : new Uint8Array(nx * ny);
   const n = Math.max(nx, ny);
   const tuiles = sol.carre(gi, gj, n);
   const herbe = [];
@@ -96,8 +98,10 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
     const j = Math.floor(k / n);
     if (i >= nx || j >= ny) continue;
     const couches = tuiles[k];
-    // Case de mur (forme de la salle) : couleur du fond, ni herbe ni touffe
+    // Case de mur (forme de la salle) : couleur du fond, ni herbe ni touffe ;
+    // laissée vide si c'est du dehors (on y voit le vide)
     if (masque && masque.sol[j * nx + i] !== 1) {
+      if (horsSalle[j * nx + i]) continue;
       g.fillStyle = fondCouleur;
       g.fillRect(i * T, j * T, T, T);
       continue;

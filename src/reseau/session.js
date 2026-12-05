@@ -30,16 +30,56 @@ export const codeAuHasard = () => Array.from({ length: 4 }, () => LETTRES[Math.f
 // rappels : { pret(code), arrivee(id), depart(id), message(id, objet), erreur(texte) }
 // max : nombre de joueurs en tout (l'hôte compris)
 export function heberger(code, max, rappels) {
-  const peer = new Peer(PREFIXE + code);
+  let peer = null;
+  let ferme = false;
+  let ouvert = false; // (inscrite une première fois : la partie existe)
+  let echecs = 0;
+  let minuterie = null;
   const liens = new Map(); // id du joueur → connexion
   let suivant = 1;
   let file = Promise.resolve();
   let envoye = 0;
   const enVol = new Map(); // id → états en train d'être compressés pour lui
   const infos = new Map(); // id → { rtt (ms), voie : DIRECT | RELAIS } (dits par l'invité)
-  peer.on('open', () => rappels.pret(code));
-  peer.on('error', (e) => rappels.erreur(e.type === 'unavailable-id' ? 'CODE DEJA PRIS' : 'RESEAU : ' + (e.type ?? e.message)));
-  peer.on('connection', (conn) => {
+  // La partie est inscrite au serveur de PeerJS sous son code : c'est par lui
+  // que les autres la trouvent. Si la liaison avec ce serveur se coupe (une
+  // coupure d'internet, un ordinateur qui rame, le serveur qui redémarre),
+  // les joueurs déjà là continuent (ils nous parlent directement), et on se
+  // réinscrit sous le même code : sinon plus personne ne pourrait rejoindre.
+  function inscrire() {
+    const p = (peer = new Peer(PREFIXE + code));
+    // (pas de réponse du serveur en 15 s : on recommence)
+    const garde = setTimeout(() => !ouvert && p === peer && !p.open && p.destroy(), 15000);
+    p.on('open', () => {
+      clearTimeout(garde);
+      echecs = 0;
+      if (ouvert) return console.info('[reseau] de nouveau inscrite au serveur');
+      ouvert = true;
+      rappels.pret(code);
+    });
+    p.on('error', (e) => {
+      console.warn('[reseau] serveur :', e.type, e.message ?? '');
+      if (ferme || ouvert) return; // (déjà ouverte : on se réinscrira)
+      if (e.type === 'unavailable-id') rappels.erreur('CODE DEJA PRIS : REESSAIE');
+      else if (echecs >= 3) rappels.erreur('SERVEUR EN LIGNE INJOIGNABLE (' + e.type + ')');
+    });
+    p.on('disconnected', () => p === peer && reinscrire());
+    p.on('close', () => p === peer && reinscrire());
+    p.on('connection', accueillir);
+  }
+  function reinscrire() {
+    if (ferme) return;
+    clearTimeout(minuterie);
+    const delai = Math.min(10, 2 ** Math.min(echecs, 4)) * 1000; // 1, 2, 4, 8, 10 s
+    minuterie = setTimeout(() => {
+      if (ferme || peer.open) return;
+      echecs++;
+      if (peer.destroyed) inscrire();
+      else if (peer.disconnected) peer.reconnect();
+    }, delai);
+  }
+  inscrire();
+  function accueillir(conn) {
     conn.on('open', () => {
       if (liens.size + 1 >= max) {
         conn.send(JSON.stringify({ refus: 'PARTIE PLEINE' }));
@@ -88,10 +128,12 @@ export function heberger(code, max, rappels) {
         rappels.depart(id);
       });
     });
-  });
+  }
   return {
     hote: true,
     code,
+    joignable: () => !!peer?.open, // (inscrite au serveur : on peut la rejoindre)
+    _peer: () => peer, // (pour les tests)
     joueurs: () => liens.size + 1,
     ids: () => [...liens.keys()],
     info: (id) => infos.get(id) ?? null,
@@ -118,21 +160,35 @@ export function heberger(code, max, rappels) {
     },
     taille: () => envoye, // (octets du dernier état envoyé)
     fermer() {
-      peer.destroy();
+      ferme = true;
+      clearTimeout(minuterie);
+      peer?.destroy();
     },
   };
 }
 
 // rappels : { bienvenue(id), etat(texte), refus(texte), perdu(), erreur(texte) }
+//
+// Rejoindre passe par des étapes (info().etape, affichée en attendant) :
+// serveur (s'inscrire au serveur de PeerJS) → recherche (y trouver la partie)
+// → liaison (ouvrir le lien direct avec l'hôte) → accueil (attendre sa
+// bienvenue) → jeu. Chaque étape ratée est retentée quelques fois avant
+// d'abandonner, avec un message qui dit où ça a coincé.
+const ESSAIS = 3;
 export function rejoindre(code, rappels) {
-  const peer = new Peer();
+  let peer = null;
   let conn = null;
+  let ferme = false;
+  let accueilli = false;
+  let etape = 'serveur';
+  let essais = 0;
+  let relanceServeur = null;
   // Ping (aller-retour jusqu'à l'hôte) et voie : DIRECT (d'un ordinateur à
   // l'autre) ou RELAIS (par un serveur relais : plus lent)
   let rtt = null;
   let voie = null;
   const chrono = setInterval(() => {
-    if (conn?.open) conn.send(JSON.stringify({ ping: performance.now(), rtt, voie }));
+    if (accueilli && conn?.open) conn.send(JSON.stringify({ ping: performance.now(), rtt, voie }));
   }, 2000);
   async function majVoie() {
     try {
@@ -152,24 +208,102 @@ export function rejoindre(code, rappels) {
       /* pas de statistiques */
     }
   }
-  peer.on('error', (e) => rappels.erreur(e.type === 'peer-unavailable' ? 'PARTIE ' + code + ' INTROUVABLE' : 'RESEAU : ' + (e.type ?? e.message)));
-  peer.on('open', () => {
-    conn = peer.connect(PREFIXE + code, OPTIONS);
-    // (l'hôte répond par sa bienvenue)
-    conn.on('open', () => {
-      console.info('[reseau] connecté à la partie', code);
-      conn.send(JSON.stringify({ salut: true }));
+  // Raté à cette étape : on retente (après `delai` ms), ou on abandonne
+  function rate(texte, refaire, delai = 1500) {
+    if (ferme || accueilli) return;
+    if (++essais >= ESSAIS) {
+      rappels.erreur(texte);
+      return;
+    }
+    console.warn(`[reseau] ${texte} : nouvel essai (${essais + 1}/${ESSAIS})`);
+    setTimeout(() => !ferme && !accueilli && refaire(), delai);
+  }
+  const MESSAGES = {
+    serveur: 'SERVEUR EN LIGNE INJOIGNABLE',
+    recherche: 'PARTIE ' + code + ' INTROUVABLE',
+    liaison: 'VOS DEUX CONNEXIONS NE PEUVENT PAS SE RELIER',
+    accueil: "PAS DE REPONSE DE L'HOTE",
+  };
+
+  // (on lâche le lien en cours sans que sa fermeture compte comme un échec)
+  function lacher() {
+    const c = conn;
+    conn = null;
+    c?.close();
+  }
+
+  function inscrire() {
+    etape = 'serveur';
+    lacher();
+    peer?.destroy();
+    const p = (peer = new Peer());
+    // (pas de réponse du serveur en 10 s : on recommence)
+    const garde = setTimeout(() => p === peer && !p.open && rate(MESSAGES.serveur, inscrire, 0), 10000);
+    p.on('open', () => {
+      clearTimeout(garde);
+      if (!conn && !ferme) connecter();
     });
+    p.on('error', (e) => {
+      console.warn('[reseau] serveur :', e.type, e.message ?? '');
+      if (p !== peer || ferme || accueilli) return; // (une fois en jeu, le serveur ne sert plus)
+      if (e.type === 'peer-unavailable') rate(MESSAGES.recherche, connecter, 2000);
+      else if (!p.open) {
+        clearTimeout(garde);
+        rate(MESSAGES.serveur, inscrire);
+      }
+    });
+    // (liaison au serveur coupée pendant qu'on cherche la partie : on s'y remet)
+    p.on('disconnected', () => {
+      if (p !== peer || ferme || accueilli || p.destroyed) return;
+      clearTimeout(relanceServeur);
+      relanceServeur = setTimeout(() => p === peer && !ferme && !accueilli && p.disconnected && !p.destroyed && p.reconnect(), 1500);
+    });
+  }
+
+  function connecter() {
+    if (ferme || accueilli) return;
+    lacher();
+    etape = 'recherche';
+    const c = (conn = peer.connect(PREFIXE + code, OPTIONS));
+    // (le lien direct ne s'ouvre pas en 12 s : on recommence)
+    const garde = setTimeout(() => {
+      if (c !== conn || c.open) return;
+      lacher();
+      rate(MESSAGES[etape], connecter, 0);
+    }, 12000);
+    c.on('iceStateChanged', (s) => {
+      if (c === conn && etape === 'recherche' && s === 'checking') etape = 'liaison'; // (l'hôte a répondu)
+    });
+    // (l'hôte répond par sa bienvenue)
+    c.on('open', () => {
+      clearTimeout(garde);
+      console.info('[reseau] connecté à la partie', code);
+      etape = 'accueil';
+      c.send(JSON.stringify({ salut: true }));
+      // (pas de bienvenue en 8 s : on recommence)
+      setTimeout(() => {
+        if (c !== conn || accueilli) return;
+        lacher();
+        rate(MESSAGES.accueil, connecter, 0);
+      }, 8000);
+    });
+    c.on('error', (e) => console.warn('[reseau] lien :', e.type, e.message ?? ''));
     let file = Promise.resolve();
-    conn.on('data', (d) => {
+    c.on('data', (d) => {
+      if (c !== conn) return;
       if (typeof d === 'string') {
         if (d.startsWith('{"pong"')) {
           rtt = Math.round(performance.now() - JSON.parse(d).pong);
           majVoie();
           return;
         }
-        if (d.startsWith('{"bienvenue"')) rappels.bienvenue(JSON.parse(d).id);
-        else if (d.startsWith('{"refus"')) rappels.refus(JSON.parse(d).refus);
+        if (d.startsWith('{"bienvenue"')) {
+          if (!accueilli) {
+            accueilli = true;
+            etape = 'jeu';
+          }
+          rappels.bienvenue(JSON.parse(d).id);
+        } else if (d.startsWith('{"refus"')) rappels.refus(JSON.parse(d).refus);
         return;
       }
       file = file
@@ -177,18 +311,28 @@ export function rejoindre(code, rappels) {
         .then((texte) => rappels.etat(texte))
         .catch((e) => console.error(e));
     });
-    conn.on('close', () => rappels.perdu());
-  });
+    c.on('close', () => {
+      clearTimeout(garde);
+      if (c !== conn || ferme) return;
+      if (accueilli) rappels.perdu();
+      else rate(MESSAGES[etape], connecter); // (fermé avant d'être accueilli)
+    });
+  }
+
+  inscrire();
   return {
     hote: false,
     code,
-    info: () => ({ rtt, voie }),
+    info: () => ({ rtt, voie, etape }),
+    _peer: () => peer, // (pour les tests)
     envoyer(objet) {
       if (conn?.open) conn.send(JSON.stringify(objet));
     },
     fermer() {
+      ferme = true;
       clearInterval(chrono);
-      peer.destroy();
+      clearTimeout(relanceServeur);
+      peer?.destroy();
     },
   };
 }

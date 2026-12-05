@@ -1,49 +1,47 @@
 // Le vide autour de la salle (CONFIG.vide) : au lieu d'un aplat noir, un
-// abîme peint, calculé par la carte graphique dans la passe de lumière
-// (lumiere.js : les pixels que rien n'a couverts — alpha 0 sur la toile —
-// prennent cette couleur ; nuages, brume et étalonnage de la nuit ne s'y
-// appliquent pas, le bloom, l'étalonnage final et la vignette si).
+// ciel de nuages pastel, calculé par la carte graphique dans la passe de
+// lumière (lumiere.js : les pixels que rien n'a couverts — alpha 0 sur la
+// toile — prennent cette couleur ; nuages, brume et étalonnage de la nuit ne
+// s'y appliquent pas, le bloom, l'étalonnage final et la vignette si).
 //
-// L'idée : la salle flotte au-dessus d'un gouffre de peinture épaisse qui
-// tourne lentement autour d'elle, comme l'œil d'une tempête.
-//  - La peinture : un champ déformé plusieurs fois par lui-même (chaque
-//    couche ondule selon la précédente), enroulé en spirale autour du centre
-//    de la salle, puis ramené à 5 tons (la palette de l'étage) avec une trame
-//    de Bayer 4 × 4 entre deux tons : des aplats nets et des fondus tramés,
-//    comme du pixel art peint à la main.
-//  - La profondeur : le vide ne suit la caméra qu'en partie (parallaxe) ; la
-//    salle y projette une grande ombre douce vers le bas (son masque de sol,
-//    flouté) ; des poussières montent de l'abîme et scintillent, sur deux plans
-//    qui défilent à des vitesses différentes.
-//  - Le jeu : en combat le vide s'agite (il tourne plus vite, plus contrasté),
-//    face au boss il vire au rouge sombre ; la lumière du héros et des tirs
-//    éclaire un peu la peinture quand ils passent près du bord.
+// L'idée : la salle est une île posée sur une mer de nuages.
+//  - Les nappes : un fond uni (le 1er ton de la palette), puis trois nappes
+//    de nuages de plus en plus claires (2e, 3e, 4e tons), chacune un bruit
+//    déformé par lui-même et coupé à un seuil : des plaques aux bords nets
+//    (une lisière tramée d'un ou deux pixels), au cœur qui s'éclaircit vers
+//    le 5e ton. Elles sont un peu transparentes : on voit celles du dessous.
+//  - La profondeur : chaque nappe suit la caméra à sa façon (la plus haute
+//    le plus) et dérive à sa vitesse ; la salle y projette une ombre douce
+//    vers le bas (son masque de sol, flouté) ; des poussières claires
+//    montent et scintillent, sur deux plans.
+//  - Le bord de l'île : une lisière émiettée tout autour de ce qui est
+//    dessiné (un rebord crème en damier, puis des points sombres côté vide),
+//    voir lisiere() plus bas.
+//  - Le jeu : en combat les nuages filent plus vite et couvrent plus de ciel,
+//    face au boss ils virent au rouge sombre ; la lumière du héros et des tirs
+//    éclaire un peu les nuages quand ils passent près du bord.
 
 // Code GLSL inséré dans le shader de la lumière (avant son main). Il utilise
-// hasard() et trame() de ce shader.
+// uMonde, uTaille, hasard(), bruit() et trame() de ce shader.
 export const VIDE_GLSL = `
 uniform float uVide;          // 0 : pas de vide peint (aplat uFondVide)
 uniform vec3 uFondVide;
-uniform vec3 uVidePal[5];     // du plus sombre au plus clair
+uniform vec3 uVidePal[5];     // fond, trois nappes, cœur des nappes
 uniform vec3 uVideEclat;      // les poussières
 uniform float uVideTemps;     // temps propre du vide (accéléré en combat)
 uniform float uVideAgite;     // 0 calme … 1 combat
-uniform float uVideParallaxe; // part du mouvement de la salle que suit le vide
-uniform float uVideEchelle;   // taille des volutes (pixels)
-uniform float uVideTrame;     // largeur de la lisière tramée entre deux tons (0 à 1)
+uniform float uVideParallaxe; // part du mouvement de la caméra que suit la nappe du milieu
+uniform float uVideEchelle;   // taille des nuages (pixels)
+uniform float uVideTrame;     // largeur de la lisière tramée au bord d'une nappe (0 : net)
+uniform float uVideOmbre;     // force de l'ombre de la salle (0 à 1)
+uniform vec3 uLisClair;       // lisière : le rebord
+uniform vec3 uLisGris;        //           le damier du rebord
+uniform vec3 uLisSombre;      //           les points côté vide
+uniform float uLisLargeur;    // largeur moyenne du rebord (pixels ; 0 : pas de lisière)
 uniform vec2 uSalleTaille;    // W, H de la salle (pixels du monde)
 uniform sampler2D uMasque;    // sol de la salle (1 = sol), une case par texel, 2 cases de bord vides
 uniform vec2 uMasqueTaille;   // texels (nx + 4, ny + 4)
 uniform float uTuile;         // pixels par case
-
-vec3 paletteVide(float lev) {
-  vec3 c = uVidePal[0];
-  c = mix(c, uVidePal[1], step(0.5, lev));
-  c = mix(c, uVidePal[2], step(1.5, lev));
-  c = mix(c, uVidePal[3], step(2.5, lev));
-  c = mix(c, uVidePal[4], step(3.5, lev));
-  return c;
-}
 
 // Sol de la salle autour du point du monde w (lecture lissée : 0 dehors, 1 dedans)
 float solVide(vec2 w) {
@@ -64,20 +62,30 @@ float ombreSalle(vec2 w) {
   return smoothstep(0.0, 0.6, s);
 }
 
-// La peinture : volutes déformées par elles-mêmes, enroulées autour du centre
-float peinture(vec2 q, float t) {
-  float r = length(q);
-  float a = t * 0.05 + 1.1 / (0.55 + r) + r * 0.12;
-  float ca = cos(a);
-  float sa = sin(a);
-  vec2 p = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) * 1.6;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    p += vec2(sin(p.y * 1.35 + t * (0.31 + fi * 0.07) + fi * 1.7), cos(p.x * 1.2 - t * (0.27 + fi * 0.05) + fi * 2.3)) * (0.62 / (1.0 + fi * 0.5));
-  }
-  float v = 0.5 + 0.5 * sin(p.x * 0.85 + p.y * 0.65 + t * 0.12);
-  float w = 0.5 + 0.5 * sin(p.x * 0.31 - p.y * 0.43 + 1.9);
-  return v * 0.78 + w * 0.22;
+float fbmVide(vec2 q) {
+  return bruit(q) * 0.55 + bruit(q * 2.03 + 11.3) * 0.3 + bruit(q * 4.07 + 3.7) * 0.15;
+}
+
+// Une nappe : un bruit déformé par deux autres, qui glisse et se tord lentement
+float nappe(vec2 q, float t, float graine) {
+  vec2 d = vec2(fbmVide(q * 0.8 + vec2(t * 0.045, graine)), fbmVide(q * 0.8 + vec2(graine + 5.2, -t * 0.04)));
+  return fbmVide(q + (d - 0.5) * 1.8 + vec2(t * 0.025 + graine, -t * 0.015));
+}
+
+// Pose la nappe i (0 : la plus basse) sur la couleur c, au pixel pix
+vec3 poserNappe(vec3 c, vec2 pix, vec2 origine, float i, vec3 ton) {
+  float par = uVideParallaxe * (0.55 + i * 0.45);
+  vec2 g = pix - origine * par;
+  float ech = uVideEchelle * (1.25 - i * 0.2);
+  float n = nappe(g / ech, uVideTemps * (0.8 + i * 0.35), i * 17.3);
+  float seuil = 0.56 + i * 0.03 - uVideAgite * 0.04;
+  // Bord net, tramé sur une bande étroite (en unités du bruit, pour ~1 à 2 px)
+  float bande = uVideTrame * 0.006;
+  float a = step(trame(floor(pix)) + 0.03, clamp((n - seuil) / max(bande, 0.0001) + 0.5, 0.0, 1.0));
+  // Cœur : vers le 5e ton, doucement (les plus hautes nappes s'éclairent plus)
+  float coeur = smoothstep(seuil, seuil + 0.16, n) * (0.4 + i * 0.25);
+  vec3 col = mix(ton, uVidePal[4], coeur);
+  return mix(c, col, a * (0.82 + i * 0.06));
 }
 
 // Une couche de poussières : une sur quelques cases de s pixels, qui monte
@@ -94,36 +102,59 @@ vec3 poussieres(vec2 g, float s, float vitesse, float sel, float force) {
   float k = 0.0;
   if (d.x + d.y < 0.5) k = 0.35 + 0.65 * sc;
   else if (h < 0.05 && d.x + d.y < 1.5 && sc > 0.75) k = (sc - 0.75) * 2.0; // les plus vives font une croix
-  return uVideEclat * k * force;
+  return k * force * vec3(1.0);
 }
 
 // pix : pixel de la toile (y vers le bas) ; origine : où tombe l'origine du monde
 vec3 couleurVide(vec2 pix, vec2 origine, vec2 taille) {
   if (uVide < 0.5) return uFondVide;
   vec2 w = pix - origine; // point du monde
-  vec2 centreSalle = origine + uSalleTaille * 0.5;
-  // Centre des volutes : entre le centre de l'écran et celui de la salle — le
-  // vide ne suit qu'une part (uVideParallaxe) du mouvement de la salle
-  vec2 centre = mix(taille * 0.5, centreSalle, uVideParallaxe);
-  float v = peinture((pix - centre) / uVideEchelle, uVideTemps);
-  v = pow(v, 1.55 - uVideAgite * 0.3);
-  // Plus clair loin de la salle, très sombre dessous (son ombre)
-  float loin = smoothstep(40.0, 260.0, length(pix - centreSalle) - length(uSalleTaille) * 0.35);
-  v *= 0.72 + 0.28 * loin;
+  vec3 c = uVidePal[0];
+  c = poserNappe(c, pix, origine, 0.0, uVidePal[1]);
+  // L'ombre de la salle tombe sur la nappe du bas, les autres passent devant
   float os = ombreSalle(w);
-  v *= 1.0 - 0.85 * os;
-  v = clamp(v * (1.0 + uVideAgite * 0.25), 0.0, 1.0);
-
-  // Aplats nets, et une lisière tramée étroite (uVideTrame : part de chaque
-  // ton) entre deux tons
-  float lev = floor(v * 4.6 - 0.3 + 0.5 + (trame(pix) - 0.5) * uVideTrame);
-  vec3 c = paletteVide(clamp(lev, 0.0, 4.0));
+  c *= 1.0 - uVideOmbre * os;
+  c = poserNappe(c, pix, origine, 1.0, uVidePal[2]);
+  c = poserNappe(c, pix, origine, 2.0, uVidePal[3]);
+  c *= 1.0 - uVideOmbre * 0.45 * os;
 
   // Poussières : deux plans (les plus proches suivent plus la caméra)
   float om = 1.0 - os * 0.9;
-  c += poussieres(pix - origine * 0.45, 29.0, 5.0 + uVideAgite * 4.0, 0.0, 0.45) * om;
-  c += poussieres(pix - origine * 0.75, 41.0, 9.0 + uVideAgite * 6.0, 13.0, 0.9) * om;
+  vec3 e = uVideEclat - c; // vers la couleur des poussières
+  c += e * poussieres(pix - origine * 0.45, 29.0, 5.0 + uVideAgite * 4.0, 0.0, 0.45) * om;
+  c += e * poussieres(pix - origine * 0.75, 41.0, 9.0 + uVideAgite * 6.0, 13.0, 0.9) * om;
   return c;
+}
+
+// La lisière de l'île (pixel p de la toile, y vers le haut ; w : point du
+// monde) : la distance au plus proche pixel plein de la toile (cherchée sur
+// 8 rayons, jusqu'à 6 px). Contre lui, le rebord : crème, son dernier rang
+// en damier crème / gris ; juste après, des points sombres un pixel sur deux.
+// Sa largeur change par petits bouts de bord (émietté). Seulement autour de
+// la salle (pas autour d'un éclat perdu dans le vide). Renvoie la couleur en
+// rgb et sa présence en a.
+float pleinEn(vec2 p) { return step(0.6, texture2D(uMonde, p / uTaille).a); }
+vec4 lisiere(vec2 p, vec2 w) {
+  if (uVide < 0.5 || uLisLargeur < 0.5) return vec4(0.0);
+  float marge = uTuile * 2.0;
+  if (w.x < -marge || w.y < -marge * 3.0 || w.x > uSalleTaille.x + marge || w.y > uSalleTaille.y + marge) return vec4(0.0);
+  float d = 0.0;
+  for (int k = 1; k <= 6; k++) {
+    float f = float(k);
+    float s = pleinEn(p + vec2(f, 0.0)) + pleinEn(p - vec2(f, 0.0)) + pleinEn(p + vec2(0.0, f)) + pleinEn(p - vec2(0.0, f))
+      + pleinEn(p + vec2(f, f)) + pleinEn(p - vec2(f, f)) + pleinEn(p + vec2(f, -f)) + pleinEn(p + vec2(-f, f));
+    if (s > 0.0) { d = f; break; }
+  }
+  if (d < 0.5) return vec4(0.0);
+  // Largeur de ce bout de bord (3 px de long) : la moyenne, un de moins,
+  // un ou deux de plus
+  float h = hasard(floor(w / 3.0) + 0.5);
+  float l = uLisLargeur + (h < 0.3 ? -1.0 : h > 0.92 ? 2.0 : h > 0.7 ? 1.0 : 0.0);
+  float damier = mod(floor(w.x) + floor(w.y), 2.0);
+  if (d < l) return vec4(uLisClair, 1.0);
+  if (d < l + 0.5) return vec4(mix(uLisClair, uLisGris, damier), 1.0);
+  if (d < l + 1.5) return damier > 0.5 ? vec4(uLisSombre, 1.0) : vec4(uLisGris, 0.45);
+  return vec4(0.0);
 }
 `;
 

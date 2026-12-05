@@ -1,0 +1,5 @@
+« Interiors: Shop, Bar, Casino & Office - 80 3D Props » par Akuyzer
+(modèles générés avec Tripo3D, préparés par Akuyzer). Utilisables dans des
+projets personnels et commerciaux ; les fichiers d'origine ne doivent pas
+être revendus ni redistribués tels quels. Ici : maillages réduits et couleurs
+aplaties pour le jeu (scripts/extraire-boutique.py).

@@ -204,6 +204,16 @@ export function creerSon() {
       bip({ f: 880, f2: 880, duree: 0.05, type: 'square', volume: 0.06 });
       bip({ f: 1320, f2: 1320, duree: 0.08, type: 'square', volume: 0.06, delai: 0.06 });
     },
+    // Un billet ramassé : un tintement bref et aigu (léger : il en tombe beaucoup)
+    piece() {
+      bip({ f: 1568, f2: 1760, duree: 0.04, type: 'square', volume: 0.035 });
+      bip({ f: 2093, f2: 2093, duree: 0.05, type: 'triangle', volume: 0.04, delai: 0.035 });
+    },
+    // Achat à la boutique : la caisse (« ka-ching »), tiroir qui claque puis clochette
+    achat() {
+      souffle({ duree: 0.06, volume: 0.25, filtre: 1800, filtre2: 600, type: 'bandpass', q: 2 });
+      [1319, 1568, 2093].forEach((f, i) => bip({ f, f2: f, duree: 0.14, type: 'triangle', volume: 0.07, delai: 0.07 + i * 0.05 }));
+    },
     perdu() {
       [392, 330, 262, 196].forEach((f, i) => bip({ f, f2: f * 0.97, duree: 0.22, type: 'square', volume: 0.07, delai: i * 0.2 }));
     },

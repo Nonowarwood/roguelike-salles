@@ -15,7 +15,7 @@ import { dessinerCurseur } from './rendu/curseur.js';
 import { creerRenduDe } from './rendu/de.js';
 import { creerDe, lancerDe, lancerDestin, majDe, appliquerFace } from './jeu/de.js';
 import { entrerSalle, appliquerDestin, OPPOSE } from './jeu/etage.js';
-import { suite, interagir, changerPresentoir } from './jeu/planque.js';
+import { suite, interagir, changerPresentoir, defilant } from './jeu/planque.js';
 import { creerTouches, ACTIONS, RESERVEES, nomTouche } from './touches.js';
 import { remplacerCouleurs, retaillerCases, contourCases, silhouette } from './rendu/teinte.js';
 import { ouvrirMallette, actionMallette, tournerTenu, utiliserMallette, jeterMallette, fermerMallette, retirerAccessoire, rangerDuSol, soinRapide } from './jeu/mallette.js';
@@ -208,12 +208,23 @@ async function demarrer() {
 
   // Cartons en 3D (scripts/extraire-cartons.py) : modèles et texture
   img.cartons = { texture: await charger('/sprites/cartons/texture.png'), donnees: await chargerJson('/sprites/cartons/cartons.json') };
+  img.cle = await charger('/sprites/cles/acier.png'); // (pack « Key Items 16x16 », itch.io)
   // Bureau de la planque (scripts/extraire-bureau.py) : meubles, murs, dalles
   {
     const D = CONFIG.planque.bureau;
     const dalles = { taille: D.dalle };
     for (const n of ['clean', 'worn', 'dirty', 'stained', 'cracked']) dalles[n] = await charger(`/sprites/bureau/sol-${n}.png`);
     img.bureau = { palette: await charger(`/sprites/bureau/${D.palette}.png`), donnees: await chargerJson('/sprites/bureau/bureau.json'), dalles };
+  }
+  // Boutique et meubles de la planque (scripts/extraire-boutique.py)
+  img.boutique = { palette: await charger('/sprites/boutique/palette.png'), donnees: await chargerJson('/sprites/boutique/boutique.json') };
+  // Ville en ruine (scripts/extraire-ruine.py) : obstacles, sols, murs, détritus
+  {
+    const R = '/sprites/ruine/';
+    const planche = async (n) => ({ image: await charger(`${R}${n}.png`), rects: await chargerJson(`${R}${n}.json`) });
+    const sols = {};
+    for (const n of ['asphalte', 'beton', 'trottoir']) sols[n] = await charger(`${R}sol-${n}.png`);
+    img.ruine = { atlas: await charger(`${R}atlas.png`), donnees: await chargerJson(`${R}modeles.json`), murs: await charger(`${R}murs.png`), sols, detritus: await planche('detritus') };
   }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de
@@ -332,8 +343,11 @@ async function demarrer() {
     if (!reseau) return null;
     // (le ping de chacun, et s'il passe par un relais)
     const liaison = (i) => (i?.rtt != null ? ` ${i.rtt} MS${i.voie ? ' ' + i.voie : ''}` : '');
+    if (reseau.hote && reseau.pret && !reseau.joignable()) return `CODE ${reseau.code} · RECONNEXION AU SERVEUR...`; // (les joueurs déjà là continuent)
     if (reseau.hote) return reseau.pret ? `EN LIGNE · CODE ${reseau.code} · ${reseau.joueurs()}/${CONFIG.coop.max} JOUEURS${reseau.ids().map((id) => ` · J${id + 1}${liaison(reseau.info(id))}`).join('')}` : 'OUVERTURE DE LA PARTIE...';
-    return idLocal ? `EN LIGNE · PARTIE ${reseau.code} · J${idLocal + 1}${liaison(reseau.info())}` : `CONNEXION A LA PARTIE ${reseau.code}...`;
+    if (idLocal) return `EN LIGNE · PARTIE ${reseau.code} · J${idLocal + 1}${liaison(reseau.info())}`;
+    const ETAPES = { serveur: 'CONNEXION AU SERVEUR', recherche: `RECHERCHE DE LA PARTIE ${reseau.code}`, liaison: "LIAISON AVEC L'HOTE", accueil: "ATTENTE DE L'HOTE" };
+    return `${ETAPES[reseau.info().etape] ?? 'CONNEXION A LA PARTIE ' + reseau.code}...`;
   };
   function quitterReseau(texte) {
     const R = reseau;
@@ -349,6 +363,7 @@ async function demarrer() {
     if (texte) dire(texte, 4);
   }
   function hebergerPartie() {
+    if (reseau) quitterReseau(null); // (on quitte la partie en cours)
     const R = heberger(codeAuHasard(), CONFIG.coop.max, {
       pret: () => {
         R.pret = true;
@@ -376,6 +391,7 @@ async function demarrer() {
   function rejoindrePartie(code) {
     code = String(code).trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) return dire('LE CODE FAIT 4 LETTRES');
+    if (reseau) quitterReseau(null); // (on quitte la partie en cours)
     const R = rejoindre(code, {
       bienvenue: (id) => {
         if (reseau !== R || idLocal) return; // (l'hôte peut la redire)
@@ -394,10 +410,10 @@ async function demarrer() {
       erreur: (t) => reseau === R && quitterReseau(t),
     });
     reseau = R;
-    // Pas de bienvenue au bout de 12 s : on n'attend pas indéfiniment
+    // (la session retente puis abandonne d'elle-même ; ceci n'est qu'un filet)
     setTimeout(() => {
       if (reseau === R && !idLocal) quitterReseau("PAS DE REPONSE DE L'HOTE : REESSAIE");
-    }, 12000);
+    }, 60000);
   }
 
   // (hôte) Commandes de tous les joueurs pour cette image. Les appuis reçus
@@ -451,7 +467,7 @@ async function demarrer() {
             }
             break;
           case 'presentoir':
-            if (libre && monde.interactif?.sorte === 'presentoir') changerPresentoir(monde, signe(o.sens));
+            if (libre && defilant(monde.interactif)) changerPresentoir(monde, signe(o.sens));
             break;
           case 'prendre': // (l'objet à portée : rangé tout seul, sinon dans la mallette ouverte)
             if (libre && monde.aPortee && !monde.salle.demande && !P.E) {
@@ -623,8 +639,10 @@ async function demarrer() {
     const L = [['reprendre', 'REPRENDRE']];
     if (!invite()) L.push(['recommencer', 'RECOMMENCER']);
     L.push(['son', `SON : ${son.estMuet() ? 'NON' : 'OUI'}`], ['touches', 'TOUCHES'], ['plein', `PLEIN ÉCRAN : ${plein() ? 'OUI' : 'NON'}`]);
+    // (déjà en ligne : on peut quand même passer à une autre partie)
     if (!reseau) L.push(['heberger', 'HEBERGER EN LIGNE'], ['rejoindre', 'REJOINDRE EN LIGNE']);
-    else L.push(['quitter', reseau.hote ? 'FERMER LA PARTIE EN LIGNE' : 'QUITTER LA PARTIE']);
+    else if (reseau.hote) L.push(['quitter', 'FERMER LA PARTIE EN LIGNE'], ['rejoindre', 'REJOINDRE UNE AUTRE PARTIE']);
+    else L.push(['quitter', 'QUITTER LA PARTIE'], ['heberger', 'HEBERGER UNE PARTIE']);
     return L;
   };
   const libellesPause = () => {
@@ -912,7 +930,7 @@ async function demarrer() {
     if (code === 'KeyN' && !invite()) salleRendu();
   });
 
-  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse' };
+  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide' };
 
   const sourisPause = { x: -1, y: -1 };
   let avant = performance.now();
@@ -932,7 +950,8 @@ async function demarrer() {
 
     // En pause : le monde est figé, la souris et la molette choisissent une option
     const s = entrees.souris;
-    options.reseau = monde.etage.planque ? texteReseau() : null; // (en salle : elle gênerait, la barre du boss surtout)
+    const enAttente = reseau && (reseau.hote ? reseau.pret && !reseau.joignable() : !idLocal); // (connexion en cours : à montrer partout)
+    options.reseau = monde.etage.planque || enAttente ? texteReseau() : null; // (en salle : elle gênerait, la barre du boss surtout)
     toile.style.cursor = 'none'; // viseur en jeu, curseur en pixels dans les menus
     aide.style.visibility = pause.active() || mallette || debug ? 'hidden' : '';
     if (!pause.active() && menuSale) {
@@ -1100,7 +1119,7 @@ async function demarrer() {
     // Au présentoir de la planque, arme suivante / précédente (E / A en
     // AZERTY) font défiler ses armes au lieu de changer l'arme en main
     let sensArme = (appuyee('armeSuivante') ? 1 : 0) - (appuyee('armePrecedente') ? 1 : 0);
-    if (sensArme && monde.interactif?.sorte === 'presentoir' && libreMain) {
+    if (sensArme && defilant(monde.interactif) && libreMain) {
       if (invite()) {
         reseau.envoyer({ action: 'presentoir', sens: sensArme });
         son.menu();
@@ -1145,7 +1164,7 @@ async function demarrer() {
     vue.y = Math.round(j.y) + Math.round(cam.y - j.y + monde.coup.y);
     if (options.message && (options.message.t -= dt) <= 0) options.message = null;
     options.cleMallette = monde.aPortee || monde.interactif ? cleMallette() : null;
-    options.clesPresentoir = monde.interactif?.sorte === 'presentoir' ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
+    options.clesPresentoir = defilant(monde.interactif) ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
     rendu.dessiner(monde, vue, s, options);
     renduMallette.hud(monde, dt, rendu.placeHud());
     renduDestin.dessiner(etatDestin, monde, dt, null);
@@ -1164,10 +1183,15 @@ async function demarrer() {
     requestAnimationFrame(boucle);
   }
   // Pour les tests (mode développement seulement)
-  if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, inv, heberger: hebergerPartie, rejoindre: rejoindrePartie }) });
+  if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, inv, heberger: hebergerPartie, rejoindre: rejoindrePartie, quitter: () => quitterReseau(null) }) });
   // Rejoindre directement une partie : adresse du jeu suivie de ?partie=CODE
   const codeAdresse = new URLSearchParams(location.search).get('partie');
-  if (codeAdresse) rejoindrePartie(codeAdresse);
+  if (codeAdresse) {
+    // (retiré de l'adresse : recharger la page plus tard ne renverrait pas
+    // vers cette partie, peut-être fermée depuis)
+    history.replaceState(null, '', location.pathname);
+    rejoindrePartie(codeAdresse);
+  }
   requestAnimationFrame(boucle);
 }
 

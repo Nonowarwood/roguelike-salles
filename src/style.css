@@ -48,7 +48,7 @@ body {
   /* --px : un pixel du jeu (main.js) ; police MGS1 à 16 pixels du jeu, nette */
   position: fixed;
   left: calc(7 * var(--px, 2px));
-  top: calc(54 * var(--px, 2px)); /* sous la barre de vie et la mallette */
+  top: calc(64 * var(--px, 2px)); /* sous la barre de vie, la mallette et la cagnotte */
   max-width: 40vw;
   font: calc(16 * var(--px, 2px)) 'MGS1 HUD', monospace;
   line-height: calc(10 * var(--px, 2px));

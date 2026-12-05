@@ -98,11 +98,14 @@ void main() {
 
   // Le vide (vide.js) : là où rien n'a été dessiné (alpha 0), ou en partie
   // derrière ce qui est à moitié transparent. Les lumières proches l'éclairent
-  // un peu ; ni nuit, ni nuages, ni brume.
+  // un peu ; ni nuit, ni nuages, ni brume. Contre la salle, sa lisière.
   vec3 vide = vec3(0.0);
   if (m.a < 0.999) {
-    vide = couleurVide(vec2(p.x, uTaille.y - p.y), uOrigine, uTaille);
-    vide *= 1.0 + clamp(niveau, 0.0, 1.5) * 0.55;
+    vec2 pv = vec2(p.x, uTaille.y - p.y);
+    vide = couleurVide(pv, uOrigine, uTaille);
+    vec4 li = lisiere(p, floor(pv - uOrigine));
+    vide = mix(vide, li.rgb, li.a);
+    vide *= 1.0 + clamp(niveau, 0.0, 1.5) * 0.2;
     vide += teinte * coeur * 0.035;
     if (m.a < 0.004) {
       vide = mix(vide, vide * 1.25 + vec3(0.06, 0.08, 0.12), uFlash);
@@ -283,7 +286,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -457,6 +460,11 @@ export function creerLumiere() {
       gl.uniform1f(u.uVideParallaxe, V.parallaxe);
       gl.uniform1f(u.uVideEchelle, V.echelle);
       gl.uniform1f(u.uVideTrame, V.trame);
+      gl.uniform1f(u.uVideOmbre, V.ombre);
+      gl.uniform3fv(u.uLisClair, V.lisiere.clair);
+      gl.uniform3fv(u.uLisGris, V.lisiere.gris);
+      gl.uniform3fv(u.uLisSombre, V.lisiere.sombre);
+      gl.uniform1f(u.uLisLargeur, V.lisiere.largeur);
       gl.uniform2fv(u.uSalleTaille, V.salle);
     }
     gl.uniform1i(u.uN, n);

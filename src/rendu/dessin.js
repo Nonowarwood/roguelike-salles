@@ -5,12 +5,13 @@
 // étincelles, dessus des murs, chiffres, interface, viseur.
 
 import { creerSolSalle } from './sol-salle.js';
+import { creerSolRuine } from './sol-ruine.js';
 import { construireMurs } from './murs.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
 import { bonusChance } from '../jeu/de.js';
-import { ennemiPrevient } from '../jeu/ennemis.js';
+import { ennemiPrevient, gabarit } from '../jeu/ennemis.js';
 import { creerRenduPortes, imageBulle } from './portes.js';
 import { dessinerMinimap } from './minimap.js';
 import { creerLumiere, MAX_LUMIERES } from './lumiere.js';
@@ -18,6 +19,8 @@ import { armesDe, fiche, accessoiresArme, statsArme } from '../jeu/mallette.js';
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
 import { cadreProjete } from './projection.js';
 import { creerEtatVide } from './vide.js';
+import { plancheAvecPieces, ALLONGE_SILENCIEUX } from './pieces-arme.js';
+import { avecPieces } from './mallette.js';
 import { creerRenduPlanque } from './planque.js';
 import { creerRenduBureau } from './bureau.js';
 import { contexte, champ } from '../jeu/joueurs.js';
@@ -53,9 +56,7 @@ const VISEUR = motif(
 export function creerRendu(toile, cfg, img) {
   const ctx = toile.getContext('2d');
   const S = cfg.salle;
-  const W = S.largeur * S.tuile;
-  const H = S.hauteur * S.tuile;
-  const portes = creerRenduPortes(ctx, W, H);
+  const portes = creerRenduPortes(ctx, img.cle);
   const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
   const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i), bureau); // meubles (jeu/planque.js)
   let sol = null;
@@ -74,7 +75,7 @@ export function creerRendu(toile, cfg, img) {
   // bouge encore en pause, mallette ouverte…).
   const vide = lumiere.pret && cfg.vide.actif ? creerEtatVide(cfg) : null;
   let videAvant = performance.now();
-  ciel.vide = vide ? { actif: true, fond: hex01(cfg.ecran.fond), pal: vide.pal, eclat: vide.eclat, temps: 0, agite: 0, parallaxe: cfg.vide.parallaxe, echelle: cfg.vide.echelle, trame: cfg.vide.trame, salle: [0, 0], masque: null } : null;
+  ciel.vide = vide ? { actif: true, fond: hex01(cfg.ecran.fond), pal: vide.pal, eclat: vide.eclat, temps: 0, agite: 0, parallaxe: cfg.vide.parallaxe, echelle: cfg.vide.echelle, trame: cfg.vide.trame, ombre: cfg.vide.ombre, lisiere: { largeur: cfg.vide.lisiere.largeur, clair: hex01(cfg.vide.lisiere.clair), gris: hex01(cfg.vide.lisiere.gris), sombre: hex01(cfg.vide.lisiere.sombre) }, salle: [0, 0], masque: null } : null;
   function eclairer(m, ox, oy) {
     const Lc = cfg.lumiere;
     const L = toile.width;
@@ -103,7 +104,8 @@ export function creerRendu(toile, cfg, img) {
     for (const o of m.objets) if (o.sorte !== 'soin' && o.sorte !== 'accessoire') ajouter(o.x, o.y - 6, Lc.objet.rayon, hex01(o.sorte === 'coeur' ? '#ff7aa2' : o.sorte === 'arme' ? '#e9fff2' : o.sorte === 'soin' || o.sorte === 'extension' ? cfg.interface.vert : '#f4d58d'), Lc.objet.force);
     for (const p of m.salle.portes ?? []) {
       if (!p.doree || p.ouverture < 0.05) continue;
-      const pos = { haut: [W / 2, -14], bas: [W / 2, H + 6], gauche: [-6, H / 2], droite: [W + 6, H / 2] }[p.cote];
+      const { W, H } = m.salle;
+      const pos = { haut: [p.pos, -14], bas: [p.pos, H + 6], gauche: [-6, p.pos], droite: [W + 6, p.pos] }[p.cote];
       ajouter(pos[0], pos[1], Lc.porteDoree.rayon, Lc.porteDoree.couleur, Lc.porteDoree.force * p.ouverture);
     }
     planque.lumieres(m, ajouter);
@@ -152,10 +154,13 @@ export function creerRendu(toile, cfg, img) {
 
   // Nouvelle salle : son sol (graine = où on la prend dans le pré infini) et
   // ses murs, selon sa forme (masque de jeu/forme.js) ; la planque est un
-  // bureau (rendu/bureau.js : dalles, murs du pack)
+  // bureau (rendu/bureau.js : dalles, murs du pack), une salle en ruine une
+  // rue (rendu/sol-ruine.js, murs de briques : jeu/ruine.js)
   function nouvelleSalle(graine, masque, enBureau = false) {
-    sol = enBureau ? bureau.sol(S.largeur, S.hauteur, S.tuile, graine) : creerSolSalle(cfg.sol, img.sol, S.largeur, S.hauteur, graine, masque, cfg.ecran.fond);
-    murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, img.murs, masque);
+    portes.taille(masque.nx * S.tuile, masque.ny * S.tuile);
+    const ruine = masque.decor === 'ruine';
+    sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond);
+    murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, ruine ? img.ruine.murs : img.murs, masque);
   }
 
   const pieds = [];
@@ -264,7 +269,12 @@ export function creerRendu(toile, cfg, img) {
     const balance = calme > 0 ? Math.sin((calme * 2 * Math.PI) / I.balance.periode) * I.balance.angle * Math.min(1, calme / 0.6) : 0;
     ctx.rotate(a.angle + (a.retourne ? leve - balance : balance - leve));
     ctx.scale(taille, a.retourne ? -taille : taille);
-    ctx.drawImage(imageAvecReflet(a, col * cl, ligne * ch, cl, ch), 0, 0, cl, ch, -A.pivot[0] - Math.round(a.recul), -A.pivot[1], cl, ch);
+    // Avec ses accessoires visibles (pieces-arme.js) : une planche recomposée, aux cases plus grandes
+    const P = cfg.maniement.piecesEnMain ? plancheAvecPieces(img.armes[a.choix], A, accessoiresArme(m, a.choix), cfg.maniement.couleurs['#000000'], cfg.maniement.contour) : null;
+    const planche = P ? P.image : img.armes[a.choix];
+    const [pl, ph] = P ? [P.cl, P.ch] : [cl, ch];
+    const [mx, my] = P ? [P.dx, P.dy] : [0, 0];
+    ctx.drawImage(imageAvecReflet(planche, col * pl, ligne * ph, pl, ph, a), 0, 0, pl, ph, -A.pivot[0] - mx - Math.round(a.recul), -A.pivot[1] - my, pl, ph);
     ctx.restore();
     // Étincelle au bout du canon, juste après le passage du reflet
     if (calme > 0) {
@@ -274,7 +284,8 @@ export function creerRendu(toile, cfg, img) {
         const u = e / I.etincelle.duree;
         const r = u < 0.25 || u > 0.75 ? 1 : 2; // petite, grande, petite
         // bout du canon, balancement compris
-        const b = pointArme(A, { ...a, angle: a.angle + (a.retourne ? -balance : balance) }, A.bouche[0], A.bouche[1]);
+        const allonge = cfg.maniement.piecesEnMain && accessoiresArme(m, a.choix).bouche === 'silencieux' ? ALLONGE_SILENCIEUX / (A.taille ?? 1) : 0;
+        const b = pointArme(A, { ...a, angle: a.angle + (a.retourne ? -balance : balance) }, A.bouche[0] + allonge, A.bouche[1]);
         const x = Math.round(b.x);
         const y = Math.round(b.y + bob) - 2;
         ctx.fillStyle = I.etincelle.couleur;
@@ -288,7 +299,7 @@ export function creerRendu(toile, cfg, img) {
   // seulement sur les pixels de l'arme (le contour blanc et les mains restent blancs).
   const toileReflet = document.createElement('canvas');
   const gr = toileReflet.getContext('2d');
-  function imageAvecReflet(a, sx, sy, cl, ch) {
+  function imageAvecReflet(planche, sx, sy, cl, ch, a) {
     const I = cfg.maniement.idle;
     const R = I.reflet;
     if (toileReflet.width < cl || toileReflet.height < ch) {
@@ -297,7 +308,7 @@ export function creerRendu(toile, cfg, img) {
     }
     gr.clearRect(0, 0, toileReflet.width, toileReflet.height);
     gr.globalCompositeOperation = 'source-over';
-    gr.drawImage(img.armes[a.choix], sx, sy, cl, ch, 0, 0, cl, ch);
+    gr.drawImage(planche, sx, sy, cl, ch, 0, 0, cl, ch);
     const t = a.calme - I.attente;
     const u = t > 0 ? (t % R.periode) / R.duree : 1;
     if (u < 1) {
@@ -405,13 +416,13 @@ export function creerRendu(toile, cfg, img) {
     // Blanc : touché (ou qui apparaît, ou qui meurt). Le préavis du boss
     // clignote aussi ; celui des tireurs est une bulle qui gonfle (plus bas).
     const previent = ennemiPrevient(m, e);
-    const blanc = e.etat === 'apparait' || e.flash > 0 || (e.b && previent && Math.floor(m.temps * 14) % 2 === 0) || (e.etat === 'meurt' && !P.mort && Math.floor(e.t * 16) % 2 === 0);
+    const blanc = e.etat === 'apparait' || e.flash > 0 || ((e.b || e.chef) && previent && Math.floor(m.temps * 14) % 2 === 0) || (e.etat === 'meurt' && !P.mort && Math.floor(e.t * 16) % 2 === 0);
     if (e.etat === 'meurt' && !P.mort) ctx.globalAlpha = Math.max(0, 1 - e.t / 0.9);
     if (e.etat === 'meurt' && P.mort) ctx.globalAlpha = Math.max(0, Math.min(1, (P.mort.images / P.mort.fps + 0.25 - e.t) / 0.25));
     const vise = (e.b?.attaque === 'ruee' && e.b.sous === 'vise') || e.ch?.phase === 'vise';
     const dir = e.ch ? e.ch.dir : e.b?.dir;
     if (e.cache) ctx.globalAlpha = E.spectre.min; // fantôme effacé
-    const charge = !e.b && previent && E.tir ? 1 - e.tir / E.tir.preavis : 0; // tireur qui va tirer (0 → 1)
+    const charge = !e.b && previent && E.tir && e.tir < E.tir.preavis ? 1 - e.tir / E.tir.preavis : 0; // tireur qui va tirer (0 → 1)
     const tremble = vise || e.b?.colere > 0 ? Math.round(Math.sin(m.temps * 60) * 1.5) : charge > 0.5 ? Math.round(Math.sin(m.temps * 70) * 0.6) : 0;
     // Ruée du boss : ligne rouge au sol dans la direction où il va foncer
     if (vise) {
@@ -422,6 +433,14 @@ export function creerRendu(toile, cfg, img) {
       ctx.globalAlpha = a0;
     }
     const planche = img.ennemis[e.sorte][blanc ? nom + 'Flash' : nom];
+    // Mini-boss : dessiné `taille` fois plus grand, depuis ses pieds
+    const k = e.taille ?? 1;
+    if (k !== 1) {
+      ctx.save();
+      ctx.translate(Math.round(e.x), Math.round(e.y));
+      ctx.scale(k, k);
+      ctx.translate(-Math.round(e.x), -Math.round(e.y));
+    }
     const px = Math.round(e.x - E.pied[0]) + tremble;
     const py = Math.round(e.y - E.pied[1]);
     // Retourné quand il marche à l'opposé du sens de son sprite
@@ -441,6 +460,7 @@ export function creerRendu(toile, cfg, img) {
     }
     ctx.drawImage(planche, f * C, 0, C, C, px, py, C, C);
     if (miroir) ctx.restore();
+    if (k !== 1) ctx.restore();
     ctx.globalAlpha = 1;
     // Préavis de tir : une bulle gonfle au goulot, de plus en plus vite
     if (charge > 0 && e.etat === 'actif') {
@@ -527,7 +547,7 @@ export function creerRendu(toile, cfg, img) {
       ombreMannequin(m, mq);
       ombre(mq.x, mq.y - 1, cfg.mannequin.ombre[0], cfg.mannequin.ombre[1], 0.8);
     }
-    for (const e of m.ennemis) if (e.etat === 'actif' || (e.etat === 'meurt' && e.t < 0.3)) ombre(e.x, e.y - 1, cfg.ennemis[e.sorte].rayon * 2.8, Math.max(4, cfg.ennemis[e.sorte].rayon * 0.9), 0.8);
+    for (const e of m.ennemis) if (e.etat === 'actif' || (e.etat === 'meurt' && e.t < 0.3)) ombre(e.x, e.y - 1, gabarit(cfg, e).rayon * 2.8, Math.max(4, gabarit(cfg, e).rayon * 0.9), 0.8);
     for (const P of m.joueurs) {
       const q = P.joueur;
       const hauteur = Math.min(1, q.z / 10);
@@ -552,7 +572,7 @@ export function creerRendu(toile, cfg, img) {
 
     // Personnages et fumées, triés par leurs pieds (une fumée passe derrière
     // ce qui est posé à la même hauteur)
-    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y, f: () => (BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
+    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y, f: () => (BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
     scene.sort((p, q) => p.y - q.y);
     // Héros à terre : couché sur le côté, il clignote doucement
     function dessinerATerre(P) {
@@ -720,8 +740,10 @@ export function creerRendu(toile, cfg, img) {
 
     // Interface (coordonnées d'écran)
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    dessinerReperes(m, ox, oy, L, Hh);
     dessinerMunitions(m, a, L, Hh);
     dessinerVie(m);
+    dessinerArgent(m);
     if (!m.etage.planque) dessinerMinimap(ctx, m, L, 22, m.temps);
     dessinerSalle(m, L, Hh);
     if (options.fps) texte(`${options.fps} i/s`, L - 24, 10, '#9a90a8');
@@ -733,6 +755,52 @@ export function creerRendu(toile, cfg, img) {
       ctx.globalAlpha = 1;
     }
     if (souris.dansFenetre) ctx.drawImage(VISEUR, Math.floor(souris.x) - 5, Math.floor(souris.y) - 5);
+  }
+
+  // Repères des ennemis hors de l'écran (les salles sont plus grandes que
+  // lui) : une flèche rouge au bord, dans sa direction, plus pâle s'il est
+  // loin ; blanche et clignotante quand il s'apprête à frapper (tir, ruée).
+  // Huit directions dessinées au pixel (droite et diagonale, tournées).
+  const tourner = (l) => [...l[0]].map((_, x) => l.map((r) => r[x]).reverse().join('')); // quart de tour horaire
+  const FLECHE_DROITE = ['##.......', '#o##.....', '#ooo##...', '#ooooo##.', '#ooooooo#', '#ooooo##.', '#ooo##...', '#o##.....', '##.......'];
+  const FLECHE_DIAG = ['........#', '.......##', '......#o#', '.....#oo#', '....#ooo#', '...#oooo#', '..#ooooo#', '.#oooooo#', '#########']; // vers le bas à droite
+  const flechesDe = (o) => {
+    const f = [];
+    let d = FLECHE_DROITE;
+    let g = FLECHE_DIAG;
+    for (let i = 0; i < 4; i++) {
+      f[i * 2] = motif(d, { '#': '#0a070d', o });
+      f[i * 2 + 1] = motif(g, { '#': '#0a070d', o });
+      d = tourner(d);
+      g = tourner(g);
+    }
+    return f; // [droite, bas-droite, bas, bas-gauche, gauche, haut-gauche, haut, haut-droite]
+  };
+  const FLECHES = { rouge: flechesDe('#ff4d5e'), elite: flechesDe('#ff2e4c'), blanc: flechesDe('#ffffff') };
+  function dessinerReperes(m, ox, oy, L, Hh) {
+    if (m.perdu) return;
+    const M = 9; // marge au bord de l'écran
+    for (const e of m.ennemis) {
+      if (e.etat === 'meurt' || e.cache) continue;
+      const x = e.x + ox;
+      const y = e.y - 12 + oy;
+      if (x > -4 && x < L + 4 && y > -10 && y < Hh + 4) continue; // visible
+      const cx = L / 2;
+      const cy = Hh / 2;
+      const dx = x - cx;
+      const dy = y - cy;
+      const k = Math.min((cx - M) / Math.abs(dx || 1e-6), (cy - M) / Math.abs(dy || 1e-6));
+      const px = Math.round(cx + dx * k);
+      const py = Math.round(cy + dy * k);
+      const dir = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+      const previent = ennemiPrevient(m, e);
+      const jeu = previent && Math.floor(m.temps * 10) % 2 ? FLECHES.blanc : e.elite ? FLECHES.elite : FLECHES.rouge;
+      const loin = Math.hypot(x - px, y - py);
+      ctx.globalAlpha = e.etat === 'apparait' ? 0.5 : Math.max(0.45, 1 - loin / 400);
+      const f = jeu[dir];
+      ctx.drawImage(f, px - (f.width >> 1), py - (f.height >> 1));
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Cœurs en haut à gauche
@@ -785,6 +853,65 @@ export function creerRendu(toile, cfg, img) {
     }
   }
 
+  // La cagnotte (jeu/argent.js), sous la ligne CASE : une liasse de billets
+  // en 3D (le modèle de la boutique) tournée et balancée exactement comme la
+  // petite mallette au-dessus (Q.lacet, posé par rendu/mallette.js ; le
+  // lacet de modele3d.js tourne dans l'autre sens), puis la somme en vert ;
+  // quand elle change, la liasse et la somme font un petit saut
+  const argentHud = { avant: null, saut: 0, t: 0 };
+  function dessinerArgent(m) {
+    const A = argentHud;
+    const dt = Math.min(0.1, Math.max(0, m.temps - A.t));
+    A.t = m.temps;
+    if (A.avant !== null && m.argent !== A.avant) A.saut = 1;
+    A.avant = m.argent;
+    A.saut = Math.max(0, A.saut - dt * 4);
+    const Q = vieHud.place;
+    const lacet = -(Q.lacet ?? cfg.mallette.hud.lacet);
+    const R = planque.imageMeuble('liasses', { lacet, echelle: 0.85 });
+    const saut = Math.round(Math.sin(A.saut * Math.PI) * 2);
+    ctx.drawImage(R.image, Math.round(Q.x + 8 - R.ox), Math.round(Q.y + 29 - R.oy) - saut);
+    const y = Q.y + 21 - Math.round(Math.sin(A.saut * Math.PI) * 2);
+    const n = texteNet(String(m.argent ?? 0), A.saut > 0.5 ? '#ffffff' : cfg.interface.vert, HUD.ombre, 'hud');
+    ctx.drawImage(n, Q.bx, y);
+    // Les clés de l'équipe (salle au coffre : jeu/etage.js), à droite
+    const cles = m.etage?.cles ?? 0;
+    if (cles > 0 && portes.cle) {
+      const x = Q.bx + n.width + 10;
+      ctx.drawImage(portes.cle, x, Q.y + 13);
+      if (cles > 1) ctx.drawImage(texteNet(`X${cles}`, cfg.interface.vert, HUD.ombre, 'hud'), x + portes.cle.width + 1, y);
+    }
+  }
+
+  // Un billet (jeu/argent.js) : son ombre au sol, puis le billet vert qui
+  // tourne sur lui-même (il s'amincit quand on le voit de profil)
+  function dessinerBillet(b) {
+    const x = Math.round(b.x);
+    const y = Math.round(b.y);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#0a070d';
+    ctx.fillRect(x - 3, y, 6, 1);
+    ctx.globalAlpha = 1;
+    const l = Math.max(1, Math.round(Math.abs(Math.cos(b.tour)) * 7));
+    const by = Math.round(y - 3 - b.z);
+    const bx = x - (l >> 1);
+    ctx.fillStyle = '#0a070d';
+    ctx.fillRect(bx - 1, by - 1, l + 2, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(bx - 2, by, 1, 4);
+    ctx.fillRect(bx + l + 1, by, 1, 4);
+    ctx.fillRect(bx - 1, by - 2, l + 2, 1);
+    ctx.fillRect(bx - 1, by + 5, l + 2, 1);
+    ctx.fillStyle = '#2fb86a';
+    ctx.fillRect(bx, by, l, 4);
+    ctx.fillStyle = '#8affb8';
+    ctx.fillRect(bx, by, l, 1);
+    if (l >= 5) {
+      ctx.fillStyle = '#145c33';
+      ctx.fillRect(x - 1, by + 1, 2, 2);
+    }
+  }
+
   // Nom de la salle (gros en arrivant), barre du boss, écran de défaite
   function dessinerSalle(m, L, Hh) {
     const B = m.banniere;
@@ -800,24 +927,38 @@ export function creerRendu(toile, cfg, img) {
       }
       ctx.globalAlpha = 1;
     }
-    const boss = m.ennemis.find((e) => e.sorte === 'boss' && e.etat !== 'apparait');
+    // Barre de vie du boss (violette, avec ses seuils de phase) ou du
+    // mini-boss (rouge)
+    const boss = m.ennemis.find((e) => (e.sorte === 'boss' || e.chef) && e.etat !== 'apparait' && e.pv > 0);
     if (boss) {
-      const l = Math.round(L * 0.4);
+      const chef = !!boss.chef;
+      const l = Math.round(L * (chef ? 0.3 : 0.4));
       const x = Math.round(L / 2 - l / 2);
       const y = Hh - 12; // en bas, loin de l'aide et de la minimap
-      const n = texteNet(cfg.ennemis.boss.nom, '#d9c8ef');
+      const n = texteNet(chef ? cfg.salles.chef.noms[boss.sorte] ?? 'CHEF' : cfg.ennemis.boss.nom, chef ? '#ffb0a0' : '#d9c8ef');
       ctx.drawImage(n, Math.round(L / 2 - n.width / 2), y - n.height - 1);
       ctx.fillStyle = '#0a070d';
       ctx.fillRect(x - 1, y - 1, l + 2, 6);
       ctx.fillStyle = '#3b2f46';
       ctx.fillRect(x, y, l, 4);
-      ctx.fillStyle = '#8b5fbf';
+      ctx.fillStyle = chef ? '#d8283f' : '#8b5fbf';
       ctx.fillRect(x, y, Math.ceil((l * boss.pv) / boss.pvMax), 4);
-      ctx.fillStyle = '#d9c8ef';
+      ctx.fillStyle = chef ? '#ffb0a0' : '#d9c8ef';
       ctx.fillRect(x, y, Math.ceil((l * boss.pv) / boss.pvMax), 1);
       // Seuils de phase
       ctx.fillStyle = '#0a070d';
-      for (const f of cfg.ennemis.boss.phases) ctx.fillRect(x + Math.round(l * f), y - 1, 1, 6);
+      if (!chef) for (const f of cfg.ennemis.boss.phases) ctx.fillRect(x + Math.round(l * f), y - 1, 1, 6);
+    }
+    // Défi : le temps qui reste, en gros sous le nom de l'étage
+    const S = m.salle;
+    if (S.etat === 'defi' && S.chrono != null) {
+      const r = Math.max(0, Math.ceil(S.chrono));
+      const presque = r <= 5;
+      const c = texteNet(`${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`, presque && Math.floor(m.temps * 4) % 2 ? '#ffffff' : '#ffb347');
+      const k = 2;
+      ctx.drawImage(c, Math.round(L / 2 - (c.width * k) / 2), 20, c.width * k, c.height * k);
+      const sv = texteNet('SURVIS', '#f1e6cf');
+      ctx.drawImage(sv, Math.round(L / 2 - sv.width / 2), 22 + c.height * k);
     }
     if (m.perdu) {
       const t = m.perdu.t;
@@ -997,7 +1138,7 @@ export function creerRendu(toile, cfg, img) {
     const vu = enRecharge ? Math.floor(prog * A.chargeur) : balles;
     const gros = infini ? texteNet('INF', HUD.or, HUD.ombre, 'codec') : texteNet(deux(vu), peu ? (clign ? HUD.rouge : '#c23746') : enRecharge ? HUD.terne : HUD.texte, HUD.ombre, 'munitions');
     const max = texteNet('/' + deux(A.chargeur), HUD.terne, HUD.ombre, 'munitions');
-    const ic = iconeArme(a.choix);
+    const ic = cfg.maniement.piecesEnMain ? avecPieces(iconeArme(a.choix), accessoiresArme(m, a.choix)) : iconeArme(a.choix); // (avec ses accessoires)
     const k = Math.max(1, Math.min(Math.floor(48 / ic.width), Math.floor(22 / ic.height)));
     const kg = 2; // gros chiffres doublés
     const largCompte = gros.width * kg + 1 + max.width;

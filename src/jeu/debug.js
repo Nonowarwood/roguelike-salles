@@ -6,6 +6,7 @@
 // `agir` rend le message à afficher ([texte, couleur]). Action principale :
 // Entrée / clic ; secondaire : Espace / clic droit (si l'onglet en a une).
 
+import { lacherArgent } from './argent.js';
 import { ranger, agrandir, modele, casesPrises, dims, accessoireAuHasard } from './mallette.js';
 import { toucherEnnemi } from './ennemis.js';
 import { particule } from './particules.js';
@@ -161,6 +162,23 @@ export function lignes(m, onglet) {
           return [`${S.nom} POSE AU SOL`, VERT];
         },
       }));
+      // La cagnotte (pour essayer la boutique de la planque)
+      L.push({
+        texte: '+100 $',
+        info: 'CAGNOTTE',
+        agir(m) {
+          m.argent += 100;
+          return [`CAGNOTTE : ${m.argent} $`, VERT];
+        },
+      });
+      L.push({
+        texte: 'BILLETS (40 $)',
+        info: 'LACHES DEVANT',
+        agir(m) {
+          lacherArgent(m, m.joueur.x, m.joueur.y - 40, 40);
+          return ['BILLETS LACHES', VERT];
+        },
+      });
       // Ramassés en marchant dessus : posés un peu plus loin
       for (const [sorte, nom] of [['coeur', 'COEUR'], ['coeurMax', 'COEUR MAX'], ['jauge', 'JAUGE DU DE'], ['extension', 'EXTENSION DE MALLETTE']])
         L.push({

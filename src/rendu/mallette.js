@@ -21,6 +21,7 @@ import { texteNet } from './texte.js';
 import { dims, fiche, statsArme, apercu, coinTenu, armesDe, casesPrises, modele, placeLibre } from '../jeu/mallette.js';
 import { cadreProjete } from './projection.js';
 import { IMAGES_SOINS } from './objets.js';
+import { PIECES, COUL_PIECES, piecesVisibles } from './pieces-arme.js';
 
 const MARGE = 5; // rebord autour de la grille (px de mallette)
 const HAUT_CORPS = 12;
@@ -207,22 +208,16 @@ function pixelsNets(g, L, Hh) {
 const CHIFFRES = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
 
 // iconeArme(i) : l'image d'une arme ; jouer(nom) : un son
-// L'icône d'une arme avec ses accessoires visibles, collés au pixel : le
-// laser (petit boîtier sous le canon, vers l'avant, œil rouge), le
-// silencieux (tube au bout du canon), la lunette ou le holo (sur le dessus).
-// Le contour clair de l'icône est refait autour de chaque pièce. Crosses et
-// chargeurs ne se voient pas (ils iraient sur la crosse et le chargeur
-// d'origine). Gardée par image et par combinaison.
-const PIECES = {
-  laser: ['nnnnn', 'nggrn', 'nnnnn'],
-  silencieux: { haut: ['nnnnnnn', 'ggggggn', 'kkkkkkn', 'nnnnnnn'] },
-  lunette: ['.nnnnnnnnn.', 'nGgggggggkn', '.nnnnnnnnn.', '...n...n...'],
-  holo: ['nnnnn', 'nbrbn', 'nnnnn'],
-};
-const COUL_PIECES = { n: [10, 7, 13], g: [58, 63, 74], k: [37, 42, 51], G: [159, 216, 255], b: [47, 111, 154], r: [255, 42, 58] };
+// L'icône d'une arme avec ses accessoires visibles (pieces-arme.js), collés
+// au pixel : le laser (petit boîtier sous le canon, vers l'avant, œil
+// rouge) et la poignée (sous le canon, plus en arrière), le silencieux (tube
+// au bout du canon), la lunette ou le holo (sur le dessus). Le contour
+// clair de l'icône est refait autour de chaque pièce. Crosses et chargeurs
+// ne se voient pas (ils iraient sur la crosse et le chargeur d'origine).
+// Gardée par image et par combinaison.
 const AVEC = new WeakMap();
-function avecPieces(im, acc) {
-  const voit = ['dessous', 'bouche', 'dessus'].map((e) => acc[e]).filter((r) => r && (PIECES[r] || r === 'silencieux'));
+export function avecPieces(im, acc) {
+  const voit = piecesVisibles(acc);
   if (!voit.length) return im;
   const cle = voit.join('+');
   const cache = AVEC.get(im) ?? new Map();
@@ -268,18 +263,19 @@ function avecPieces(im, acc) {
     return y;
   };
   for (const r of voit) {
-    if (r === 'laser') {
-      // Sous le canon, vers l'avant (armes longues : devant le chargeur)
-      const x = Math.round(im.width * (im.width > 30 ? 0.76 : 0.62));
+    if (r === 'laser' || r === 'poignee') {
+      // Sous le canon : le laser vers l'avant (armes longues : devant le
+      // chargeur), la poignée plus en arrière
+      const x = Math.round(im.width * (r === 'poignee' ? (im.width > 30 ? 0.6 : 0.5) : im.width > 30 ? 0.76 : 0.62));
       let y = haut(x);
       while (y < H && plein(x, y)) y++;
-      coller(PIECES.laser, x - 1, y - 1);
+      coller(PIECES[r], x - 1, y - 1);
     } else if (r === 'silencieux') {
       // Au bout du canon : la colonne pleine la plus à droite, son haut
       let x = im.width - 1;
       while (x > 0 && haut(x) >= H) x--;
       const y = haut(x);
-      coller(PIECES.silencieux.haut, x, y);
+      coller(PIECES.silencieux, x, y);
     } else {
       // Lunette / holo : posés sur le dessus, un peu en arrière du milieu
       const P = PIECES[r];
@@ -995,6 +991,7 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
       couvercle: bond * 0.9 * Math.min(1.4, H.force),
       decal: -Math.round(bond * 3 * H.force),
     };
+    Q.lacet = P.lacet; // (la liasse de la cagnotte, dessous, se tourne comme elle : rendu/dessin.js)
     const { W, D, hb, hc } = MINI;
     const g = H.g;
     g.setTransform(1, 0, 0, 1, 0, 0);

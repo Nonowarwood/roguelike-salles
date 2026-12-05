@@ -6,9 +6,12 @@
 //
 // Les meubles d'une salle (salle.meubles, dessinés par rendu/planque.js) :
 //  - trappe { x, y, ouverture, cible, apparition } : on descend ;
+//  - comptoir { x, y, articles, i } : la boutique (CONFIG.boutique) ; à
+//    portée, arme suivante / précédente (E / A en AZERTY) font défiler ses
+//    articles, la touche d'action achète celui qu'on voit (avec la cagnotte,
+//    m.argent : jeu/argent.js) et le pose au sol devant le comptoir ;
 //  - presentoir { x, y, armes, i, ref } : une arme à essayer (m.essai), rendue
-//    en partant ; à portée, les touches arme suivante / précédente (E / A en
-//    AZERTY) font défiler ses armes ;
+//    en partant (plus posé dans la planque : la boutique l'a remplacé) ;
 //  - carton (jeu/carton.js) : un objet dedans, à crever ou à ouvrir ;
 //  - decor { modele, x, y, lacet, bloc, corps } : un meuble du bureau
 //    (casiers, étagère…), qui arrête le héros et les balles.
@@ -20,25 +23,22 @@
 
 import { creerEtage, entrerSalle } from './etage.js';
 import { creerMasque } from './forme.js';
-import { particule, effet } from './particules.js';
+import { particule, effet, nombre } from './particules.js';
 import { changerArme } from './arme.js';
-import { majCarton, ouvrirCarton, majSauts, TAILLES } from './carton.js';
+import { majCarton, ouvrirCarton, majSauts, TAILLES, rayonCarton } from './carton.js';
 import { pourChaque, champ, rangerContexte } from './joueurs.js';
 
 // Plan de la planque (salle de 480 × 320) : la trappe au milieu, le stand
-// de tir à gauche (ligne au sol, cibles), à droite trois cartons ouverts, un
-// par famille d'armes (CONFIG.armes[i].famille), les armes flottant au-dessus.
-// cartons : [famille, nom (invite), nom court (au sol), modèle de carton (jeu/carton.js), x, y, lacet]
+// de tir à gauche (ligne au sol, cibles), à droite la boutique (le comptoir
+// contre le mur du haut, son enseigne néon au-dessus : rendu/planque.js).
 export const PLAN = {
   trappe: [240, 142],
   ligne: 100, // x de la ligne de tir
   cibles: [[40, 124], [40, 222]],
-  cartons: [
-    ['poing', 'ARMES DE POING', 'POING', 1, 312, 84, 0.45],
-    ['pm', 'PISTOLETS MITRAILLEURS', 'PM', 3, 382, 84, -0.4],
-    ['fusil', 'FUSILS ET FUSILS A POMPE', 'FUSILS', 3, 452, 84, 0.35],
-  ],
-  echelle: 1.45, // taille des cartons (×)
+  comptoir: [402, 0], // (y = 0 : collé au mur du haut)
+  enseigne: { x: 402, haut: 50, texte: 'BOUTIQUE' }, // au mur, `haut` px au-dessus du sol
+  plateau: 12, // px sous le haut de l'image du comptoir : son plateau (la caisse y est posée)
+  echelle: 1.45, // taille des cartons des présentoirs (×)
   // Le bureau (rendu/bureau.js) : panneaux du mur du haut, de gauche à droite
   // (96 px chacun), avec leurs décorations [modèle, dx depuis le milieu du
   // panneau, hauteur du bas au-dessus du sol (px)]
@@ -48,17 +48,26 @@ export const PLAN = {
       ['murFenetre'],
       ['murPorte'],
       ['murFenetre'],
-      ['mur', [['liege', -22, 22]]],
+      ['mur'], // (l'enseigne de la boutique)
     ],
   },
   // Meubles posés au sol : [modèle, x, y (milieu de la base), lacet] ;
-  // y = 0 : collé au mur du haut. « carton » : un carton du jeu (le même que
-  // ceux des trésors, jeu/carton.js), son numéro de modèle en 5e.
+  // y = 0 : collé au mur du haut, y = -1 : au mur du bas. « carton » : un
+  // carton du jeu (le même que ceux des trésors, jeu/carton.js), son numéro
+  // de modèle en 5e. Ceux de la boutique (BOUTIQUE) viennent de
+  // rendu/meubles-boutique.js.
   meubles: [
     ['casiers', 48, 0, 0],
+    ['jukebox', 118, 0, 0],
     ['casiersEmpiles', 166, 0, 0],
     ['portemanteau', 296, 14, 0],
+    ['machineASous', 348, 0, 0],
     ['etagere', 454, 0, 0],
+    // (contre le mur du bas : tournés vers le haut de l'écran, on les voit de dos)
+    ['arcade', 200, -1, Math.PI],
+    ['aquarium', 296, -1, Math.PI],
+    // (contre le mur de droite, tourné vers la pièce : le modèle regarde de côté)
+    ['fauteuil', 466, 178, Math.PI],
     ['carton', 450, 294, 0.3, 6],
     ['carton', 422, 304, -0.35, 1],
     ['carton', 456, 262, 0.5, 3],
@@ -76,7 +85,18 @@ export const TAILLES_BUREAU = {
   casiersEmpiles: [1.8408, 2.6404, 1.0084],
   etagere: [3.0, 3.0, 0.5357],
   portemanteau: [1.003, 2.9623, 1.003],
+  // (boutique.json, scripts/extraire-boutique.py)
+  comptoir: [3.184, 2.8, 1.275],
+  caisse: [1.109, 1.1, 1.184],
+  machineASous: [1.4, 2.6, 1.581],
+  fauteuil: [1.62, 1.5, 2.059],
+  jukebox: [1.323, 2.5, 0.902],
+  arcade: [1.363, 2.8, 1.206],
+  aquarium: [1.846, 1.9, 1.176],
+  liasses: [0.984, 0.7, 0.618],
 };
+// Les meubles qui viennent du pack de la boutique (pas du bureau)
+export const BOUTIQUE = new Set(['comptoir', 'caisse', 'machineASous', 'fauteuil', 'jukebox', 'arcade', 'aquarium', 'liasses']);
 const SOL3D = 0.745; // profondeur au sol → px à l'écran (rendu/modele3d.js)
 const HAUT3D = 0.67; // hauteur → px à l'écran
 
@@ -87,6 +107,7 @@ export function nouveauDecor(modele, x, y, lacet = 0, carton = 0) {
   const demiL = (l * 16) / 2;
   const demiP = (p * 16 * SOL3D) / 2;
   if (y === 0) y = Math.ceil(demiP) + 1; // collé au mur du haut
+  if (y === -1) y = 320 - Math.ceil(demiP) - 1; // collé au mur du bas (planque : 320 px de haut)
   const fin = modele === 'portemanteau' ? 0.3 : 1; // (un pied fin : on passe presque autour)
   return {
     sorte: 'decor',
@@ -102,31 +123,39 @@ export function nouveauDecor(modele, x, y, lacet = 0, carton = 0) {
 
 export const nouvelleTrappe = (x, y, apparait = false) => ({ sorte: 'trappe', x, y, ouverture: 0, cible: 0, apparition: apparait ? 0 : 1 });
 
-// Armes d'une famille à essayer : toutes (l'essai ne les donne pas), sauf celles déjà dans la mallette, par rang
-function armesAEssayer(m, numero, famille) {
+// Le stock de la boutique pour la planque d'avant l'étage `numero`
+// (CONFIG.boutique) : des armes que personne n'a encore dans sa mallette, de
+// rang 1 à étage + 1, des soins au hasard, une extension (si la mallette
+// peut encore grandir) et un cœur max. Chaque article : { sorte, ref, prix, vendu }
+function stockBoutique(m, numero) {
   const cfg = m.cfg;
-  const portees = new Set(m.mallette.objets.filter((o) => o.sorte === 'arme').map((o) => o.ref));
-  return cfg.armes
-    .map((A, i) => i)
-    .filter((i) => !portees.has(i) && cfg.armes[i].famille === famille && cfg.armes[i].rang >= 1)
-    .sort((a, b) => cfg.armes[a].rang - cfg.armes[b].rang || a - b);
+  const B = cfg.boutique;
+  const melanger = (l) => l.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+  const portees = new Set(m.joueurs.flatMap((P) => P.mallette.objets.filter((o) => o.sorte === 'arme').map((o) => o.ref)));
+  const armes = melanger(cfg.armes.map((A, i) => i).filter((i) => !portees.has(i) && cfg.armes[i].rang >= 1 && cfg.armes[i].rang <= numero + 1));
+  const articles = armes.slice(0, B.armes).map((ref) => ({ sorte: 'arme', ref, prix: B.prix.arme[Math.min(B.prix.arme.length - 1, cfg.armes[ref].rang)] }));
+  const soins = Object.keys(B.prix.soin);
+  for (let k = 0; k < B.soins; k++) {
+    const ref = soins[Math.floor(Math.random() * soins.length)];
+    articles.push({ sorte: 'soin', ref, prix: B.prix.soin[ref] });
+  }
+  const [ml, mh] = cfg.mallette.max;
+  if (m.joueurs.some((P) => P.mallette.l < ml || P.mallette.h < mh)) articles.push({ sorte: 'extension', ref: null, prix: B.prix.extension });
+  articles.push({ sorte: 'coeurMax', ref: null, prix: B.prix.coeurMax });
+  return articles.map((a) => ({ ...a, vendu: false }));
 }
 
 // La planque d'avant l'étage `numero` (un « étage » d'une seule salle)
 export function creerPlanque(m, numero) {
   const cfg = m.cfg;
   const P = PLAN;
-  const salle = { cle: 'planque', x: 0, y: 0, type: 'planque', distance: 0, portes: { haut: null, bas: null, gauche: null, droite: null }, visitee: false, videe: true, objets: [] };
-  salle.masque = creerMasque(cfg, 'carre', salle.portes);
+  const salle = { cle: 'planque', x: 0, y: 0, type: 'planque', distance: 0, portes: [], visitee: false, videe: true, objets: [] };
+  salle.masque = creerMasque(cfg, 'carre', [], cfg.planque.taille); // (son plan est fait pour cette taille)
   salle.mannequins = P.cibles;
   salle.decor = { ligne: P.ligne };
   const meubles = [nouvelleTrappe(...P.trappe)];
-  for (const [famille, nom, court, carton, x, y, lacet] of P.cartons) {
-    const armes = armesAEssayer(m, numero, famille);
-    const T = TAILLES[carton];
-    const r = (Math.max(T[0], T[2]) * 16 * P.echelle) / 2;
-    meubles.push({ sorte: 'presentoir', famille, nom, court, carton, lacet, x, y, armes, i: 0, ref: armes[0] ?? null, t: Math.random() * 3, change: 0, bloc: [x - r * 0.8, y - r * 0.45, x + r * 0.8, y + r * 0.45] });
-  }
+  // La boutique : le comptoir (un meuble qui arrête le héros et les balles), son stock
+  meubles.push({ ...nouveauDecor('comptoir', ...P.comptoir), sorte: 'comptoir', articles: stockBoutique(m, numero), i: 0, t: 0, change: 0, refus: 0 });
   for (const [modele, x, y, lacet, carton] of P.meubles) meubles.push(nouveauDecor(modele, x, y, lacet, carton));
   salle.meubles = meubles;
   // La jauge du dé est rendue telle quelle en partant (pas de dé chargé sur les cibles)
@@ -135,25 +164,68 @@ export function creerPlanque(m, numero) {
   return { numero, planque: true, charges, salles: new Map([[salle.cle, salle]]), cle: salle.cle, genere: true, revele: true };
 }
 
-// Présentoir à portée : passe à l'arme suivante (sens = 1) ou précédente (−1)
+// Meubles qu'on fait défiler (arme suivante / précédente) : présentoir, comptoir
+export const defilant = (M) => M?.sorte === 'presentoir' || M?.sorte === 'comptoir';
+
+// Présentoir ou comptoir à portée : passe à l'article suivant (sens = 1) ou précédent (−1)
 export function changerPresentoir(m, sens) {
   const M = m.interactif;
-  if (M?.sorte !== 'presentoir' || !sens) return false;
-  const n = M.armes.length;
+  if (!defilant(M) || !sens) return false;
+  const liste = M.sorte === 'comptoir' ? M.articles : M.armes;
+  const n = liste.length;
+  if (n < 2) return false;
   M.i = (((M.i + sens) % n) + n) % n;
-  M.ref = M.armes[M.i];
-  M.change = sens; // petit glissement de l'arme (rendu)
+  if (M.sorte === 'presentoir') M.ref = M.armes[M.i];
+  M.change = sens; // petit glissement de l'article (rendu)
   return true;
+}
+
+// Achat de l'article du comptoir M : payé avec la cagnotte, il tombe au sol
+// devant le comptoir (à ramasser comme un butin). Rend le son à jouer.
+function acheter(m, M) {
+  const art = M.articles[M.i];
+  if (!art || art.vendu) return 'vide';
+  if (m.argent < art.prix) {
+    M.refus = 1; // (le prix clignote en rouge, le comptoir tremble)
+    nombre(m, M.x, M.corps[1] - 6, 'PAS ASSEZ', '#ff4d5e');
+    return 'vide';
+  }
+  m.argent -= art.prix;
+  art.vendu = true;
+  nombre(m, M.x, M.corps[1] - 6, `-${art.prix} $`, '#3dff7f');
+  const d = m.salle.descr;
+  const x = M.x + (Math.random() - 0.5) * 16;
+  const y = M.bloc[3] + 16;
+  const o = { sorte: art.sorte, ref: art.ref, dx: x - m.salle.W / 2, dy: y - m.salle.H / 2, t: Math.random() * 3, x, y };
+  d.objets.push(o);
+  m.objets = d.objets;
+  for (let k = 0; k < 10; k++) {
+    const a = Math.random() * Math.PI * 2;
+    particule(m, { x, y: y - 4, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50 - 20, vie: 0.4, couleur: k % 2 ? '#3dff7f' : '#ffffff', frein: 4 });
+  }
+  // On passe à l'article suivant encore en vente
+  const n = M.articles.length;
+  for (let k = 1; k < n; k++) {
+    const i = (M.i + k) % n;
+    if (!M.articles[i].vendu) {
+      M.i = i;
+      M.change = 1;
+      break;
+    }
+  }
+  return 'achat';
 }
 
 // Où se placer pour se servir d'un meuble, et à quelle distance
 function prise(M) {
   if (M.sorte === 'trappe') return M.apparition >= 1 ? [M.x, M.y + 2, 30] : null;
   if (M.sorte === 'presentoir') return M.armes.length ? [M.x, M.y + 22, 30] : null;
+  if (M.sorte === 'comptoir') return [M.x, M.bloc[3] + 12, 34];
   if (M.sorte === 'carton') {
-    const r = (Math.max(TAILLES[M.modele][0], TAILLES[M.modele][2]) * 16) / 2;
-    return M.etat === 'ferme' ? [M.x, M.y + r * 0.5, r + 28] : null;
+    const r = rayonCarton(M);
+    return M.etat === 'ferme' && !M.tirSeul && !(M.z > 0) ? [M.x, M.y + r * 0.5, r + 28] : null;
   }
+  if (M.sorte === 'repos') return M.utilise ? null : [M.x, M.bloc[3] + 10, 34];
   return null;
 }
 
@@ -180,6 +252,7 @@ export function majMeubles(m, dt) {
     if (M.sorte === 'carton') majCarton(m, M, dt);
     else if (M.t != null) M.t += dt;
     if (M.change) M.change -= Math.sign(M.change) * Math.min(Math.abs(M.change), dt * 7);
+    if (M.refus) M.refus = Math.max(0, M.refus - dt * 2.5);
   }
 
   majSauts(m, dt);
@@ -280,6 +353,8 @@ export function interagir(m) {
     return 'porteOuvre';
   }
   if (M.sorte === 'carton') return ouvrirCarton(m, M);
+  if (M.sorte === 'comptoir') return acheter(m, M);
+  if (M.sorte === 'repos') return reposer(m, M);
   if (M.sorte === 'presentoir') {
     if (m.essai === M.ref) {
       m.essai = null; // reposée (majArme reprend une arme de la mallette)
@@ -291,6 +366,26 @@ export function interagir(m) {
     return null;
   }
   return null;
+}
+
+// Salle de repos : le fauteuil soigne toute l'équipe (cœurs pleins) et
+// relève ceux qui sont à terre ; une seule fois
+function reposer(m, M) {
+  M.utilise = true;
+  m.interactif = null;
+  const V = m.cfg.interface.vert;
+  for (const P of m.joueurs) {
+    const j = P.joueur;
+    P.aTerre = null;
+    const gain = j.pvMax - j.pv;
+    j.pv = j.pvMax;
+    nombre(m, j.x, j.y - 34, gain > 0 ? `+${gain} coeur${gain > 1 ? 's' : ''}` : 'Reposé', V);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      particule(m, { x: j.x, y: j.y - 8, vx: Math.cos(a) * 55, vy: Math.sin(a) * 55 - 25, vie: 0.6, couleur: i % 2 ? '#ff7aa2' : '#ffffff', frein: 3 });
+    }
+  }
+  return 'ramasse';
 }
 
 // En partant de la planque : l'arme essayée reste ici, chargeurs pleins,

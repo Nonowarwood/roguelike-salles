@@ -6,16 +6,24 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
 
 - La partie commence dans **la planque** (`CONFIG.planque`,
   `src/jeu/planque.js`, `src/rendu/planque.js`), hors de l'étage : un stand
-  de tir à gauche (ligne au sol, trois cibles avec leurs DPS) et, contre le
-  mur du haut, trois cartons ouverts : armes de poing, pistolets
-  mitrailleurs, fusils d'assaut, mitrailleuse et fusils à pompe ensemble (`famille` de chaque arme). Toutes leurs armes (sauf celles déjà dans la mallette ;
-  l'essai ne les donne pas) flottent au-dessus ; devant un
-  carton, arme suivante / précédente (E / A en AZERTY) les font défiler, la
-  touche de la mallette (TAB ou I) prend l'arme pour l'essayer ou la repose.
-  L'arme essayée reste à la planque en partant, et la jauge du dé remplie
-  sur les cibles est rendue telle qu'en arrivant. On descend par la
+  de tir à gauche (ligne au sol, cibles avec leurs DPS), à droite **la
+  boutique** (voir plus bas), et quelques meubles (juke-box, machine à sous,
+  borne d'arcade, aquarium, fauteuil). La jauge du dé remplie sur les cibles
+  est rendue telle qu'en arrivant. On descend par la
   **trappe**, au milieu : le héros tombe du plafond dans la 1re salle de
   l'étage.
+- **Argent et boutique** (`CONFIG.argent`, `CONFIG.boutique`,
+  `src/jeu/argent.js`, `jeu/planque.js`) : chaque ennemi tué lâche des
+  1 $ environ (plus pour les élites, 25 $ pour le boss, +20 % par étage :
+  ~130 $ au 1er étage), en billets qui jaillissent puis filent vers le héros
+  le plus proche ; salle vidée, ils viennent tout seuls. La cagnotte (sous
+  LIFE, à côté d'une liasse en 3D qui se balance comme la petite mallette) est celle de l'équipe. Au comptoir de
+  la planque, sous l'enseigne néon : arme suivante / précédente (E / A en
+  AZERTY) font défiler le stock, TAB / I achète ; l'article tombe devant le
+  comptoir, à ramasser. Stock refait à chaque passage : 2 armes qu'on n'a
+  pas (prix selon le rang), 2 soins, une extension de mallette (si elle peut
+  grandir) et un cœur max. Pas assez : le prix clignote en rouge et le
+  comptoir tremble. F2 › OBJETS › +100 $ / BILLETS pour essayer.
 - Un **étage** est un plan de 8 à 12 salles reliées par des portes, sans
   boucle. On part de la salle de départ ; le **boss** (le jeton géant) attend
   dans le cul-de-sac le plus éloigné. Une fois battu, la même trappe sort du
@@ -23,18 +31,43 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   veut. Elle ramène à la planque, d'où on repart pour l'étage suivant
   (`CONFIG.planque.entreEtages: false` : droit à l'étage suivant). Ennemis
   plus nombreux et plus solides à chaque étage, boss plus costaud.
+- **Salles en ville en ruine** (`CONFIG.ruine`, `src/jeu/ruine.js`,
+  `src/rendu/sol-ruine.js`, `src/rendu/ruine.js`) : une salle sur deux
+  (`part`) et, pour l'essai, la salle de départ de chaque étage (`depart`)
+  deviennent une rue : trottoirs le long des murs, asphalte fissuré (peu
+  contrasté, pour que les obstacles se lisent), ligne jaune, quelques
+  détritus, murs de briques. Des **obstacles** en 3D (sacs de sable,
+  barrières en béton, barricades, voitures, barils, pneus, gravats) arrêtent
+  héros, ennemis et balles : leurs cases
+  passent à 2 dans le masque de la salle (un mur pour les collisions, du
+  sol pour le dessin) ; les ennemis les contournent. Contre le mur du haut :
+  bennes, distributeurs, groupes électrogènes, gravats, un arbre mort. Il
+  reste toujours trois cases libres autour (et devant les portes, au
+  milieu) ; un même modèle deux fois au plus par salle, loin l'un de l'autre.
+- L'étage est une **grille de modules** de 20 × 13 tuiles (`CONFIG.salle`,
+  `src/jeu/etage.js`) : chaque salle en couvre un rectangle (1 × 1, 2 × 1,
+  1 × 2, 2 × 2, 3 × 2, 2 × 3) ou un L (2 × 2 moins un coin, qui est du vide),
+  au hasard selon `empreintes`. Une porte peut s'ouvrir au milieu de chaque
+  côté de module qui donne dehors : une grande salle a plusieurs portes sur
+  un même côté (4 portes par salle au plus, `portesMax`). Le départ est un
+  2 × 2 ; le boss un 2 × 2 ou un 3 × 2, accroché à la salle la plus
+  éloignée ; trésor et salle dorée sont des 1 × 1 en culs-de-sac. Deux
+  salles peuvent se toucher sans porte entre elles (l'étage reste un arbre).
 - Les salles n'ont pas toutes la même **forme** (`CONFIG.etage.formes`,
   `src/jeu/forme.js`) : carrée (la plus courante), en L, couloir (avec une
   niche vers chaque porte de côté), croix, anneau (gros bloc au milieu),
   piliers. Les murs arrêtent tout le monde et les tirs ; un ennemi qui ne
   voit pas le héros le contourne, une bouteille ne tire qu'à vue. Le départ
-  et le boss sont toujours carrés.
+  et le boss sont toujours carrés, comme les salles d'un seul module de
+  large ou de haut et celles en L ; une forme qui boucherait une porte ou
+  couperait la salle en deux est retirée.
 - On peut **revenir sur ses pas** : une salle vidée le reste, ses portes
   restent ouvertes. Une plaque au-dessus de chaque porte dit où elle mène
   (« ? » tant que ce n'est pas révélé).
-- **Minimap** en haut à droite : salles visitées, salles devinées derrière
-  leurs portes, salle actuelle qui clignote, boss en violet, trésor en rose,
-  salle dorée en or.
+- **Minimap** en haut à droite : salles visitées (à leur taille, une case
+  par module, avec leur forme), salles devinées derrière leurs portes, un
+  couloir à chaque porte, salle actuelle qui clignote, boss en violet,
+  trésor en rose, salle dorée en or.
 - **Dé de destin** (rouge et or, lancé tout seul) :
   - à la fin du combat de la salle de départ, il fixe la forme de l'étage :
     1 → une porte, 2 → deux, 3 → trois, 4 → quatre, 5 → trois portes et
@@ -73,13 +106,16 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   COMBINER ») : verte + verte soigne 2, verte + rouge soigne tout, verte +
   bleue soigne 1 et remplit la jauge, bleue + bleue remplit la jauge, rouge
   + bleue donne +1 cran de LIFE max.
-- **Accessoires d'arme** (`CONFIG.accessoires`, à la Resident Evil) : un
-  trésor sur deux a un carton de plus avec un accessoire. Dans la mallette,
+- **Accessoires d'arme** (`CONFIG.accessoires`, à la Resident Evil) : **mis
+  de côté pour l'instant** (`CONFIG.butin.accessoire: 0` : on n'en trouve
+  plus ; 0.5 = un trésor sur deux a un carton de plus avec un accessoire). Dans la mallette,
   on le pose sur une arme (cadre bleu, « COMBINER ») pour l'y monter, un par
   emplacement (celui qui y était revient en main) ; R sur l'arme le retire.
   Premier accessoire : le **laser** (sous le canon) : dispersion ×0,4 et un
-  trait rouge de la bouche au viseur ; un petit boîtier apparaît sous le
-  canon sur l'icône. F2 › OBJETS › CARTON : UN LASER. À venir : crosses,
+  trait rouge de la bouche au viseur. Les accessoires visibles (laser,
+  poignée, silencieux, lunette, holo) sont collés au pixel sur l'icône de la
+  mallette et le panneau de l'arme (`src/rendu/pieces-arme.js`) ; sur l'arme
+  en main, c'est en pause (`CONFIG.maniement.piecesEnMain: false`). F2 › OBJETS › CARTON : UN LASER. À venir : crosses,
   chargeurs, silencieux, lunettes du dossier DIY du « Basic gun pack ».
 - **Ennemis de Moutons de poussière** (`CONFIG.ennemis`, dès l'étage 2 :
   `nouveaux`, 55 % des ennemis) : le **zombie cracheur** garde ses
@@ -93,7 +129,7 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   dans l'axe de chaque tir (plus fort pour les grosses armes et les fusils à
   pompe : `m.coup`), onde de choc à la mort des ennemis (`m.ondes`).
 - Interactions plus tolérantes : on prend un objet au sol jusqu'à 26 px
-  (`CONFIG.mallette.portee`), cœurs et jauges à 15 px ; trappe, présentoir
+  (`CONFIG.mallette.portee`), cœurs et jauges à 15 px ; trappe, comptoir
   et cartons ont chacun une large zone (jeu/planque.js, `prise`).
 - **La mallette** (TAB ou I ; `CONFIG.mallette`, `src/jeu/mallette.js`,
   `src/rendu/mallette.js`) : l'inventaire, façon attaché-case. Elle tombe à
@@ -124,6 +160,13 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   denses : spirale de bulles, salves en éventail, anneaux avec un trou,
   ruées (ligne rouge pointillée avant ; il renvoie les balles pendant et
   projette des éclats en heurtant un mur), invocation de jetons.
+- **Taille des salles** : de 20 × 13 à 60 × 26 tuiles (modules, plus haut ;
+  la planque garde 30 × 20). Le nombre d'ennemis suit le sol de la salle
+  (`CONFIG.etage.surface`, `densite`) ; une troupe de 5 ou plus arrive en
+  deux vagues, les **renforts** entrant quand la moitié de la première est
+  tombée (`CONFIG.etage.renforts`). Une **flèche** rouge au bord de l'écran
+  montre chaque ennemi hors champ (blanche et clignotante quand il va tirer
+  ou foncer).
 - **Élites** (`CONFIG.ennemis.elite`) : un ennemi ordinaire sur ~12 à
   l'étage 1, plus souvent ensuite ; liseré rouge, braises, ×2,5 PV, plus
   rapides, tirent plus souvent (la bouteille élite lance un éventail).
@@ -158,14 +201,18 @@ chaque étage (jour, heure dorée, crépuscule, nuit) ; `?post=0` dans l'adresse
 coupe tout pour comparer.
 
 **Le vide** autour de la salle (`CONFIG.vide`, `src/rendu/vide.js`) : au
-lieu d'un aplat noir, un abîme de peinture calculé dans la passe de lumière
-(là où la toile est restée transparente). Des volutes qui tournent lentement
-autour de la salle, ramenées à 5 tons (pour l'instant le vert du menu à tous les étages ;
-d'autres palettes attendent en commentaire) avec une lisière tramée entre deux tons ; parallaxe (il ne suit qu'une
-part du mouvement de la caméra), grande ombre douce de la salle (d'après son
-masque de sol), poussières qui montent et scintillent sur deux plans. Il
-s'agite en combat, vire au rouge sombre face au boss, la lumière du héros
-l'éclaire près des bords ; il bouge en temps réel, même en pause.
+lieu d'un aplat noir, une mer de nuages calculée dans la passe de lumière
+(là où la toile est restée transparente). Un fond uni et trois nappes de
+nuages aux bords nets (tramés sur un ou deux pixels) et au cœur plus clair,
+un peu transparentes, qui dérivent chacune à sa vitesse et en parallaxe
+(pour l'instant le noir et le vert du menu à tous les étages ; d'autres
+palettes attendent en commentaire). Grande ombre douce de la salle (d'après
+son masque de sol), poussières qui montent et scintillent sur deux plans.
+Autour de l'île, une lisière émiettée : rebord vert néon en damier, points
+sombres côté vide. Les coins coupés des salles (L, croix, couloir) sont du
+dehors : on y voit le vide. Il s'agite en combat, vire au rouge sombre face
+au boss, la lumière du héros l'éclaire près des bords ; il bouge en temps
+réel, même en pause.
 
 Le sol et le vent dans l'herbe viennent du premier jeu (Moutons de poussière) :
 `src/rendu/sol.js` et `src/rendu/vent.js` sont copiés tels quels.
@@ -223,6 +270,8 @@ Les mains du pistolet prennent la couleur du héros au chargement : `pistolet.ma
 - Polices de l'interface « agent secret » (panneau de l'arme) : « MGS1 Fonts » d'Andrew Gleeson (https://gleeson.itch.io/mgs1-fonts), recréations des polices de Metal Gear Solid (1998), licence CC BY-SA 4.0 : usage libre, même commercial, en créditant l'auteur ; si on modifie les polices elles-mêmes, les modifications se partagent sous la même licence. Fichiers dans `public/polices/` (licence et lisez-moi à côté). Pas d'accents ni de minuscules : `texteNet` les retire (voir `src/rendu/texte.js`).
 - Murs : gabarit de salle de Wall.png du pack « Resurrected RPG 1.1 » d'Immunity (`scripts/extraire-murs-effets.py`).
 - Fumées et poussière : « Smoke Effect 01 » et « Smoke N Dust 03 » (dossier moutons de poussiere/Monstre).
+- Meubles de la boutique et de la planque (comptoir, caisse, machine à sous, fauteuil, juke-box, borne d'arcade, aquarium ; l'arcade et l'aquarium du mur du bas sont tournés vers le haut, vus de dos ; le fauteuil est contre le mur de droite) et la liasse de billets de l'interface : « Interiors: Shop, Bar, Casino & Office - 80 3D Props » d'Akuyzer (modèles générés avec Tripo3D) ; utilisables dans des projets personnels et commerciaux, les fichiers d'origine ne doivent pas être revendus ni redistribués tels quels. Maillages réduits et couleurs aplaties par `scripts/extraire-boutique.py` vers `public/sprites/boutique/` (licence à côté). L'enseigne néon est dessinée en pixels (celle du pack ne se lisait plus une fois réduite).
+- Ville en ruine : « PSX Post-Apocalypse Asset & Building Pack » (`~/Desktop/3d/PSX_Apocalypse_GLB`) ; usage personnel et commercial sans crédit obligatoire, interdit de revendre ou redistribuer les modèles et textures bruts. Textures réduites (32 / 48 px, 16 couleurs) et modèles convertis par `scripts/extraire-ruine.py` vers `public/sprites/ruine/` (licence à côté) ; les briques des murs sont dessinées au pixel par le script.
 - Cartons : « Cardboard Boxes // PixelArt game assets » de T4Kum (https://t4kum.itch.io), CC BY 4.0 en créditant T4Kum ; les versions modifiées ne doivent pas être revendues ni redistribuées seules. Modèles et texture extraits par `scripts/extraire-cartons.py` vers `public/sprites/cartons/` (licence à côté).
 - Soins en 3D : « Retro PSX Horror Healing Item Pack (Icon & Low Poly) » (Unity, Bureau) ; modèles FBX lus par `scripts/fbx.py`, extraits avec leurs textures réduites (le spray éclairci et saturé) par `scripts/extraire-soins-re.py` vers `public/sprites/soins/`. Herbes en pot et seringue : construites dans le code (`src/rendu/volumes3d.js`). Origine et licence du pack à noter ici (aucun fichier de licence dans le paquet).
 - Police : Fibberish de Nathan Scott (CC BY 3.0), version accentuée du premier jeu.

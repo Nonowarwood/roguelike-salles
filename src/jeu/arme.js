@@ -13,7 +13,7 @@
 
 import { particule, douille, nouvelId } from './particules.js';
 import { bonusChance } from './de.js';
-import { armesDe, statsArme } from './mallette.js';
+import { armesDe, statsArme, accessoiresArme } from './mallette.js';
 
 export function creerArme(armes) {
   return {
@@ -40,6 +40,9 @@ export function creerArme(armes) {
 export const armeEnMain = (m) => statsArme(m, m.arme.choix);
 
 // Point (px, py) de la case de l'arme, placé dans le monde.
+// (pièces-arme.js : la longueur dont le silencieux dépasse du canon, en px de la planche)
+const ALLONGE_SILENCIEUX = 6;
+
 export function pointArme(A, a, px, py) {
   const k = A.taille ?? 1; // l'arme est réduite autour de la poignée
   const lx = (px - A.pivot[0]) * k - a.recul;
@@ -91,7 +94,9 @@ export function majArme(m, a, j, dt, c) {
   a.pivot.x = j.x + cote * G.main[0];
   a.pivot.y = j.y + G.main[1] - j.z;
   a.angle = Math.atan2(c.cy - a.pivot.y, c.cx - a.pivot.x);
-  a.bouche = pointArme(A, a, A.bouche[0], A.bouche[1]);
+  // (un silencieux prolonge le canon : la balle part de son bout)
+  const allonge = G.piecesEnMain && accessoiresArme(m, a.choix).bouche === 'silencieux' ? ALLONGE_SILENCIEUX / (A.taille ?? 1) : 0;
+  a.bouche = pointArme(A, a, A.bouche[0] + allonge, A.bouche[1]);
 
   // Rangée pendant la roulade, en main sinon
   if (j.roulade) {

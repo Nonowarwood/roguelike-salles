@@ -2,8 +2,9 @@
 // monde (le sol va de (0, 0) à (W, H)). Chaque porte est une embrasure
 // sombre dans son cadre de pierre (doré pour la porte dorée), fermée par une
 // grille qui coulisse. Au-dessus, une petite plaque dit où elle mène
-// (« ? » tant que ce n'est pas révélé). Aussi : les objets à ramasser et
-// les bulles des ennemis.
+// (« ? » tant que ce n'est pas révélé ; une clé sur la porte d'un coffre,
+// visible même fermée). Aussi : les objets à ramasser (dont la clé, du pack
+// « Key Items 16x16 ») et les bulles des ennemis.
 
 import { PORTE } from '../jeu/etage.js';
 
@@ -37,7 +38,26 @@ const ICONES = {
   boss: plaque(['o..o..o', 'o.ooo.o', 'ooooooo', 'ooooooo', 'ooooooo', '.......', 'ooooooo'], '#b48ee0'),
   depart: plaque(['...o...', '..ooo..', '.ooooo.', 'ooooooo', '.o...o.', '.o.o.o.', '.o.o.o.'], '#f1e6cf'),
   escalier: plaque(['......o', '.....oo', '....ooo', '...oooo', '..ooooo', '.oooooo', 'ooooooo'], '#f1e6cf'),
+  defi: plaque(['ooooooo', '.o...o.', '..owo..', '...o...', '..o.o..', '.ooooo.', 'ooooooo'], '#ffb347'),
+  chef: plaque(['.ooooo.', 'ooooooo', 'o..o..o', 'ooooooo', '.oo.oo.', '.ooooo.', '.o.o.o.'], '#ff4d5e'),
+  coffre: plaque(['.ooo...', 'o...o..', 'o...o..', '.oooooo', '....o.o', '....o.o', '.......'], '#c9d1d9'),
+  repos: plaque(['oooo...', '..o....', '.o.....', 'oooo...', '....ooo', '.....o.', '....ooo'], '#7dffb0'),
 };
+
+// Image entourée d'un liseré blanc d'un pixel (les sprites du terrain)
+function avecLisere(im) {
+  const c = document.createElement('canvas');
+  c.width = im.width + 2;
+  c.height = im.height + 2;
+  const g = c.getContext('2d');
+  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) g.drawImage(im, dx, dy);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-over';
+  g.drawImage(im, 1, 1);
+  return c;
+}
 
 const COEUR = motif(['.##.##.', '#ow#oo#', '#ooooo#', '#ooooo#', '.#ooo#.', '..#o#..', '...#...'], { '#': NOIR, o: '#e0566c', w: '#ffd1dc' });
 const COEUR_MAX = motif(['.##.##.', '#ow#oo#', '#ooooo#', '#ooooo#', '.#ooo#.', '..#o#..', '...#...'], { '#': NOIR, o: '#f4d58d', w: '#ffffff' });
@@ -73,23 +93,34 @@ function grille(l, h, verticale) {
   return c;
 }
 
-export function creerRenduPortes(ctx, W, H) {
+// cle : l'image de la clé (16 × 16)
+export function creerRenduPortes(ctx, cle = null) {
+  const CLE = cle ? avecLisere(cle) : null;
+  // Taille de la salle actuelle (elle change : la planque est plus petite)
+  let W = 0;
+  let H = 0;
+  const taille = (w, h) => {
+    W = w;
+    H = h;
+  };
   const L = PORTE.large;
   const Hp = PORTE.haute;
   const hautPorte = 38; // hauteur de l'embrasure dans la face du mur du haut
   const grilles = { haut: grille(L, hautPorte, true), bas: grille(L, 18, true), cote: grille(16, Hp, false) };
 
-  // Rectangle de l'embrasure et du cadre selon le côté
-  const zone = (cote) =>
+  // Rectangle de l'embrasure et du cadre selon le côté (p.pos : son milieu,
+  // en px le long du côté)
+  const zone = (cote, q) =>
     ({
-      haut: { x: W / 2 - L / 2, y: -hautPorte, l: L, h: hautPorte },
-      bas: { x: W / 2 - L / 2, y: H, l: L, h: 18 },
-      gauche: { x: -16, y: H / 2 - Hp / 2, l: 16, h: Hp },
-      droite: { x: W, y: H / 2 - Hp / 2, l: 16, h: Hp },
+      haut: { x: q - L / 2, y: -hautPorte, l: L, h: hautPorte },
+      bas: { x: q - L / 2, y: H, l: L, h: 18 },
+      gauche: { x: -16, y: q - Hp / 2, l: 16, h: Hp },
+      droite: { x: W, y: q - Hp / 2, l: 16, h: Hp },
     })[cote];
 
   function dessinerPorte(p, temps) {
-    const z = zone(p.cote);
+    const q = p.pos;
+    const z = zone(p.cote, q);
     const pierre = p.doree ? ['#f4d58d', '#b07f2a'] : ['#cbbd9a', '#5a4a3c'];
     // Cadre
     ctx.fillStyle = pierre[1];
@@ -128,12 +159,12 @@ export function creerRenduPortes(ctx, W, H) {
       ctx.drawImage(gr, z.x, Math.round(z.y - z.h * (1 - ferme)));
       ctx.restore();
     }
-    // Plaque : où elle mène
-    if (!p.entree && p.ouverture > 0.05) {
+    // Plaque : où elle mène (celle d'une porte fermée à clé : toujours)
+    if (!p.entree && (p.ouverture > 0.05 || p.verrou)) {
       const ic = ICONES[p.revelee ? p.sorte : 'inconnu'] ?? ICONES.inconnu;
       const bob = Math.round(Math.sin(temps * 3 + z.x) * 1);
-      const pos = { haut: [W / 2, -hautPorte - 10], bas: [W / 2 + L / 2 + 11, H + 9], gauche: [-8, H / 2 - Hp / 2 - 10], droite: [W + 8, H / 2 - Hp / 2 - 10] }[p.cote];
-      ctx.globalAlpha = Math.min(1, p.ouverture * 2);
+      const pos = { haut: [q, -hautPorte - 10], bas: [q + L / 2 + 11, H + 9], gauche: [-8, q - Hp / 2 - 10], droite: [W + 8, q - Hp / 2 - 10] }[p.cote];
+      ctx.globalAlpha = p.verrou ? 1 : Math.min(1, p.ouverture * 2);
       ctx.drawImage(ic, Math.round(pos[0] - 4), Math.round(pos[1] - 4) + bob);
       ctx.globalAlpha = 1;
       // Paillettes autour de la porte dorée
@@ -147,7 +178,8 @@ export function creerRenduPortes(ctx, W, H) {
 
   // Objets à ramasser : ils flottent au-dessus de leur ombre
   function dessinerObjet(o) {
-    const im = o.sorte === 'coeur' ? COEUR : o.sorte === 'coeurMax' ? COEUR_MAX : JAUGE;
+    const im = o.sorte === 'cle' ? CLE : o.sorte === 'coeur' ? COEUR : o.sorte === 'coeurMax' ? COEUR_MAX : JAUGE;
+    if (!im) return;
     const z = 3 + Math.sin(o.t * 3) * 2 + (o.haut ?? 0);
     ctx.fillStyle = 'rgba(10,7,13,0.35)';
     ctx.fillRect(Math.round(o.x - 3), Math.round(o.y), 7, 2);
@@ -155,7 +187,7 @@ export function creerRenduPortes(ctx, W, H) {
     ctx.drawImage(im, Math.round(o.x - (im.width * k) / 2), Math.round(o.y - z - im.height * k), im.width * k, im.height * k);
   }
 
-  return { dessinerPorte, dessinerObjet };
+  return { dessinerPorte, dessinerObjet, taille, cle: CLE };
 }
 
 // Bulle des ennemis (rayon r), en pixels

@@ -1,13 +1,19 @@
 // Les meubles (jeu/planque.js) : la ligne du stand de tir (au sol), la
 // trappe (au sol, ses deux battants glissent sous le cadre et laissent voir
 // l'échelle et la lueur verte du fond), puis, trié avec les personnages, le
-// présentoir d'armes. Au-dessus du meuble à portée : sa touche, ce qu'on y
-// fait, son nom (et, au présentoir, les touches pour changer d'arme).
+// présentoir d'armes et le comptoir de la boutique (son article qui flotte,
+// son prix ; l'enseigne néon au mur). Au-dessus du meuble à portée : sa
+// touche, ce qu'on y fait, son nom (et les touches pour changer d'article).
 
 import { texteNet } from './texte.js';
-import { PLAN } from '../jeu/planque.js';
+import { PLAN, BOUTIQUE } from '../jeu/planque.js';
+import { creerModele3D } from './modele3d.js';
+import { creerRenduRuine } from './ruine.js';
+import { deplierModeles } from './meubles-boutique.js';
+import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
+import { COEURS } from './portes.js';
 import { creerRenduCarton } from './carton.js';
-import { poseCarton, TAILLES } from '../jeu/carton.js';
+import { poseCarton, TAILLES, rayonCarton, hautCarton } from '../jeu/carton.js';
 
 const NOIR = '#0a070d';
 const VERT = '#3dff7f';
@@ -22,19 +28,31 @@ const bruit = (x, y) => {
 
 export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   const cartons = creerRenduCarton(img.cartons.texture, img.cartons.donnees);
+  // Meubles de la boutique (public/sprites/boutique) : leur propre palette
+  const moteurBoutique = creerModele3D(img.boutique.palette);
+  const modelesBoutique = deplierModeles(img.boutique.donnees);
+  // Obstacles des salles en ruine (jeu/ruine.js)
+  const ruine = creerRenduRuine(img);
+  const imageMeuble = (nom, pose = {}) => (BOUTIQUE.has(nom) ? moteurBoutique.image(modelesBoutique[nom].faces, nom, pose) : bureau.image(nom, pose));
 
-  // Carton : son ombre, puis le modèle 3D posé (cerné de vert à portée)
+  // Carton : son ombre, puis le modèle 3D posé (cerné de vert à portée). En
+  // tombant du plafond : son ombre au sol grandit à mesure qu'il approche
   function dessinerCarton(K, ici) {
-    const T = TAILLES[K.modele];
-    const r = (Math.max(T[0], T[2]) * 16) / 2;
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = NOIR;
-    ctx.fillRect(Math.round(K.x - r * 0.9), Math.round(K.y + r * 0.35), Math.round(r * 1.8), 3);
-    ctx.globalAlpha = 1;
+    const r = rayonCarton(K);
+    const z = K.z ?? 0;
+    if (z > 0) {
+      const u = Math.max(0.25, 1 - z / 260);
+      ombreMeuble([K.x - r * u, K.y - r * 0.45 * u, K.x + r * u, K.y + r * 0.45 * u]);
+    } else {
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = NOIR;
+      ctx.fillRect(Math.round(K.x - r * 0.9), Math.round(K.y + r * 0.35), Math.round(r * 1.8), 3);
+      ctx.globalAlpha = 1;
+    }
     const P = poseCarton(K);
     const R = cartons.image(K.modele, P.modele, P);
     const x = Math.round(K.x - R.ox);
-    const y = Math.round(K.y - R.oy);
+    const y = Math.round(K.y - R.oy - z);
     if (ici) {
       const v = vertDe(R.image);
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(v, x + dx, y + dy);
@@ -213,6 +231,7 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     const d = m.salle.descr;
     if (m.etage.planque) dessinerFenetres(m.temps);
     if (d.decor) dessinerLigne(d.decor.ligne, m.salle.H);
+    if (m.etage.planque && (d.meubles ?? []).some((M) => M.sorte === 'comptoir')) dessinerEnseigne(m);
     for (const M of d.meubles ?? []) if (M.sorte === 'trappe') dessinerTrappe(M, m.temps);
   }
 
@@ -271,14 +290,142 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
 
   // Meubles debout, à trier avec les personnages : [{ y, f }]
   // Meuble du bureau (rendu/bureau.js) : son ombre au sol, puis le modèle 3D
-  function dessinerDecor(M) {
-    const [x0, y0, x1, y1] = M.bloc;
-    ctx.globalAlpha = 0.3;
+  // Ombre au sol d'un meuble : une ellipse en pixels sous sa base (bloc),
+  // un peu plus large et décalée vers le bas ; le modèle en couvre le gros,
+  // il en reste un liseré sombre autour du pied
+  function ombreMeuble([x0, y0, x1, y1]) {
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2 + 2;
+    const rx = (x1 - x0) / 2 + 2;
+    const ry = (y1 - y0) / 2 + 1.5;
+    ctx.globalAlpha = 0.32;
     ctx.fillStyle = NOIR;
-    ctx.fillRect(Math.round(x0 - 1), Math.round(y1 - 1), Math.round(x1 - x0 + 3), 3);
+    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+      const t = (y + 0.5 - cy) / ry;
+      if (Math.abs(t) >= 1) continue;
+      const w = rx * Math.sqrt(1 - t * t);
+      const g = Math.round(cx - w);
+      ctx.fillRect(g, y, Math.round(cx + w) - g, 1);
+    }
     ctx.globalAlpha = 1;
-    const R = M.modele === 'carton' ? cartons.image(M.carton, 'ferme', { lacet: M.lacet }) : bureau.image(M.modele, { lacet: M.lacet });
+  }
+
+  function dessinerDecor(M, ici = false) {
+    ombreMeuble(M.bloc);
+    const R = M.modele === 'carton' ? cartons.image(M.carton, 'ferme', { lacet: M.lacet }) : imageMeuble(M.modele, { lacet: M.lacet });
+    const x = Math.round(M.x - R.ox);
+    const y = Math.round(M.y - R.oy);
+    if (ici) {
+      const v = vertDe(R.image);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(v, x + dx, y + dy);
+    }
+    ctx.drawImage(R.image, x, y);
+  }
+
+  // Obstacle d'une salle en ruine : son ombre au sol, puis le modèle
+  function dessinerObstacle(M) {
+    ombreMeuble(M.pied);
+    const R = ruine.image(M.modele, { lacet: M.lacet, echelle: M.echelle });
     ctx.drawImage(R.image, Math.round(M.x - R.ox), Math.round(M.y - R.oy));
+  }
+
+  // Image d'un article de la boutique (le cœur max : deux fois plus grand)
+  function imageArticle(art) {
+    if (art.sorte === 'arme') return { im: iconeArme(art.ref), k: 1 };
+    if (art.sorte === 'soin') return { im: IMAGES_SOINS[art.ref], k: 1 };
+    if (art.sorte === 'extension') return { im: IMAGE_EXTENSION, k: 1 };
+    return { im: COEURS.plein, k: 2 };
+  }
+  const nomArticle = (art) => (art.sorte === 'arme' ? cfg.armes[art.ref].nom : art.sorte === 'soin' ? cfg.soins?.[art.ref]?.nom ?? art.ref : art.sorte === 'extension' ? 'EXTENSION DE MALLETTE' : 'COEUR MAX').toUpperCase();
+
+  // Comptoir : ombre, modèle (il tremble quand on n'a pas de quoi payer),
+  // cerné de vert à portée, la caisse posée dessus ; l'article en vente
+  // flotte au-dessus (il glisse quand on en change), son prix dessous
+  // (rouge si la cagnotte ne suffit pas), ou VENDU
+  function hautComptoir(M) {
+    const R = imageMeuble('comptoir', { lacet: M.lacet });
+    return M.y - R.oy;
+  }
+  function dessinerComptoir(m, M, ici) {
+    ombreMeuble(M.bloc);
+    const tremble = M.refus > 0 ? Math.round(Math.sin(M.refus * 40) * 2 * M.refus) : 0;
+    const R = imageMeuble('comptoir', { lacet: M.lacet });
+    const cx = Math.round(M.x - R.ox) + tremble;
+    const cy = Math.round(M.y - R.oy);
+    if (ici) {
+      const v = vertDe(R.image);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(v, cx + dx, cy + dy);
+    }
+    ctx.drawImage(R.image, cx, cy);
+    // La caisse enregistreuse, sur le plateau à droite
+    const C = imageMeuble('caisse', {});
+    const plateau = cy + PLAN.plateau;
+    ctx.drawImage(C.image, Math.round(M.x + 13 - C.ox) + tremble, Math.round(plateau - C.oy));
+
+    const art = M.articles[M.i];
+    if (!art) return;
+    const { im, k } = imageArticle(art);
+    const w = im.width * k;
+    const h = im.height * k;
+    const z = 2 + Math.round(Math.sin(M.t * 2.2) * 1.5);
+    const ya = cy - z - h;
+    const xa = Math.round(M.x - 8 - w / 2 - (M.change ?? 0) * 10);
+    if (!art.vendu) {
+      ctx.globalAlpha = 1 - Math.abs(M.change ?? 0) * 0.8;
+      ctx.drawImage(im, xa, ya, w, h);
+      ctx.globalAlpha = 1;
+      const t = (M.t * 0.6) % 2.6;
+      if (t < 0.3) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(xa + (t / 0.3) * w), ya + 1, 1, Math.max(2, h - 3));
+      }
+    }
+    // Étiquette : le prix, ou VENDU (à portée : dans l'invite)
+    if (ici) return;
+    const cher = m.argent < art.prix;
+    const rouge = cher && (M.refus <= 0 || Math.floor(M.refus * 12) % 2 === 0);
+    const e = art.vendu ? texteNet('VENDU', '#7d878b', NOIR, 'hud') : texteNet(`${art.prix} $`, rouge ? '#ff4d5e' : VERT, NOIR, 'hud');
+    ctx.drawImage(e, Math.round(M.x - 8 - e.width / 2), Math.round(M.y + 4));
+  }
+
+  // Enseigne néon de la boutique, au mur au-dessus du comptoir : le mot en
+  // lettres vertes cernées d'un halo, qui grésille de temps en temps
+  const enseigne = (() => {
+    const E = PLAN.enseigne;
+    const lettres = texteNet(E.texte, '#d9ffe8', '#1f7d48', 'hud');
+    const c = document.createElement('canvas');
+    c.width = lettres.width + 10;
+    c.height = lettres.height + 10;
+    const g = c.getContext('2d');
+    // Cadre (tube) et fond sombre
+    g.fillStyle = '#05100a';
+    g.fillRect(1, 1, c.width - 2, c.height - 2);
+    g.fillStyle = VERT;
+    g.fillRect(2, 2, c.width - 4, 1);
+    g.fillRect(2, c.height - 3, c.width - 4, 1);
+    g.fillRect(2, 2, 1, c.height - 4);
+    g.fillRect(c.width - 3, 2, 1, c.height - 4);
+    g.drawImage(lettres, 5, 5);
+    return c;
+  })();
+  function dessinerEnseigne(m) {
+    const E = PLAN.enseigne;
+    const t = m.temps;
+    // Grésillement : quelques coupures brèves, toujours au même rythme
+    const phase = t % 7.3;
+    const coupe = (phase > 2.1 && phase < 2.16) || (phase > 2.24 && phase < 2.3) || (phase > 5.6 && phase < 5.64);
+    const x = Math.round(E.x - enseigne.width / 2);
+    const y = Math.round(-E.haut - enseigne.height);
+    ctx.globalAlpha = coupe ? 0.35 : 1;
+    ctx.drawImage(enseigne, x, y);
+    // Halo
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = coupe ? 0.05 : 0.16 + 0.04 * Math.sin(t * 9);
+    ctx.drawImage(vertDe(enseigne), x - 1, y - 1, enseigne.width + 2, enseigne.height + 2);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    E.allumee = !coupe;
   }
 
   function scene(m) {
@@ -286,11 +433,13 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     for (const M of m.salle.descr.meubles ?? []) {
       const ici = m.interactif === M;
       if (M.sorte === 'carton') {
-        const T = TAILLES[M.modele];
         // (crevé : à plat, sous tout ce qui passe dessus)
-        L.push({ y: M.etat === 'casse' ? M.y - 30 : M.y + (Math.max(T[0], T[2]) * 16 * 0.74) / 2 - 2, f: () => dessinerCarton(M, ici) });
+        L.push({ y: M.etat === 'casse' ? M.y - 30 : M.y + rayonCarton(M) * 0.74 - 2, f: () => dessinerCarton(M, ici) });
       } else if (M.sorte === 'presentoir') L.push({ y: M.y + 6, f: () => dessinerPresentoir(m, M, ici) });
       else if (M.sorte === 'decor') L.push({ y: M.bloc[3], f: () => dessinerDecor(M) });
+      else if (M.sorte === 'repos') L.push({ y: M.bloc[3], f: () => dessinerDecor(M, ici) });
+      else if (M.sorte === 'comptoir') L.push({ y: M.bloc[3], f: () => dessinerComptoir(m, M, ici) });
+      else if (M.sorte === 'obstacle') L.push({ y: M.tri, f: () => dessinerObstacle(M) });
     }
     return L;
   }
@@ -300,6 +449,11 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     for (const M of m.salle.descr.meubles ?? []) {
       if (M.sorte === 'trappe' && M.apparition > 0) ajouter(M.x, M.y, 46 + 30 * M.ouverture, [0.3, 1, 0.55], (0.45 + 0.9 * M.ouverture) * M.apparition);
       else if (M.sorte === 'presentoir' && M.ref != null && m.essai !== M.ref) ajouter(M.x, M.y - 24, 36, [0.9, 1, 0.95], 0.45);
+      else if (M.sorte === 'comptoir') {
+        // Le néon de l'enseigne, et l'article en vente
+        if (PLAN.enseigne.allumee !== false) ajouter(PLAN.enseigne.x, 4, 90, [0.25, 1, 0.5], 0.7);
+        if (M.articles[M.i] && !M.articles[M.i].vendu) ajouter(M.x - 8, hautComptoir(M) - 10, 34, [0.9, 1, 0.95], 0.45);
+      }
     }
     // Lampe du stand de tir
     if (m.salle.descr.decor) ajouter(PLAN.ligne - 30, 160, 110, [1, 0.88, 0.7], 0.55);
@@ -317,15 +471,18 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   // (dessin.js) ; cles : { action, precedente, suivante } (étiquettes des touches)
   function dessinerInvite(m, M, cles, HUD) {
     const cle = cles.action;
+    const t = (texte, couleur) => texteNet(texte, couleur, HUD.ombre, 'hud');
+    if (M.sorte === 'comptoir') return inviteComptoir(m, M, cles, HUD, t);
     const A = M.sorte === 'presentoir' ? cfg.armes[M.ref] : null;
     const E = m.etage;
     const [verbe, nom] =
       M.sorte === 'carton'
         ? ['OUVRIR', 'CARTON']
+        : M.sorte === 'repos'
+          ? ['SE REPOSER', 'FAUTEUIL']
         : M.sorte === 'trappe'
           ? ['DESCENDRE', E.planque ? `ETAGE ${E.numero}` : cfg.planque.entreEtages ? cfg.planque.nom : `ETAGE ${E.numero + 1}`]
           : [m.essai === M.ref ? 'REPOSER' : 'ESSAYER', A.nom];
-    const t = (texte, couleur) => texteNet(texte, couleur, HUD.ombre, 'hud');
     // Lignes, de haut en bas : [éléments posés côte à côte]
     const lignes = [];
     if (A) {
@@ -341,14 +498,36 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       const R = cartons.image(M.carton, 'ouvert', { lacet: M.lacet, echelle: PLAN.echelle });
       bas = M.y - R.oy - iconeArme(M.ref).height - 6;
     } else if (M.sorte === 'carton') {
-      const T = TAILLES[M.modele];
-      bas = M.y - Math.round(T[1] * 16 * 0.67 + (Math.max(T[0], T[2]) * 16) / 2) - 8;
-    } else bas = M.y - 18;
+      bas = M.y - Math.round(hautCarton(M) + rayonCarton(M)) - 8;
+    } else if (M.sorte === 'repos') bas = M.corps[1] - 6;
+    else bas = M.y - 18;
+    empiler(lignes, M.x, bas);
+  }
+
+  // Comptoir : [A] [E] CHANGER, [touche] ACHETER (ou PAS ASSEZ), le nom de
+  // l'article, son prix et sa place dans le stock
+  function inviteComptoir(m, M, cles, HUD, t) {
+    const art = M.articles[M.i];
+    if (!art) return;
+    const lignes = [];
+    if (M.articles.length > 1) lignes.push([cles.precedente, cles.suivante, t('CHANGER', HUD.vert)].filter(Boolean));
+    if (art.vendu) lignes.push([t('VENDU', HUD.terne)]);
+    else if (m.argent < art.prix) lignes.push([cles.action, t('PAS ASSEZ', HUD.rouge ?? '#ff4d5e')].filter(Boolean));
+    else lignes.push([cles.action, t('ACHETER', HUD.vert)].filter(Boolean));
+    lignes.push([t(nomArticle(art), HUD.texte)]);
+    lignes.push([t(`${art.prix} $   ${M.i + 1}/${M.articles.length}`, HUD.terne)]);
+    // (au-dessus de l'enseigne, qui est au mur juste au-dessus du comptoir)
+    const { im, k } = imageArticle(art);
+    empiler(lignes, M.x, Math.min(hautComptoir(M) - 6 - im.height * k - 8, -PLAN.enseigne.haut - enseigne.height - 3));
+  }
+
+  // Lignes [éléments côte à côte], centrées en x, la dernière finissant à `bas`
+  function empiler(lignes, cx, bas) {
     const hauteurs = lignes.map((L) => Math.max(...L.map((c) => c.height)));
     let y = Math.round(bas - hauteurs.reduce((a, b) => a + b + 2, 0));
     lignes.forEach((L, k) => {
       const l = L.reduce((a, c) => a + c.width + 2, -2);
-      let x = Math.round(M.x - l / 2);
+      let x = Math.round(cx - l / 2);
       for (const c of L) {
         ctx.drawImage(c, x, y + Math.round((hauteurs[k] - c.height) / 2));
         x += c.width + 2;
@@ -360,5 +539,5 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   // La lampe de la pièce (pour les ombres portées) : le ventilateur de la planque
   const lampe = (m) => (m.etage.planque ? PLAN.ventilateur : null);
 
-  return { dessinerSol, scene, lumieres, dessinerInvite, dessinerPlafond, lampe };
+  return { dessinerSol, scene, lumieres, dessinerInvite, dessinerPlafond, lampe, imageMeuble };
 }

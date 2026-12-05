@@ -1,30 +1,45 @@
-// Étages et salles (CONFIG.etage, CONFIG.destin). Un étage est un plan de
-// salles sur une grille, reliées par des portes ; on peut y revenir sur ses
-// pas (une salle vidée le reste, ses objets non ramassés aussi).
+// Étages et salles (CONFIG.etage, CONFIG.salle, CONFIG.destin). Un étage
+// est un plan de salles sur une grille de modules (CONFIG.salle.module) :
+// chaque salle en couvre un rectangle (1 × 1 à 3 × 2) ou un L, et ses portes
+// s'ouvrent au milieu des côtés de module qui donnent dehors (plusieurs
+// possibles par côté). On peut revenir sur ses pas (une salle vidée le
+// reste, ses objets non ramassés aussi).
 //
-// - 1re salle : un combat sans dé. Quand elle est vidée, le dé de destin
-//   fixe ses portes (1 à 4, carte révélée, salle dorée), et le reste de
-//   l'étage est tiré au sort à partir de ces portes : un arbre de salles,
-//   sans boucle. La plus éloignée est celle du boss ; d'autres culs-de-sac
-//   accueillent le trésor et la salle dorée.
+// - 1re salle (2 × 2) : un combat sans dé. Quand elle est vidée, le dé de
+//   destin fixe ses portes (1 à 4, chacune sur un côté différent ; carte
+//   révélée, salle dorée), et le reste de l'étage est tiré au sort à partir
+//   de ces portes : un arbre de salles, sans boucle (deux salles peuvent se
+//   toucher sans porte entre elles). Le boss (un grand rectangle) s'accroche
+//   à la salle la plus éloignée ; trésor et salle dorée (1 × 1) en culs-de-sac.
 // - Combat pas encore vidé : on y entre, les portes se ferment, le dé de
 //   destin fixe la difficulté (que des malus : 1 le pire, 6 rien de plus).
+// - Salles spéciales (CONFIG.salles) : défi (survivre un temps donné, puis un
+//   carton plein de billets tombe du plafond), mini-boss (« chef » : un carton
+//   tombe, une arme dedans), coffre (1 × 1 fermé à clé ; la clé tombe à la
+//   fin du combat d'une autre salle, m.etage.cles), repos (1 × 1, un fauteuil
+//   qui soigne l'équipe : jeu/planque.js).
 // - Boss vaincu : une trappe s'ouvre au milieu de sa salle ; on la prend
 //   quand on veut (jeu/planque.js : retour à la planque, puis étage suivant).
 //
-// m.etage = { numero, salles: Map("x,y" → salle), cle (salle actuelle), genere, revele }
-// salle = { cle, x, y, type, distance, portes: { haut: cle|null, … }, visitee, videe, objets, masque (forme.js) }
+// m.etage = { numero, salles: Map("x,y" → salle), cle (salle actuelle), genere, revele, cles (clés de l'équipe) }
+// salle = { cle, x, y (son module en haut à gauche), l, h (modules), manque
+//   (module absent du L, [dx, dy] ; ou null), taille ([nx, ny] tuiles), trou
+//   (tuiles du module absent), type, distance, portes: [{ cote, pos (px le
+//   long du côté), vers (clé), module ([x, y] : le sien) }], visitee, videe,
+//   objets, masque (forme.js), verrou (coffre encore fermé), cle (sa fin de
+//   combat lâche la clé du coffre), chef (sorte du mini-boss) }
 // m.salle = { W, H, descr (la salle), etat, t, portes (portes affichées), demande, difficulte }
 // `demande` réclame un lancer du dé de destin (main.js le lance puis appelle
 // appliquerDestin). `m.sortie` : la porte franchie.
 
-import { creerEnnemi, ennemisVivants } from './ennemis.js';
+import { creerEnnemi, creerChef, ennemisVivants, toucherEnnemi } from './ennemis.js';
 import { particule, nombre } from './particules.js';
-import { choisirForme, creerMasque, placeLibre } from './forme.js';
+import { creerMasque, formerSalle, placeLibre, solEn, PORTE } from './forme.js';
 import { agrandir, modele, accessoireAuHasard } from './mallette.js';
 import { creerMannequin } from './mannequin.js';
-import { nouvelleTrappe } from './planque.js';
-import { nouveauCarton } from './carton.js';
+import { nouvelleTrappe, nouveauDecor } from './planque.js';
+import { nouveauCarton, cartonDuCiel } from './carton.js';
+import { amenagerRuine } from './ruine.js';
 import { pourChaque, champ } from './joueurs.js';
 
 export { PORTE } from './forme.js';
@@ -34,7 +49,62 @@ const COTES = ['haut', 'droite', 'bas', 'gauche'];
 const PAS = { haut: [0, -1], bas: [0, 1], gauche: [-1, 0], droite: [1, 0] };
 
 const cleDe = (x, y) => `${x},${y}`;
-const nouvelleSalle = (x, y, type = 'combat') => ({ cle: cleDe(x, y), x, y, type, distance: 0, portes: { haut: null, bas: null, gauche: null, droite: null }, visitee: false, videe: false, objets: [] });
+
+// Empreinte (CONFIG.salle.empreintes) : '2x1'… ou 'L' (2 × 2, un coin en moins)
+function empreinte(nom) {
+  if (nom === 'L') return { l: 2, h: 2, manque: [Math.floor(Math.random() * 2), Math.floor(Math.random() * 2)] };
+  const [l, h] = nom.split('x').map(Number);
+  return { l, h, manque: null };
+}
+
+function nouvelleSalle(cfg, x, y, F, type = 'combat') {
+  const [MX, MY] = cfg.salle.module;
+  const q = F.manque;
+  return {
+    cle: q && !q[0] && !q[1] ? cleDe(x + 1, y) : cleDe(x, y), // (un module à elle)
+    x,
+    y,
+    l: F.l,
+    h: F.h,
+    manque: q,
+    taille: [F.l * MX, F.h * MY],
+    trou: q ? [q[0] * MX, q[1] * MY, (q[0] + 1) * MX - 1, (q[1] + 1) * MY - 1] : null,
+    type,
+    distance: 0,
+    portes: [],
+    visitee: false,
+    videe: false,
+    objets: [],
+  };
+}
+
+// Les modules [x, y] d'une salle
+function modulesDe(s) {
+  const l = [];
+  for (let dy = 0; dy < s.h; dy++) for (let dx = 0; dx < s.l; dx++) if (!s.manque || s.manque[0] !== dx || s.manque[1] !== dy) l.push([s.x + dx, s.y + dy]);
+  return l;
+}
+
+// Milieu du côté `cote` du module (dx, dy) de la salle : px le long du côté
+function posPorte(cfg, cote, dx, dy) {
+  const [MX, MY] = cfg.salle.module;
+  const T = cfg.salle.tuile;
+  return cote === 'haut' || cote === 'bas' ? (dx * MX + MX / 2) * T : (dy * MY + MY / 2) * T;
+}
+
+// Places de porte d'une salle : le milieu de chaque côté de module sur le
+// tour de son rectangle (pas ceux qui bordent le coin manquant d'un L)
+function emplacements(cfg, s) {
+  const l = [];
+  for (const [x, y] of modulesDe(s))
+    for (const c of COTES) {
+      const dx = x - s.x + PAS[c][0];
+      const dy = y - s.y + PAS[c][1];
+      if (dx >= 0 && dx < s.l && dy >= 0 && dy < s.h) continue;
+      l.push({ cote: c, pos: posPorte(cfg, c, x - s.x, y - s.y), module: [x, y], voisin: [x + PAS[c][0], y + PAS[c][1]] });
+    }
+  return l;
+}
 
 // Le soin d'un trésor : trousse, seringue ou spray (CONFIG.butin)
 function soinAuHasard(cfg) {
@@ -43,8 +113,9 @@ function soinAuHasard(cfg) {
 }
 
 export function creerEtage(cfg, numero) {
-  const depart = nouvelleSalle(0, 0, 'depart');
-  depart.masque = creerMasque(cfg, 'carre', depart.portes);
+  const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
+  depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
+  if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
   return { numero, salles: new Map([[depart.cle, depart]]), cle: depart.cle, genere: false, revele: false };
 }
 
@@ -54,52 +125,118 @@ function genererEtage(m, n, doree, revele) {
   const E = m.etage;
   const total = Math.min(cfg.etage.sallesMax, cfg.etage.salles + E.numero - 1);
   const depart = E.salles.get(E.cle);
-  const lier = (a, b, cote) => {
-    a.portes[cote] = b.cle;
-    b.portes[OPPOSE[cote]] = a.cle;
+  const nSpeciales = 1 + (doree ? 1 : 0) + cfg.etage.tresors;
+  // Modules pris : "x,y" → salle
+  const grille = new Map();
+  for (const s of E.salles.values()) for (const [x, y] of modulesDe(s)) grille.set(cleDe(x, y), s);
+  const prise = (x, y) => grille.has(cleDe(x, y));
+  const libres = (s) => emplacements(cfg, s).filter((e) => !prise(...e.voisin));
+  // Une nouvelle salle (empreinte F) derrière la place de porte `e` de `s` :
+  // posée au hasard parmi les façons de couvrir le module voisin
+  const accrocher = (s, e, F, type = 'combat') => {
+    const [vx, vy] = e.voisin;
+    const essais = [];
+    for (let dy = 0; dy < F.h; dy++)
+      for (let dx = 0; dx < F.l; dx++) {
+        if (F.manque && F.manque[0] === dx && F.manque[1] === dy) continue;
+        const t = { x: vx - dx, y: vy - dy, l: F.l, h: F.h, manque: F.manque };
+        // (la porte doit être sur le tour de son rectangle, pas dans le coin du L)
+        const [ax, ay] = [e.module[0] - t.x, e.module[1] - t.y];
+        if (ax >= 0 && ax < t.l && ay >= 0 && ay < t.h) continue;
+        if (modulesDe(t).every(([x, y]) => !prise(x, y))) essais.push(t);
+      }
+    if (!essais.length) return null;
+    const t = essais[Math.floor(Math.random() * essais.length)];
+    const r = nouvelleSalle(cfg, t.x, t.y, F, type);
+    E.salles.set(r.cle, r);
+    for (const [x, y] of modulesDe(r)) grille.set(cleDe(x, y), r);
+    s.portes.push({ cote: e.cote, pos: e.pos, vers: r.cle, module: e.module });
+    const c = OPPOSE[e.cote];
+    r.portes.push({ cote: c, pos: posPorte(cfg, c, vx - r.x, vy - r.y), vers: s.cle, module: [vx, vy] });
+    return r;
   };
-  const voisins = (x, y) => COTES.filter((c) => E.salles.has(cleDe(x + PAS[c][0], y + PAS[c][1]))).length;
+  // Les portes du départ : chacune sur un côté différent
   for (const c of [...COTES].sort(() => Math.random() - 0.5).slice(0, n)) {
-    const s = nouvelleSalle(PAS[c][0], PAS[c][1]);
-    E.salles.set(s.cle, s);
-    lier(depart, s, c);
+    const places = libres(depart).filter((e) => e.cote === c);
+    if (places.length) accrocher(depart, places[Math.floor(Math.random() * places.length)], empreinte(tirerPoids(cfg.salle.empreintes)));
   }
-  // On fait pousser l'arbre : une salle au hasard (pas le départ) gagne une
-  // voisine, si la case est libre et ne touche qu'elle (pas de boucle).
-  for (let essai = 0; essai < 2000 && E.salles.size < total; essai++) {
-    const liste = [...E.salles.values()].filter((s) => s !== depart);
+  // On fait pousser l'arbre : une salle au hasard (pas le départ : le dé a
+  // fixé ses portes) gagne une voisine derrière une place de porte libre
+  const max = cfg.salle.portesMax;
+  for (let essai = 0; essai < 3000 && E.salles.size < total - nSpeciales; essai++) {
+    const liste = [...E.salles.values()].filter((s) => s !== depart && s.portes.length < max);
+    if (!liste.length) break;
     const s = liste[Math.floor(Math.random() * liste.length)];
-    const c = COTES[Math.floor(Math.random() * 4)];
-    const x = s.x + PAS[c][0];
-    const y = s.y + PAS[c][1];
-    if (E.salles.has(cleDe(x, y)) || voisins(x, y) > 1) continue;
-    const t = nouvelleSalle(x, y);
-    E.salles.set(t.cle, t);
-    lier(s, t, c);
+    const places = libres(s);
+    if (!places.length) continue;
+    accrocher(s, places[Math.floor(Math.random() * places.length)], empreinte(tirerPoids(cfg.salle.empreintes)));
   }
+  // Une salle spéciale accrochée à l'une des `hotes` (dans l'ordre) ; à
+  // défaut, un cul-de-sac rectangulaire (pas le départ) change de type
+  const speciale = (type, hotes, noms) => {
+    for (const s of hotes)
+      for (const e of libres(s).sort(() => Math.random() - 0.5)) {
+        const r = accrocher(s, e, empreinte(tirerPoids(noms)), type);
+        if (r) return r;
+      }
+    const fonds = [...E.salles.values()].filter((s) => s.type === 'combat' && !s.manque && s.portes.length === 1);
+    const t = fonds.sort((a, b) => b.distance - a.distance)[0];
+    if (t) t.type = type;
+    return t;
+  };
   // Distances depuis le départ
-  const file = [depart];
-  const vues = new Set([depart.cle]);
-  while (file.length) {
-    const s = file.shift();
-    for (const k of Object.values(s.portes)) {
-      if (!k || vues.has(k)) continue;
-      vues.add(k);
-      const t = E.salles.get(k);
-      t.distance = s.distance + 1;
-      file.push(t);
+  const mesurer = () => {
+    const file = [depart];
+    const vues = new Set([depart.cle]);
+    while (file.length) {
+      const s = file.shift();
+      for (const p of s.portes) {
+        if (vues.has(p.vers)) continue;
+        vues.add(p.vers);
+        const t = E.salles.get(p.vers);
+        t.distance = s.distance + 1;
+        file.push(t);
+      }
+    }
+  };
+  mesurer();
+  const combats = () => [...E.salles.values()].filter((s) => s.type === 'combat');
+  // Le boss au plus loin ; puis salle dorée et trésors, derrière des salles au hasard
+  speciale('boss', combats().sort((a, b) => b.distance - a.distance), cfg.salle.boss);
+  const auHasard = () => combats().sort((a, b) => (a.portes.length >= max) - (b.portes.length >= max) || Math.random() - 0.5); // (d'abord celles qui ont de la place)
+  if (doree) speciale('or', auHasard(), { '1x1': 1 });
+  for (let i = 0; i < cfg.etage.tresors; i++) speciale('tresor', auHasard(), { '1x1': 1 });
+  // Coffre (fermé à clé) et salle de repos : des 1 × 1 en culs-de-sac aussi
+  const SP = cfg.salles;
+  if (Math.random() < SP.coffre.chance) {
+    const r = speciale('coffre', auHasard(), { '1x1': 1 });
+    if (r) r.verrou = true;
+  }
+  if (E.numero >= SP.repos.etage && Math.random() < SP.repos.chance) speciale('repos', auHasard(), { '1x1': 1 });
+  mesurer();
+  // Mini-boss et défi : des salles de combat d'au moins deux modules (pas en L)
+  const grandes = (min) => combats().filter((s) => !s.manque && s.l * s.h >= 2 && s.distance >= min).sort(() => Math.random() - 0.5);
+  if (Math.random() < SP.chef.chance) {
+    const s = grandes(SP.chef.distance)[0];
+    if (s) {
+      s.type = 'chef';
+      s.chef = sorteChef(m);
     }
   }
-  // Culs-de-sac : boss au plus loin, puis salle dorée et trésors
-  const fonds = [...E.salles.values()].filter((s) => s !== depart && Object.values(s.portes).filter(Boolean).length === 1).sort((a, b) => b.distance - a.distance);
-  const libres = fonds.length ? fonds : [...E.salles.values()].filter((s) => s !== depart).sort((a, b) => b.distance - a.distance);
-  libres[0].type = 'boss';
-  const reste = libres.slice(1).sort(() => Math.random() - 0.5);
-  if (doree && reste.length) reste.shift().type = 'or';
-  for (let i = 0; i < cfg.etage.tresors && reste.length; i++) reste.shift().type = 'tresor';
+  if (Math.random() < SP.defi.chance) {
+    const s = grandes(1)[0];
+    if (s) s.type = 'defi';
+  }
+  // La clé du coffre : à la fin du combat d'une autre salle (sinon, pas de verrou)
+  for (const c of [...E.salles.values()].filter((s) => s.verrou)) {
+    const k = combats().filter((s) => s.distance >= 1 && !s.cle).sort(() => Math.random() - 0.5)[0];
+    if (k) k.cle = true;
+    else c.verrou = false;
+  }
+  E.cles = 0;
   // Leurs objets attendent chacun dans un carton (jeu/carton.js)
-  const { W, H } = m.salle;
-  const carton = (s, o, dx, dy) => (s.meubles ??= []).push(nouveauCarton(cfg, W / 2 + dx, H / 2 + dy, [o]));
+  const T = cfg.salle.tuile;
+  const carton = (s, o, dx, dy) => (s.meubles ??= []).push(nouveauCarton(cfg, (s.taille[0] * T) / 2 + dx, (s.taille[1] * T) / 2 + dy, [o]));
   for (const s of E.salles.values()) {
     if (s.type === 'tresor') {
       const a = tirerArme(m);
@@ -112,14 +249,33 @@ function genererEtage(m, n, doree, revele) {
       carton(s, objet('extension', 0, 0), 46, 12);
       carton(s, objet('jauge', 0, 0), -46, 12);
     }
+    if (s.type === 'coffre') {
+      const a = tirerArme(m);
+      if (a >= 0) carton(s, objet('arme', 0, 0, a), 0, -10);
+      carton(s, objet('soin', 0, 0, soinAuHasard(cfg)), -50, 14);
+      carton(s, objet('soin', 0, 0, soinAuHasard(cfg)), 50, 14);
+    }
+    // Salle de repos : le fauteuil contre le mur du haut, sur le côté (la
+    // porte du haut, s'il y en a une, est au milieu)
+    if (s.type === 'repos') {
+      const f = nouveauDecor('fauteuil', (s.taille[0] * T) / 2 + (Math.random() < 0.5 ? -1 : 1) * 84, 0, -Math.PI / 2);
+      f.sorte = 'repos';
+      f.utilise = false;
+      (s.meubles ??= []).push(f);
+    }
   }
   // Formes : tirées une fois les portes connues (les cases devant restent libres)
-  for (const s of E.salles.values()) if (!s.masque) s.masque = creerMasque(cfg, choisirForme(cfg, s.type), s.portes);
+  for (const s of E.salles.values())
+    if (!s.masque) {
+      s.masque = formerSalle(cfg, s, s.portes);
+      // Certaines en ville en ruine (CONFIG.ruine) : décor et obstacles
+      if (Math.random() < cfg.ruine.part) amenagerRuine(cfg, s);
+    }
   // Herbes en pot (CONFIG.herbes) : dans certaines salles de combat, près d'un mur
   for (const s of E.salles.values()) {
     if (s.type !== 'combat' || Math.random() >= cfg.herbes.chance) continue;
     const p = placeContreMur(s.masque, s.portes);
-    if (p) s.objets.push(objet('soin', p[0] - W / 2, p[1] - H / 2, tirerPoids(cfg.herbes.poids)));
+    if (p) s.objets.push(objet('soin', p[0] - (s.taille[0] * T) / 2, p[1] - (s.taille[1] * T) / 2, tirerPoids(cfg.herbes.poids)));
   }
   E.genere = true;
   E.revele = revele;
@@ -146,7 +302,11 @@ function placeContreMur(M, portes) {
       let mur = false;
       for (const [dc, dr] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) if (!libre(c + dc, r + dr)) mur = true;
       if (!mur) continue;
-      const devant = (portes.haut && r < 5 && Math.abs(c - M.nx / 2) < 4) || (portes.bas && r > M.ny - 5 && Math.abs(c - M.nx / 2) < 4) || (portes.gauche && c < 5 && Math.abs(r - M.ny / 2) < 4) || (portes.droite && c > M.nx - 5 && Math.abs(r - M.ny / 2) < 4);
+      const devant = portes.some((p) => {
+        const k = p.pos / M.T;
+        if (p.cote === 'haut' || p.cote === 'bas') return Math.abs(c + 0.5 - k) < 4 && (p.cote === 'haut' ? r < 5 : r > M.ny - 5);
+        return Math.abs(r + 0.5 - k) < 4 && (p.cote === 'gauche' ? c < 5 : c > M.nx - 5);
+      });
       if (!devant) places.push([(c + 0.5) * M.T, (r + 0.5) * M.T]);
     }
   return places.length ? places[Math.floor(Math.random() * places.length)] : null;
@@ -171,7 +331,7 @@ function tirerArme(m) {
 
 // Où mène chaque porte (icône sur la plaque)
 function sorteDe(m, s) {
-  if (s.type === 'boss' || s.type === 'or') return s.type;
+  if (s.type === 'boss' || s.type === 'or' || s.type === 'coffre') return s.type;
   if (m.etage.revele || s.visitee) return s.type === 'depart' ? 'depart' : s.type;
   return 'inconnu';
 }
@@ -179,17 +339,88 @@ function sorteDe(m, s) {
 // Portes affichées de la salle actuelle (fermées tant qu'elle n'est pas vidée)
 function portesSalle(m, ouvertes) {
   const d = m.salle.descr;
-  m.salle.portes = COTES.filter((c) => d.portes[c]).map((c) => {
-    const vers = m.etage.salles.get(d.portes[c]);
-    return { cote: c, vers: vers.cle, sorte: sorteDe(m, vers), doree: vers.type === 'or', revelee: true, ouverture: ouvertes ? 1 : 0, cible: ouvertes ? 1 : 0 };
+  m.salle.portes = d.portes.map((p) => {
+    const vers = m.etage.salles.get(p.vers);
+    const verrou = !!vers.verrou; // (fermée à clé : elle reste close)
+    return { cote: p.cote, pos: p.pos, vers: vers.cle, sorte: sorteDe(m, vers), doree: vers.type === 'or', verrou, revelee: true, ouverture: ouvertes && !verrou ? 1 : 0, cible: ouvertes && !verrou ? 1 : 0 };
   });
 }
 
 function ouvrirPortes(m) {
-  for (const p of m.salle.portes) p.cible = 1;
+  for (const p of m.salle.portes) if (!p.verrou) p.cible = 1;
   if (m.salle.portes.length) m.evenements.push({ type: 'porteOuvre' });
   m.salle.etat = 'ouverte';
   m.salle.t = 0;
+}
+
+// Sorte d'un ennemi ordinaire de l'étage, et s'il est élite
+function sorteAuHasard(m) {
+  const P = m.cfg.etage;
+  const N = P.nouveaux;
+  return N && m.etage.numero >= N.etage && Math.random() < N.part ? tirerPoids(N.poids) : Math.random() < P.bouteilles ? 'bouteille' : 'jeton';
+}
+function eliteAuHasard(m) {
+  const El = m.cfg.ennemis.elite;
+  return Math.random() < Math.min(El.max, El.chance + (m.etage.numero - 1) * El.parEtage);
+}
+// Sorte du mini-boss d'un étage : jeton ou bouteille, et les nouveaux venus
+// à partir de leur étage
+function sorteChef(m) {
+  const N = m.cfg.etage.nouveaux;
+  const liste = ['jeton', 'bouteille', ...(N && m.etage.numero >= N.etage ? Object.keys(N.poids) : [])];
+  return liste[Math.floor(Math.random() * liste.length)];
+}
+
+// La place libre (3 × 3 cases de sol) la plus proche du milieu de la salle
+function placeAuMilieu(m) {
+  const M = m.salle.masque;
+  const cx = M.nx / 2;
+  const cy = M.ny / 2;
+  let meilleure = null;
+  let dmin = Infinity;
+  for (let r = 2; r < M.ny - 2; r++)
+    for (let c = 2; c < M.nx - 2; c++) {
+      let ok = true;
+      for (let dr = -2; dr <= 2 && ok; dr++) for (let dc = -2; dc <= 2; dc++) if (!solEn(M, c + dc, r + dr)) ok = false;
+      const d = Math.hypot(c + 0.5 - cx, (r + 0.5 - cy) * 1.4);
+      if (ok && d < dmin) {
+        dmin = d;
+        meilleure = [(c + 0.5) * M.T, (r + 0.5) * M.T];
+      }
+    }
+  return meilleure ?? placeLibre(m, 0);
+}
+
+// Défi : on survit jusqu'à la fin du compte à rebours (majSalle, 'defi')
+function lancerDefi(m) {
+  const cfg = m.cfg;
+  const D = cfg.salles.defi;
+  const S = m.salle;
+  const n0 = m.etage.numero;
+  S.chrono = S.chronoMax = D.duree + (n0 - 1) * D.parEtage;
+  S.vague = 0.4;
+  S.mult = { pv: 1 + (n0 - 1) * cfg.etage.pvParEtage, vitesse: 1, tir: 1, etage: n0 };
+  S.renforts = null;
+  S.etat = 'defi';
+  S.t = 0;
+}
+
+// Mini-boss : lui au milieu, son escorte autour
+function lancerChef(m) {
+  const cfg = m.cfg;
+  const S = m.salle;
+  const n0 = m.etage.numero;
+  const mult = { pv: 1 + (n0 - 1) * cfg.etage.pvParEtage, vitesse: 1, tir: 1, etage: n0 };
+  const [x, y] = placeAuMilieu(m);
+  const chef = creerChef(cfg, S.descr.chef ?? 'jeton', x, y, mult);
+  chef.t = -0.3;
+  m.ennemis.push(chef);
+  const escorte = cfg.salles.chef.escorte + Math.floor((n0 - 1) / 2);
+  faireApparaitre(m, Array.from({ length: escorte }, () => ({ sorte: sorteAuHasard(m), elite: false })), mult);
+  S.renforts = null;
+  S.difficulte = null;
+  S.etat = 'combat';
+  S.t = 0;
 }
 
 // Lance le combat de la salle ; F : face de difficulté (ou rien)
@@ -204,34 +435,47 @@ function lancerCombat(m, F = null) {
   if (d.type === 'boss') {
     m.ennemis.push(creerEnnemi(cfg, 'boss', S.W / 2, S.H * 0.38, { ...mult, pv: 1 + (n0 - 1) * 0.35 }));
   } else {
-    const n = Math.max(1, P.ennemis + Math.max(0, d.distance - 1) + (n0 - 1) * 2 + (F?.ennemis ?? 0));
+    const sol = S.masque.sol.reduce((a, v) => a + v, 0);
+    const k = (sol / P.surface) ** P.densite; // (plus de sol, plus d'ennemis)
+    const n = Math.max(1, Math.round((P.ennemis + Math.max(0, d.distance - 1) + (n0 - 1) * 2 + (F?.ennemis ?? 0)) * k));
     // Élites : un petit risque pour chacun (plus haut à chaque étage), et
     // celles qu'impose le dé
-    const El = cfg.ennemis.elite;
     let imposees = F?.elites ?? 0;
-    for (let i = 0; i < n; i++) {
-      const [x, y] = placeLibre(m, 120);
-      const elite = imposees-- > 0 || Math.random() < Math.min(El.max, El.chance + (n0 - 1) * El.parEtage);
-      const N = P.nouveaux;
-      const sorte = N && n0 >= N.etage && Math.random() < N.part ? tirerPoids(N.poids) : Math.random() < P.bouteilles ? 'bouteille' : 'jeton';
-      const e = creerEnnemi(cfg, sorte, x, y, { ...mult, elite });
-      e.t = -i * 0.15; // apparitions en cascade
-      m.ennemis.push(e);
-    }
+    const prevus = [];
+    for (let i = 0; i < n; i++) prevus.push({ sorte: sorteAuHasard(m), elite: imposees-- > 0 || eliteAuHasard(m) });
+    // Une grande troupe arrive en deux fois : les renforts quand la moitié
+    // de la première vague est tombée (CONFIG.etage.renforts)
+    const R = P.renforts;
+    const vague = R && n >= R.des ? Math.ceil(n * (1 - R.part)) : n;
+    faireApparaitre(m, prevus.slice(0, vague), mult);
+    S.renforts = vague < n ? { liste: prevus.slice(vague), mult, seuil: Math.floor(vague * R.seuil) } : null;
   }
   S.difficulte = F;
   S.etat = 'combat';
   S.t = 0;
 }
 
-// Le héros arrive dans la salle `cle` par le côté `entree` (null en début d'étage)
+// Des ennemis ([{ sorte, elite }]) apparaissent en cascade, loin des héros
+function faireApparaitre(m, liste, mult) {
+  liste.forEach(({ sorte, elite }, i) => {
+    const [x, y] = placeLibre(m, 120);
+    const e = creerEnnemi(m.cfg, sorte, x, y, { ...mult, elite });
+    e.t = -i * 0.15; // apparitions en cascade
+    m.ennemis.push(e);
+  });
+}
+
+// Le héros arrive dans la salle `cle` par le côté `entree` (null en début
+// d'étage), depuis la salle actuelle : par la porte qui y mène
 export function entrerSalle(m, cle, entree) {
-  const { W, H } = m.salle;
+  const depuis = m.etage.cle;
   const d = m.etage.salles.get(cle);
+  const W = d.masque.nx * d.masque.T; // (la planque n'a pas la taille des salles)
+  const H = d.masque.ny * d.masque.T;
   m.etage.cle = cle;
   d.visitee = true;
   m.salle = { W, H, masque: d.masque, champ: null, descr: d, entree, etat: d.videe ? 'ouverte' : 'debut', t: 0, portes: [], demande: null, difficulte: null };
-  for (const k of ['ennemis', 'projectiles', 'balles', 'douilles', 'particules', 'nombres', 'eclairs', 'effets']) m[k] = [];
+  for (const k of ['ennemis', 'projectiles', 'balles', 'douilles', 'particules', 'nombres', 'eclairs', 'effets', 'billets']) m[k] = [];
   m.objets = d.objets; // ceux qu'on n'a pas encore ramassés
   for (const o of m.objets) {
     o.x = W / 2 + o.dx;
@@ -242,9 +486,11 @@ export function entrerSalle(m, cle, entree) {
   // Les portes : ouvertes si la salle est déjà vidée ; sinon celle par
   // laquelle on arrive est encore ouverte et retombe derrière le héros.
   portesSalle(m, d.videe);
-  if (!d.videe) for (const p of m.salle.portes) if (p.cote === entree) p.ouverture = 1;
+  const arrivee = entree ? m.salle.portes.find((p) => p.cote === entree && p.vers === depuis) : null;
+  if (arrivee && !d.videe) arrivee.ouverture = 1;
   // Tout le groupe arrive ensemble, côte à côte (en travers de la porte)
-  const place = { haut: [W / 2, 22], bas: [W / 2, H - 14], gauche: [18, H / 2 + 8], droite: [W - 18, H / 2 + 8] }[entree] ?? [W / 2, H * 0.72];
+  const q = arrivee?.pos;
+  const place = { haut: [q ?? W / 2, 22], bas: [q ?? W / 2, H - 14], gauche: [18, (q ?? H / 2) + 8], droite: [W - 18, (q ?? H / 2) + 8] }[entree] ?? [W / 2, H * 0.72];
   const n = m.joueurs.length;
   const enLargeur = entree !== 'gauche' && entree !== 'droite';
   m.joueurs.forEach((P, i) => {
@@ -257,7 +503,7 @@ export function entrerSalle(m, cle, entree) {
     j.z = 0;
     j.tour = 0;
   });
-  const titres = { tresor: 'TRÉSOR', or: 'SALLE DORÉE', boss: m.cfg.ennemis.boss.nom };
+  const titres = { tresor: 'TRÉSOR', or: 'SALLE DORÉE', boss: m.cfg.ennemis.boss.nom, defi: 'DÉFI', chef: m.cfg.salles.chef.noms[d.chef] ?? 'CHEF', coffre: 'COFFRE', repos: 'REPOS' };
   if (d.type === 'planque') m.banniere = { titre: m.cfg.planque.nom, sous: m.cfg.planque.nom, t: 0 };
   else m.banniere = { titre: `ÉTAGE ${m.etage.numero}`, sous: d.videe ? null : entree ? titres[d.type] : `ÉTAGE ${m.etage.numero}`, t: 0 };
 }
@@ -277,8 +523,9 @@ export function appliquerDestin(m, genre, face) {
 // Ramasser un objet
 function ramasser(m, o) {
   const j = m.joueur;
-  const R = { coeur: ['+1 cœur', '#ff7aa2'], coeurMax: ['+1 cœur max', '#f4d58d'], jauge: ['Jauge pleine', '#f4d58d'], extension: ['Mallette agrandie', m.cfg.interface.vert] }[o.sorte];
-  if (o.sorte === 'extension') {
+  const R = { coeur: ['+1 cœur', '#ff7aa2'], coeurMax: ['+1 cœur max', '#f4d58d'], jauge: ['Jauge pleine', '#f4d58d'], extension: ['Mallette agrandie', m.cfg.interface.vert], cle: ['Clé du coffre', '#c9d1d9'] }[o.sorte];
+  if (o.sorte === 'cle') m.etage.cles = (m.etage.cles ?? 0) + 1;
+  else if (o.sorte === 'extension') {
     const avant = modele(m.cfg, m.mallette);
     if (!agrandir(m.cfg, m.mallette)) R[0] = 'Mallette au maximum';
     else if (modele(m.cfg, m.mallette) !== avant) R[0] = modele(m.cfg, m.mallette).nom + ' !';
@@ -288,7 +535,7 @@ function ramasser(m, o) {
   } else if (o.sorte === 'coeurMax') {
     j.pvMax += 1;
     j.pv += 1;
-  } else m.charge = m.cfg.de.charge;
+  } else if (o.sorte === 'jauge') m.charge = m.cfg.de.charge;
   nombre(m, o.x, o.y - 12, R[0], R[1]);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -348,7 +595,14 @@ export function majSalle(m, dt) {
       } else lancerCombat(m); // départ, boss
       break;
     case 'combat':
-      if (S.t > 0.5 && !ennemisVivants(m)) {
+      // Renforts : quand il ne reste que `seuil` ennemis de la première vague
+      if (S.renforts && m.ennemis.filter((e) => e.etat !== 'meurt').length <= S.renforts.seuil) {
+        faireApparaitre(m, S.renforts.liste, S.renforts.mult);
+        S.renforts = null;
+        pourChaque(m, (P) => nombre(m, P.joueur.x, P.joueur.y - 34, 'RENFORTS !', '#ff4d5e'));
+        m.evenements.push({ type: 'porteFerme' });
+      }
+      if (S.t > 0.5 && !S.renforts && !ennemisVivants(m)) {
         d.videe = true;
         // Boss vaincu : la mallette de chacun grandit
         if (d.type === 'boss') pourChaque(m, (P) => agrandir(m.cfg, m.mallette) && nombre(m, P.joueur.x, P.joueur.y - 34, 'Mallette agrandie', m.cfg.interface.vert));
@@ -385,7 +639,9 @@ export function majSalle(m, dt) {
         if (p.ouverture < 0.8) continue;
         for (const P of m.joueurs) {
           const q = P.joueur;
-          const dehors = { haut: q.y < -3, bas: q.y > S.H + 3, gauche: q.x < -3, droite: q.x > S.W + 3 }[p.cote];
+          const enX = Math.abs(q.x - p.pos) < PORTE.large;
+          const enY = Math.abs(q.y - p.pos) < PORTE.haute;
+          const dehors = { haut: q.y < -3 && enX, bas: q.y > S.H + 3 && enX, gauche: q.x < -3 && enY, droite: q.x > S.W + 3 && enY }[p.cote];
           if (dehors) m.sortie = p;
         }
       }

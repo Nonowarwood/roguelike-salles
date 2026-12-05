@@ -32,7 +32,10 @@ export function creerModele3D(texture) {
 
   const cache = new Map();
 
-  // faces : polygones de sommets [x, y, z, u, v] (blocs) ; cle : nom du modèle
+  // faces : polygones de sommets [x, y, z, u, v] (blocs) ; une face peut
+  // porter `cel` = [u0, v0, du, dv] : sa texture est cette case d'un atlas,
+  // et ses UV (qui peuvent dépasser 0-1) s'y replient (rendu/ruine.js) ;
+  // cle : nom du modèle
   // pour le cache ; pose : { lacet, ecrase (hauteur ×), etire (largeur ×),
   // penche (rad, roulis autour de la base), echelle (taille ×), flash (0 à 1 :
   // vire au blanc), contour (false : pas de contour sombre) }
@@ -97,7 +100,7 @@ export function creerModele3D(texture) {
         nz = -nz;
       }
       const ombre = 0.6 + 0.4 * Math.max(0, nx * LUM[0] + ny * LUM[1] + nz * LUM[2]);
-      for (let k = 1; k < v.length - 1; k++) tris.push([v[0], v[k], v[k + 1], ombre]);
+      for (let k = 1; k < v.length - 1; k++) tris.push([v[0], v[k], v[k + 1], ombre, f.cel]);
     }
     const ox = Math.ceil(-x0) + 2;
     const oy = Math.ceil(-y0) + 2;
@@ -110,7 +113,7 @@ export function creerModele3D(texture) {
     const im = g.createImageData(L, H);
     const D = im.data;
     const Z = new Float32Array(L * H).fill(-Infinity);
-    for (const [a, b, e, ombre] of tris) {
+    for (const [a, b, e, ombre, cel] of tris) {
       const ax = a.sx + ox;
       const ay = a.sy + oy;
       const bx = b.sx + ox;
@@ -134,8 +137,12 @@ export function creerModele3D(texture) {
           const d = wa * a.d + wb * b.d + we * e.d;
           const i = y * L + x;
           if (d <= Z[i]) continue;
-          const u = wa * a.u + wb * b.u + we * e.u;
-          const v = wa * a.v + wb * b.v + we * e.v;
+          let u = wa * a.u + wb * b.u + we * e.u;
+          let v = wa * a.v + wb * b.v + we * e.v;
+          if (cel) {
+            u = cel[0] + (u - Math.floor(u)) * cel[2];
+            v = cel[1] + (v - Math.floor(v)) * cel[3];
+          }
           const t = (Math.min(TH - 1, Math.max(0, Math.floor(v * TH))) * TW + Math.min(TW - 1, Math.max(0, Math.floor(u * TW)))) * 4;
           if (TX[t + 3] < 128) continue;
           Z[i] = d;

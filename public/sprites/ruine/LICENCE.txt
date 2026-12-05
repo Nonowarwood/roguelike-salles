@@ -1,0 +1,5 @@
+« PSX Post-Apocalypse Asset & Building Pack » : modèles, textures (usage
+personnel et commercial, sans crédit obligatoire ; interdit de revendre ou de
+redistribuer les modèles et textures bruts, seuls ou dans un autre pack).
+Ici : textures réduites (32 / 48 px, 16 couleurs), modèles convertis pour
+le jeu (scripts/extraire-ruine.py).

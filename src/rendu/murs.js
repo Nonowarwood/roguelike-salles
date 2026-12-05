@@ -10,6 +10,8 @@
 // des murs tombe sur l'herbe. Résultat : une toile posée en (x, y) par
 // rapport au coin haut-gauche du sol.
 
+import { dehors } from '../jeu/forme.js';
+
 export function construireMurs(cfg, gabarit, masque) {
   const M = cfg.murs;
   const T = cfg.salle.tuile;
@@ -23,7 +25,8 @@ export function construireMurs(cfg, gabarit, masque) {
   const [b0, b1] = M.bas;
   const [l0, l1] = M.longCote;
   const gw = gabarit.width;
-  const sol = (c, r) => c >= 0 && r >= 0 && c < nx && r < ny && masque.sol[r * nx + c] === 1;
+  // (une case d'obstacle, 2 : du sol pour les murs, jeu/ruine.js)
+  const sol = (c, r) => c >= 0 && r >= 0 && c < nx && r < ny && masque.sol[r * nx + c] >= 1;
 
   const c = document.createElement('canvas');
   c.width = cg + W + cd;
@@ -54,9 +57,10 @@ export function construireMurs(cfg, gabarit, masque) {
     return liste;
   };
 
-  // Intérieur des blocs de mur
+  // Intérieur des blocs de mur (pas le dehors : on y voit le vide)
   g.fillStyle = cfg.ecran.fond;
-  for (let r = 0; r < ny; r++) for (let k = 0; k < nx; k++) if (!sol(k, r)) g.fillRect(X(k * T), Y(r * T), T, T);
+  const horsSalle = dehors(masque);
+  for (let r = 0; r < ny; r++) for (let k = 0; k < nx; k++) if (!sol(k, r) && !horsSalle[r * nx + k]) g.fillRect(X(k * T), Y(r * T), T, T);
 
   // Ombres sur l'herbe (lumière venant d'en haut)
   for (let r = 0; r < ny; r++)

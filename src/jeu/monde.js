@@ -6,21 +6,22 @@ import { creerJoueur, majJoueur } from './joueur.js';
 import { creerArme, majArme } from './arme.js';
 import { majMannequin, toucherMannequin, mannequinTouchable } from './mannequin.js';
 import { particule, majParticules } from './particules.js';
-import { majEnnemis, majProjectiles, toucherEnnemi, ennemiTouchable } from './ennemis.js';
+import { majEnnemis, majProjectiles, toucherEnnemi, ennemiTouchable, gabarit } from './ennemis.js';
 import { majSalle } from './etage.js';
 import { entrerPlanque, majMeubles } from './planque.js';
 import { murEn } from './forme.js';
 import { boiteCarton, toucherCarton } from './carton.js';
 import { armesDe } from './mallette.js';
+import { majArgent } from './argent.js';
 import { creerFiche, contexte, pourChaque, majATerre } from './joueurs.js';
 
 // Une partie : le héros, dans la planque (jeu/planque.js), avant l'étage 1.
 // Les joueurs (jeu/joueurs.js) : m.joueurs ; m.joueur, m.arme, m.mallette,
 // m.charge… sont ceux du joueur courant (contexte).
 export function creerMonde(cfg) {
-  const S = cfg.salle;
-  const W = S.largeur * S.tuile;
-  const H = S.hauteur * S.tuile;
+  // (on commence dans la planque)
+  const W = cfg.planque.taille[0] * cfg.salle.tuile;
+  const H = cfg.planque.taille[1] * cfg.salle.tuile;
   const P0 = creerFiche(cfg, 0, 'J1', W / 2, Math.round(H * 0.72));
   const m = {
     cfg,
@@ -46,6 +47,8 @@ export function creerMonde(cfg) {
     gel: 0, // hitstop : le monde se fige un instant (coup fatal, blessure)
     coup: { x: 0, y: 0 }, // recul de la caméra, dans l'axe du dernier tir
     ondes: [], // ondes de choc (morts d'ennemis) : { x, y, t, r, couleur }
+    argent: 0, // la cagnotte de l'équipe, en $ (jeu/argent.js)
+    billets: [], // billets au sol, lâchés par les ennemis
     recoil: null,
     armesVues: new Set(), // armes déjà posées dans un trésor de la partie
     // Du joueur courant (jeu/joueurs.js) : chance (effet du dé en cours),
@@ -89,6 +92,7 @@ export function majMonde(m, dt, commandes) {
   majATerre(m, dt);
   majEnnemis(m, dt);
   majProjectiles(m, dt);
+  majArgent(m, dt);
   majSalle(m, dt);
   majMeubles(m, dt);
   for (const mq of m.mannequins) majMannequin(m, mq, dt);
@@ -150,7 +154,7 @@ function majBalle(m, b, dt) {
       if (b.fini) break;
       // Cartons (salles au trésor, salle dorée)
       for (const K of m.salle.descr?.meubles ?? []) {
-        if (K.sorte !== 'carton' || K.etat !== 'ferme') continue;
+        if (K.sorte !== 'carton' || K.etat !== 'ferme' || K.z > 0) continue; // (pas en tombant du plafond)
         const [x0, y0, x1, y1] = boiteCarton(K);
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           toucherCarton(m, K, b.degats, b.vx);
@@ -161,7 +165,7 @@ function majBalle(m, b, dt) {
       if (b.fini) break;
       // Meubles du bureau (planque) : la balle s'y écrase
       for (const K of m.salle.descr?.meubles ?? []) {
-        if (K.sorte !== 'decor') continue;
+        if (K.sorte !== 'decor' && K.sorte !== 'repos') continue;
         const [x0, y0, x1, y1] = K.corps;
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           for (let i = 0; i < 4; i++) {
@@ -176,7 +180,7 @@ function majBalle(m, b, dt) {
       if (b.fini) break;
       for (const e of m.ennemis) {
         if (!ennemiTouchable(e)) continue;
-        const C = m.cfg.ennemis[e.sorte].corps;
+        const C = gabarit(m.cfg, e).corps;
         if (b.x >= e.x + C[0] && b.x < e.x + C[0] + C[2] && b.y >= e.y + C[1] && b.y < e.y + C[1] + C[3]) {
           toucherEnnemi(m, e, b.degats, b.vx, b.vy);
           b.fini = true;

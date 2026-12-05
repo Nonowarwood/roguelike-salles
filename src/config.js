@@ -14,34 +14,55 @@ export const CONFIG = {
   ecran: { hauteur: 330, fond: '#0f0c12' },
 
   // Le vide autour de la salle (rendu/vide.js), peint par la carte graphique :
-  // volutes de peinture qui tournent autour de la salle, 5 tons par étage
-  // (`palettes`, du plus sombre au plus clair, et `eclat` : les poussières
-  // qui montent), rouge sombre face au boss. `parallaxe` : part du mouvement
-  // de la salle que suit le vide (0 : immobile, 1 : collé à la salle) ;
-  // `echelle` : taille des volutes (px) ; `agitation` : vitesse en plus en combat.
+  // une mer de nuages autour de la salle-île. 5 tons par étage (`palettes`) :
+  // le fond, les trois nappes de nuages (de la plus basse à la plus haute),
+  // le cœur des nappes ; `eclat` : les poussières qui montent. Rouge sombre
+  // face au boss. `parallaxe` : part du mouvement de la caméra que suit la
+  // nappe du milieu (0 : immobile, 1 : collée à la salle ; celle du bas moins,
+  // celle du haut plus) ; `echelle` : taille des nuages (px) ; `agitation` :
+  // vitesse en plus en combat ; `ombre` : ombre de la salle sur les nuages.
+  // `lisiere` : le bord émietté de l'île (rebord `clair` de `largeur` px en
+  // moyenne, damier `gris`, points `sombre` côté vide ; largeur 0 : sans).
   // `actif: false` (ou ?post=0 dans l'adresse) : l'ancien aplat `ecran.fond`.
   vide: {
     actif: true,
     parallaxe: 0.35,
-    echelle: 150,
-    trame: 0.45, // lisière tramée entre deux tons (0 : aplats sans trame, 1 : tout tramé)
+    echelle: 110,
+    trame: 0.6, // bord tramé des nappes (0 : net, 1 : ~2 px de trame)
     agitation: 1.4,
+    ombre: 0.45,
+    lisiere: { largeur: 3, clair: '#8affb8', gris: '#2fb86a', sombre: '#010604' },
     // Une palette par étage (la dernière sert ensuite). Pour l'instant, la
-    // même partout : les couleurs du menu (noir profond, vert néon de l'interface)
-    palettes: [{ nom: 'menu', couleurs: ['#040406', '#06100b', '#0a1b12', '#0f2c1c', '#17482c'], eclat: '#3dff7f' }],
+    // même partout : le noir et le vert néon du menu
+    palettes: [{ nom: 'néon', couleurs: ['#030706', '#07140e', '#0b2016', '#10301f', '#1f7d48'], eclat: '#9dffc4' }],
     // Essais gardés pour plus tard (à remettre dans `palettes`, une par étage) :
+    // { nom: 'rose', couleurs: ['#deafad', '#eabbbd', '#f2c3c6', '#f6cfd5', '#fbe2e8'], eclat: '#fff6f7' }, (lisière crème : '#f3ede4', '#cfc4bb', '#5a2a30')
     // { nom: 'abysse', couleurs: ['#07070d', '#0c1020', '#132038', '#1d3550', '#2f5a6e'], eclat: '#8fe6d0' },
     // { nom: 'braise', couleurs: ['#0a0608', '#170c12', '#2a1420', '#43202a', '#6e3a34'], eclat: '#f6c17a' },
     // { nom: 'orchidée', couleurs: ['#08060e', '#130c22', '#22123a', '#371a52', '#5a2a6e'], eclat: '#ff9ad8' },
     // { nom: 'nuit', couleurs: ['#040509', '#080b16', '#0d1427', '#15203c', '#223860'], eclat: '#a8dcff' },
-    boss: { couleurs: ['#080406', '#140609', '#240a10', '#3a0f18', '#5a1620'], eclat: '#ff8a6a' },
+    boss: { couleurs: ['#080406', '#170609', '#280a10', '#3d0f18', '#ff3b4f'], eclat: '#ff8a6a' },
   },
 
-  // La salle : un rectangle d'herbe de `largeur` × `hauteur` tuiles, fermé par
-  // des murs (`murs` plus bas). Le mur du haut montre sa face (`face` px de
-  // haut, vue de trois quarts, déduite des bandes du gabarit) ; les autres ne
-  // montrent que leur dessus.
-  salle: { largeur: 30, hauteur: 20, tuile: 16, face: MURS_FACE },
+  // Les salles : l'étage est une grille de « modules » de `module` tuiles
+  // (20 × 13) ; une salle en couvre un rectangle (1 × 1 à 3 × 2), ou un L
+  // (2 × 2 moins un) : `empreintes`, et leurs chances relatives. 2 × 2 :
+  // l'ancienne salle de 40 × 26 tuiles (plus grande que l'écran, la caméra
+  // suit). Une porte peut s'ouvrir au milieu de chaque côté de module qui
+  // donne dehors : une grande salle a plusieurs portes par côté. Le départ
+  // est un 2 × 2 ; le boss un grand rectangle (`boss`) ; trésor et salle
+  // dorée un 1 × 1 (jeu/etage.js). La planque garde sa taille (`planque.taille`).
+  // Fermée par des murs (`murs` plus bas). Le mur du haut montre sa face
+  // (`face` px de haut, vue de trois quarts, déduite des bandes du gabarit) ;
+  // les autres ne montrent que leur dessus.
+  salle: {
+    module: [20, 13],
+    tuile: 16,
+    face: MURS_FACE,
+    empreintes: { '1x1': 2, '2x1': 2.5, '1x2': 1.5, '2x2': 3, '3x2': 1.2, '2x3': 0.8, L: 2 },
+    boss: { '2x2': 1, '3x2': 1 },
+    portesMax: 4, // portes d'une salle au plus
+  },
 
   joueur: {
     // Dicehead (« Dicehead and Casino Asset Pack » de HungryGator) : cases de
@@ -63,7 +84,7 @@ export const CONFIG = {
       // début et de la fin sont brèves, le plongeon dure).
       roulade: { image: 'roulade', images: 6, poids: [0.35, 0.8, 1.15, 1.15, 1.1, 0.7], lignes: { droite: 0, gauche: 1, dos: 2, face: 3 } },
     },
-    vitesse: 112, // px/s (7 tuiles par seconde)
+    vitesse: 132, // px/s (un peu plus de 8 tuiles par seconde)
     reactivite: 28, // plus c'est haut, plus il démarre et s'arrête net
     rayon: 5, // cercle de collision autour des pieds
     // Côtés vers lesquels il se tourne d'après la visée : dos si la visée est à
@@ -77,7 +98,7 @@ export const CONFIG = {
     // peu trop tôt (`tampon` s avant la fin) part dès qu'elle peut.
     // `freinage` : 2 = démarre fort et freine tout du long, 4 = vitesse presque
     // constante qui ne freine qu'à la fin.
-    roulade: { duree: 0.55, distance: 86, freinage: 3.5, invincible: 0.38, recuperation: 0.1, hauteur: 2, tampon: 0.12 },
+    roulade: { duree: 0.55, distance: 100, freinage: 3.5, invincible: 0.38, recuperation: 0.1, hauteur: 2, tampon: 0.12 },
   },
 
   // Ce qui vaut pour toutes les armes. `main` : où se tient la poignée par
@@ -104,6 +125,9 @@ export const CONFIG = {
     // tire ni ne recharge depuis `attente` s : l'arme respire avec lui (elle
     // suit la tête de Dicehead dans son animation de repos, 1 px) et un reflet
     // traverse le métal toutes les `periode` s.
+    // Accessoires montés dessinés sur l'arme en main et son panneau
+    // (rendu/pieces-arme.js). Coupé : le rendu n'est pas au point.
+    piecesEnMain: false,
     idle: {
       attente: 0.4,
       // l'arme se balance doucement autour de la main (radians, secondes)
@@ -1000,12 +1024,64 @@ export const CONFIG = {
   // Herbes en pot dans les salles de combat : `chance` qu'une salle en ait
   // une (posée près d'un mur), puis le tirage de sa couleur (poids)
   herbes: { chance: 0.35, poids: { herbeVerte: 6, herbeRouge: 2.5, herbeBleue: 2 } },
+  // Décor « ville en ruine » (jeu/ruine.js, rendu/sol-ruine.js ; modèles
+  // et textures du « PSX Post-Apocalypse Asset & Building Pack », convertis
+  // par scripts/extraire-ruine.py) : asphalte et trottoirs, murs de briques,
+  // obstacles qui arrêtent héros, ennemis et balles (des abris).
+  // `part` : chance qu'une salle de l'étage soit en ruine ; `depart` : la
+  // salle de départ de chaque étage aussi (pour l'essai). `milieu` :
+  // obstacles au milieu de la salle pour 1000 cases de sol, `bords` : décor
+  // contre le mur du haut ; `poidsMilieu` / `poidsBords` : lesquels.
+  // `marge` : cases libres autour de chaque obstacle (on passe toujours).
+  // Pas trop de fois la même chose : `parModele` obstacles d'un même modèle
+  // au plus par salle (les petits collés : `parPetit`), à `ecart` cases au
+  // moins l'un de l'autre.
+  ruine: {
+    part: 0, // (mis de côté le 2026-12-05 : on construit d'abord le système de salles ; 0.5 pour le rouvrir)
+    depart: false,
+    milieu: 7,
+    bords: [3, 4],
+    marge: 3,
+    groupes: 0.35, // chance qu'un obstacle ait un ou deux petits objets collés (barils, pneus, caisses)
+    parModele: 2,
+    parPetit: 3,
+    ecart: 10,
+    poidsMilieu: { sacs: 4, barriere: 3, barricade: 2, pneus: 1.5, baril: 1.5, barils: 2, voiture: 1.5, voitureBrulee: 1.5, gravats: 1.5, sacsCoin: 2 },
+    poidsBords: { benne: 3, distributeur: 2, generateur: 2, gravats: 1.5, arbre: 1, barils: 1.5, pneus: 1 },
+    detritus: 0.015, // par case de sol : un papier, une canette…
+  },
   // Ce qu'on trouve : dans chaque trésor, une arme (pas encore vue dans la
   // partie, de rang ≤ étage + 1) et un soin (`trousse` : chance que ce soit
   // une trousse, `seringue` : que ce soit une seringue, sinon un spray) ;
   // après un combat, `soinCombat` : chance qu'un spray tombe.
-  // `accessoire` : chance qu'un trésor ait aussi un accessoire (un carton de plus)
-  butin: { trousse: 0.3, seringue: 0.25, soinCombat: 0.12, accessoire: 0.5 },
+  // `accessoire` : chance qu'un trésor ait aussi un accessoire (un carton de
+  // plus). 0 : la mécanique est mise de côté (on n'en trouve plus ; F2 ›
+  // OBJETS › CARTON : UN ACCESSOIRE pour l'essayer). Remettre 0.5 pour la rouvrir.
+  butin: { trousse: 0.3, seringue: 0.25, soinCombat: 0.12, accessoire: 0 },
+  // L'argent (jeu/argent.js) : une cagnotte commune à l'équipe. Chaque
+  // ennemi tué lâche `ennemis[sorte]` $ (× `elite` pour une élite, + `parEtage`
+  // par étage ; la partie après la virgule devient 1 $ de plus au hasard :
+  // 0.8 = 1 $ quatre fois sur cinq) en billets de `billet` $ qui sautent au sol ; après `delai` s,
+  // un héros à moins de `aimant` px les attire. Salle vidée : ils viennent
+  // tous seuls.
+  argent: {
+    // (~100 ennemis par étage : ~130 $ au 1er, de quoi une arme de rang 1-2 ou deux soins)
+    ennemis: { jeton: 0.8, bouteille: 1, cracheur: 1.2, bondisseur: 1.5, fantome: 1.2, boss: 25 },
+    elite: 3,
+    parEtage: 0.2,
+    billet: 5,
+    delai: 0.45,
+    aimant: 70,
+  },
+  // La boutique de la planque (jeu/planque.js, le comptoir) : à chaque
+  // passage, `armes` armes (pas encore dans la mallette, de rang ≤ étage + 1)
+  // et `soins` soins, plus une extension de mallette et un cœur max.
+  // Prix en $ : `arme` par rang, `soin` par sorte.
+  boutique: {
+    armes: 2,
+    soins: 2,
+    prix: { arme: [40, 70, 110, 160, 220], soin: { spray: 20, seringue: 35, trousse: 55 }, extension: 120, coeurMax: 150 },
+  },
 
   // Cartons (jeu/carton.js, rendu/carton.js ; modèles 3D de T4Kum) : dans les
   // salles au trésor et la salle dorée, chaque objet est dans un carton. On
@@ -1028,6 +1104,7 @@ export const CONFIG = {
   planque: {
     nom: 'PLANQUE',
     entreEtages: true,
+    taille: [30, 20], // en tuiles : son plan (jeu/planque.js) est fait pour cette taille
     ciel: [0.74, 0.7, 0.8, 0.12],
     chute: 90,
     // Le bureau (rendu/bureau.js) : palette du pack (« palette » pastel ou
@@ -1163,7 +1240,7 @@ export const CONFIG = {
     // La bouteille garde ses distances et lance des bulles (elle clignote juste avant)
     bouteille: {
       nom: 'Bouteille', pv: 26, vitesse: 46, contact: 1, rayon: 6, corps: [-7, -30, 14, 30], case: 32, pied: [16, 31], distance: 95,
-      tir: { cadence: 1.9, vitesse: 108, rayon: 3, preavis: 0.4, eventail: 0.28 }, // à partir de l'étage 2 : trois bulles en éventail
+      tir: { cadence: 1.9, vitesse: 108, rayon: 5, preavis: 0.4, eventail: 0.28 }, // à partir de l'étage 2 : trois bulles en éventail
       planches: { repos: { image: '/sprites/casino/Enemies/Bottle/Bottle_Idle.png', images: 4, fps: 6 }, marche: { image: '/sprites/casino/Enemies/Bottle/Bottle_Chase.png', images: 6, fps: 10 }, mort: { image: '/sprites/casino/Enemies/Bottle/Bottle_Death.png', images: 3, fps: 10 } },
       eclats: ['#7dd35a', '#3f8f3a', '#ffffff', '#b5562c'],
     },
@@ -1174,7 +1251,7 @@ export const CONFIG = {
     // Le zombie cracheur garde ses distances, tourne autour du héros et crache.
     cracheur: {
       contour: '#ffffff', nom: 'Zombie', pv: 24, vitesse: 44, contact: 1, rayon: 7, corps: [-9, -36, 18, 36], case: 64, pied: [31, 48], distance: 110, regard: -1,
-      tir: { cadence: 2.4, vitesse: 100, rayon: 3, preavis: 0.5, eventail: 0.25 },
+      tir: { cadence: 2.4, vitesse: 100, rayon: 5, preavis: 0.5, eventail: 0.25 },
       planches: { marche: { image: '/sprites/zombie/marche.png', images: 6, fps: 7 }, tir: { image: '/sprites/zombie/attaque.png', images: 6, suite: [0, 1, 3, 4, 5] }, mort: { image: '/sprites/zombie/mort.png', images: 6, fps: 12 } },
       eclats: ['#45b08c', '#2a6f57', '#c9e6d5'],
     },
@@ -1213,7 +1290,7 @@ export const CONFIG = {
         invocation: { jetons: [0, 2, 3], max: 4 },
       },
       preavis: 0.55,
-      rayonBulle: 4,
+      rayonBulle: 6,
       planches: { marche: { image: '/sprites/casino/Enemies/Poker_Chip_Boss/Boss_Chase.png', images: 8, fps: 8 } },
       eclats: ['#ffffff', '#8b5fbf', '#d9c8ef'],
     },
@@ -1230,6 +1307,16 @@ export const CONFIG = {
     salles: 8, // salles de l'étage 1 (départ et boss compris) ; +1 par étage
     sallesMax: 12,
     ennemis: 3, // ennemis d'un combat à 1 salle du départ ; +1 par salle d'écart, +2 par étage
+    // … pour une salle de `surface` cases de sol (l'ancienne 30 × 20) : ce
+    // nombre suit le sol de la salle (× (sol / surface) ^ `densite` ; 1 :
+    // autant d'ennemis par case, 0 : la taille ne compte pas). Une grande
+    // salle carrée (40 × 26) en a ~1,6 fois plus, une croix à peu près autant.
+    surface: 600,
+    densite: 0.85,
+    // Renforts : une troupe d'au moins `des` ennemis arrive en deux fois ;
+    // `part` d'entre eux attendent, et entrent quand il ne reste que `seuil`
+    // (une part) de la première vague. `renforts: null` : tous d'un coup.
+    renforts: { des: 5, part: 0.4, seuil: 0.5 },
     bouteilles: 0.4, // part de bouteilles parmi les ennemis
     // À partir de l'étage `etage` : `part` des ennemis sont tirés parmi ceux
     // de Moutons de poussière (`poids`)
@@ -1238,8 +1325,45 @@ export const CONFIG = {
     tresors: 1, // salles au trésor par étage (une arme et un soin, cf. butin)
     // Formes des salles (jeu/forme.js) et leurs chances relatives. Le départ
     // et le boss sont toujours carrés ; les trésors n'ont pas de couloir ni
-    // d'anneau (leurs objets sont au milieu).
+    // d'anneau (leurs objets sont au milieu). Une salle d'un seul module de
+    // large ou de haut, ou en L, reste « carrée » (sans blocs) ; une forme
+    // qui boucherait l'une de ses portes est retirée.
     formes: { carre: 4, L: 2, couloir: 1.5, croix: 1.5, anneau: 1, piliers: 1.5 },
+  },
+
+  // Salles spéciales (jeu/etage.js) : chacune a sa chance (`chance`) d'être
+  // dans l'étage.
+  // - defi : on y survit `duree` s (+ `parEtage` s par étage). Des ennemis
+  //   arrivent par groupes (`groupe` [au début, à la fin]), toutes les
+  //   `cadence` s ([au début, à la fin]), au plus `max` (+1 par étage) à la
+  //   fois. Le temps écoulé, ils tombent tous, et un gros carton (`carton`)
+  //   tombe du plafond au milieu de la salle : on tire dessus, il crache des
+  //   billets à chaque balle, puis crève en `billets` billets (`argent` $ en
+  //   tout, + `argentParEtage` par étage).
+  // - chef : un mini-boss, un ennemi de l'étage `taille` fois plus grand
+  //   (élite, `pv` fois les PV de sa sorte) avec `escorte` ennemis. De temps
+  //   en temps il lâche une salve en anneau (`salve` ; il clignote avant).
+  //   Vaincu : `argent` fois ce que vaut une élite, et un carton tombe du
+  //   plafond, une arme dedans. Jamais à moins de `distance` salles du départ.
+  // - coffre : une salle 1 × 1 fermée à clé. La clé tombe à la fin du combat
+  //   d'une autre salle ; un héros qui la porte ouvre la porte en s'en
+  //   approchant. Dedans : une arme et deux soins.
+  // - repos : une salle 1 × 1 calme, un fauteuil ; s'y asseoir soigne toute
+  //   l'équipe et relève les héros à terre (une fois). À partir de `etage`.
+  salles: {
+    defi: { chance: 0.7, duree: 30, parEtage: 4, cadence: [2.6, 1.3], groupe: [1, 3], max: 6, argent: 35, argentParEtage: 12, billets: 30, carton: { modele: 6, echelle: 1.5, pv: 60, chute: 260 } },
+    chef: {
+      chance: 0.6,
+      distance: 2,
+      pv: 12,
+      escorte: 2,
+      argent: 4,
+      taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5 },
+      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE' },
+      salve: { cadence: 3.4, preavis: 0.6, bulles: 12, parEtage: 2, vitesse: 85, rayon: 5 },
+    },
+    coffre: { chance: 0.55 },
+    repos: { chance: 0.5, etage: 1 },
   },
 
   // Dé de destin (même physique que le dé de chance, autres couleurs). Lancé

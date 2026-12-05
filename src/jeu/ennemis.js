@@ -8,12 +8,15 @@
 // Toucher le héros lui fait perdre `contact` cœurs (pas pendant la roulade ni
 // juste après un coup).
 // Élites (CONFIG.ennemis.elite) : plus de PV, plus vifs, tirent plus ; liseré rouge.
+// Mini-boss (CONFIG.salles.chef, e.chef) : une élite plus grande (e.taille)
+// qui lâche de temps en temps une salve en anneau.
 // Les murs des salles (jeu/forme.js) arrêtent ennemis et bulles : un ennemi
 // qui ne voit pas le héros le contourne, une bouteille ne tire qu'à vue.
 
 import { particule, nombre, nouvelId } from './particules.js';
 import { glisser, chemin, voit, murEn, libre } from './forme.js';
 import { contexte, plusProche, mettreATerre } from './joueurs.js';
+import { lacherArgent, valeurEnnemi } from './argent.js';
 
 export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
   const E = cfg.ennemis[sorte];
@@ -49,6 +52,25 @@ export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
   };
 }
 
+// Le mini-boss d'une salle « chef » (CONFIG.salles.chef) : une élite de la
+// sorte `sorte`, plus grande et bien plus solide
+export function creerChef(cfg, sorte, x, y, mult = {}) {
+  const C = cfg.salles.chef;
+  const e = creerEnnemi(cfg, sorte, x, y, { ...mult, elite: true });
+  e.chef = true;
+  e.taille = C.taille[sorte] ?? 1.5;
+  e.pv = e.pvMax = Math.round(cfg.ennemis[sorte].pv * (mult.pv ?? 1) * C.pv);
+  e.salve = C.salve.cadence;
+  return e;
+}
+
+// Taille d'un ennemi (le mini-boss est plus grand) : { rayon, corps }
+export function gabarit(cfg, e) {
+  const E = cfg.ennemis[e.sorte];
+  const k = e.taille ?? 1;
+  return k === 1 ? E : { rayon: E.rayon * k, corps: E.corps.map((v) => v * k) };
+}
+
 export const ennemiTouchable = (e) => e.etat === 'actif' && !e.cache;
 export const ennemisVivants = (m) => m.ennemis.some((e) => e.etat !== 'meurt');
 
@@ -79,7 +101,8 @@ export function blesserJoueur(m, degats, ox, oy) {
 }
 
 export function toucherEnnemi(m, e, degats, vx, vy) {
-  const E = m.cfg.ennemis[e.sorte];
+  const E = gabarit(m.cfg, e);
+  const Ep = m.cfg.ennemis[e.sorte];
   if (e.b?.colere > 0) {
     // Boss qui rugit : les balles ricochent
     for (let i = 0; i < 3; i++) particule(m, { x: e.x - Math.sign(vx) * 10, y: e.y + E.corps[1] / 2, vx: -vx * 0.2 + (Math.random() - 0.5) * 60, vy: -vy * 0.2 + (Math.random() - 0.5) * 60, vie: 0.2, couleur: '#ffffff', frein: 5 });
@@ -89,28 +112,29 @@ export function toucherEnnemi(m, e, degats, vx, vy) {
   e.pv = Math.max(0, e.pv - degats);
   e.flash = 0.07;
   const v = Math.hypot(vx, vy) || 1;
-  const recul = e.sorte === 'boss' ? 15 : 70;
+  const recul = e.sorte === 'boss' ? 15 : e.chef ? 25 : 70;
   e.kx += (vx / v) * recul;
   e.ky += (vy / v) * recul;
   nombre(m, e.x, e.y + E.corps[1] - 4, String(degats));
   for (let i = 0; i < 4; i++) {
     const a = Math.atan2(vy, vx) + (Math.random() - 0.5) * 1.6;
     const s = 40 + Math.random() * 50;
-    particule(m, { x: e.x, y: e.y + E.corps[1] / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, vie: 0.3 + Math.random() * 0.2, couleur: E.eclats[i % E.eclats.length], taille: Math.random() < 0.3 ? 2 : 1, gravite: 240, frein: 2 });
+    particule(m, { x: e.x, y: e.y + E.corps[1] / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, vie: 0.3 + Math.random() * 0.2, couleur: Ep.eclats[i % Ep.eclats.length], taille: Math.random() < 0.3 ? 2 : 1, gravite: 240, frein: 2 });
   }
   if (e.pv <= 0) {
     e.etat = 'meurt';
     e.t = 0;
     m.evenements.push({ type: e.sorte === 'boss' ? 'bossMeurt' : 'ennemiMeurt' });
-    m.secousse = Math.max(m.secousse, e.sorte === 'boss' ? 8 : 3.5);
+    lacherArgent(m, e.x, e.y - 4, valeurEnnemi(m.cfg, e, m.etage?.numero ?? 1) * (e.chef ? m.cfg.salles.chef.argent : 1));
+    m.secousse = Math.max(m.secousse, e.sorte === 'boss' ? 8 : e.chef ? 6 : 3.5);
     // Coup fatal : hitstop (CONFIG.gel) et onde de choc
     if (m.cfg.gel.actif) m.gel = Math.max(m.gel, e.sorte === 'boss' ? m.cfg.gel.boss : m.cfg.gel.ennemi);
-    m.ondes.push({ x: e.x, y: e.y + E.corps[1] / 2, t: 0, r: e.sorte === 'boss' ? 70 : 26, couleur: E.eclats[0] });
-    const n = e.sorte === 'boss' ? 40 : 12;
+    m.ondes.push({ x: e.x, y: e.y + E.corps[1] / 2, t: 0, r: e.sorte === 'boss' ? 70 : e.chef ? 50 : 26, couleur: Ep.eclats[0] });
+    const n = e.sorte === 'boss' ? 40 : e.chef ? 28 : 12;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = 30 + Math.random() * (e.sorte === 'boss' ? 160 : 80);
-      particule(m, { x: e.x, y: e.y + E.corps[1] / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, vie: 0.4 + Math.random() * 0.4, couleur: E.eclats[i % E.eclats.length], taille: Math.random() < 0.5 ? 2 : 1, gravite: 260, frein: 1.5 });
+      particule(m, { x: e.x, y: e.y + E.corps[1] / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, vie: 0.4 + Math.random() * 0.4, couleur: Ep.eclats[i % Ep.eclats.length], taille: Math.random() < 0.5 ? 2 : 1, gravite: 260, frein: 1.5 });
     }
   } else m.evenements.push({ type: 'chair' });
 }
@@ -284,6 +308,7 @@ export function majEnnemis(m, dt) {
     if (cible) contexte(m, cible);
     j = m.joueur;
     const E = m.cfg.ennemis[e.sorte];
+    const G = gabarit(m.cfg, e);
     e.t += dt;
     e.tAnim += dt;
     e.flash = Math.max(0, e.flash - dt);
@@ -308,7 +333,7 @@ export function majEnnemis(m, dt) {
     // Braises des élites
     if (e.elite && Math.random() < dt * 7) particule(m, { x: e.x + (Math.random() - 0.5) * 14, y: e.y - Math.random() * 20, vx: (Math.random() - 0.5) * 10, vy: -20 - Math.random() * 15, vie: 0.5, couleur: Math.random() < 0.6 ? m.cfg.ennemis.elite.couleur : '#ffb0a0', frein: 1 });
     // Héros hors de vue (derrière un mur) : on le contourne
-    const detour = e.b || E.spectre ? null : chemin(m, e, E.rayon);
+    const detour = e.b || E.spectre ? null : chemin(m, e, G.rayon);
 
     // Bouteille : s'éloigne si le héros est trop près, approche s'il est loin, tourne sinon
     if (E.distance) {
@@ -375,7 +400,7 @@ export function majEnnemis(m, dt) {
       const ox = e.x - o.x;
       const oy = e.y - o.y;
       const od = Math.hypot(ox, oy);
-      const min = E.rayon + m.cfg.ennemis[o.sorte].rayon + 4;
+      const min = G.rayon + gabarit(m.cfg, o).rayon + 4;
       if (od > 0 && od < min) {
         ux += (ox / od) * (1 - od / min) * 1.5;
         uy += (oy / od) * (1 - od / min) * 1.5;
@@ -397,12 +422,28 @@ export function majEnnemis(m, dt) {
       e.x = Math.max(12, Math.min(m.salle.W - 12, e.x + (e.vx + e.kx) * dt));
       e.y = Math.max(16, Math.min(m.salle.H - 8, e.y + (e.vy + e.ky) * dt));
     } else {
-      const bloque = glisser(m, e, (e.vx + e.kx) * dt, (e.vy + e.ky) * dt, E.rayon, 6);
+      const bloque = glisser(m, e, (e.vx + e.kx) * dt, (e.vy + e.ky) * dt, G.rayon, 6);
       if (fonce && (bloque.bx || bloque.by)) e.mur = true; // ruée finie contre un mur
     }
 
     // Contact
-    if (!e.cache && d < E.rayon + m.cfg.joueur.rayon + 3) blesserJoueur(m, E.contact, e.x, e.y);
+    if (!e.cache && d < G.rayon + m.cfg.joueur.rayon + 3) blesserJoueur(m, E.contact, e.x, e.y);
+
+    // Mini-boss : une salve en anneau de temps en temps (il clignote avant),
+    // avec un trou de deux bulles tourné au hasard (on peut s'y glisser)
+    if (e.chef && !m.perdu) {
+      const S = m.cfg.salles.chef.salve;
+      e.salve -= dt;
+      if (e.salve <= 0) {
+        const n = S.bulles + (e.etage - 1) * S.parEtage;
+        const a0 = Math.random() * Math.PI * 2;
+        const y0 = e.y + G.corps[1] * 0.5;
+        for (let k = 2; k < n; k++) bulle(m, e.x, y0, a0 + (k / n) * Math.PI * 2, S.vitesse, S.rayon);
+        m.evenements.push({ type: 'tirEnnemi' });
+        m.secousse = Math.max(m.secousse, 1.5);
+        e.salve = S.cadence * (0.85 + Math.random() * 0.3);
+      }
+    }
 
     // Tir (après un préavis où il clignote) ; étage 2 et plus : en éventail
     const T = E.tir;
@@ -412,7 +453,7 @@ export function majEnnemis(m, dt) {
       // (juste avant son préavis : elle ne le commence qu'une fois le héros en vue)
       if (e.tir <= T.preavis && !voit(m, e.x, e.y - 6, j.x, j.y - 6)) e.tir = T.preavis + 0.15;
       if (e.tir <= 0) {
-        const y0 = e.y + E.corps[1] * 0.55;
+        const y0 = e.y + G.corps[1] * 0.55;
         const a = Math.atan2(j.y - 10 - y0, j.x - e.x);
         const n = e.elite ? (e.etage >= 2 ? 5 : 3) : e.etage >= 2 && T.eventail ? 3 : 1;
         for (let k = 0; k < n; k++) bulle(m, e.x, y0, a + (k - (n - 1) / 2) * (T.eventail ?? 0), T.vitesse, T.rayon);
@@ -430,6 +471,7 @@ export function ennemiPrevient(m, e) {
   const E = m.cfg.ennemis[e.sorte];
   if (e.etat !== 'actif') return false;
   if (e.b) return e.b.colere > 0 || (e.b.attaque && (e.b.attaque === 'ruee' ? e.b.sous === 'vise' : e.b.t < E.preavis));
+  if (e.chef && e.salve < m.cfg.salles.chef.salve.preavis) return true;
   return (!!E.tir && e.tir < E.tir.preavis) || e.ch?.phase === 'vise';
 }
 
@@ -450,7 +492,7 @@ export function majProjectiles(m, dt) {
     // Un héros est touché au milieu du corps
     for (const P of m.joueurs) {
       const q = P.joueur;
-      if (P.aTerre || Math.hypot(p.x - q.x, p.y - (q.y - 9 - q.z)) >= p.r + 5) continue;
+      if (P.aTerre || Math.hypot(p.x - q.x, p.y - (q.y - 9 - q.z)) >= p.r * 0.6 + 5) continue; // (touche moins grand que la bulle : plus juste)
       contexte(m, P);
       if (blesserJoueur(m, 1, p.x - p.vx, p.y - p.vy)) {
         p.fini = true;
