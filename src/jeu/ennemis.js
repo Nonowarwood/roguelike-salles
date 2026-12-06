@@ -299,6 +299,7 @@ function majSpecial(m, e, E, dt, j, d, ux, uy) {
     } else if (f.phase === 'prepare') {
       if (f.t <= 0) {
         f.phase = 'marche';
+        f.coup = m.temps; // (rendu : il se relève)
         f.t = F.recharge * e.tirMult * (0.8 + Math.random() * 0.4);
         m.secousse = Math.max(m.secousse, 6);
         m.evenements.push({ type: 'atterrit' }, { type: 'porteFerme' });
@@ -344,6 +345,7 @@ function majSpecial(m, e, E, dt, j, d, ux, uy) {
         m.evenements.push({ type: 'tirEnnemi' });
         m.secousse = Math.max(m.secousse, 1.5);
         l.phase = 'marche';
+        l.coup = m.temps; // (rendu : la bouche ouverte, un instant)
         l.t = L.recharge * e.tirMult * (0.8 + Math.random() * 0.4);
       }
       return [0, 0];

@@ -424,6 +424,18 @@ export function creerRendu(toile, cfg, img) {
     if (e.etat === 'meurt' && P.mort) {
       nom = 'mort';
       f = Math.min(P.mort.images - 1, Math.floor(e.t * P.mort.fps));
+    } else if (P.frappe && e.frappe && (e.frappe.phase === 'prepare' || m.temps - (e.frappe.coup ?? -9) < P.frappe.apres)) {
+      // Golem : il lève les bras pendant le préavis, frappe, puis se relève
+      nom = 'frappe';
+      const Q = P.frappe;
+      if (e.frappe.phase === 'prepare') f = Math.min(Q.leve - 1, Math.floor((1 - e.frappe.t / E.frappe.preavis) * Q.leve));
+      else f = Math.min(Q.images - 1, Q.leve + Math.floor(((m.temps - e.frappe.coup) / Q.apres) * (Q.images - Q.leve)));
+    } else if (P.tir && E.laser && e.laser && (e.laser.phase === 'vise' || e.laser.phase === 'fige' || m.temps - (e.laser.coup ?? -9) < 0.2)) {
+      // Crapaud : il se gonfle en visant, ouvre la bouche en crachant
+      nom = 'tir';
+      const n = P.tir.images - 1;
+      if (e.laser.phase === 'vise') f = Math.min(n - 1, Math.floor((1 - e.laser.t / E.laser.vise) * n));
+      else f = e.laser.phase === 'fige' ? n - 1 : n;
     } else if (e.anim && P[e.anim]) {
       // Visée du squelette : son épée se lève sur la durée ; ruée : en boucle
       nom = e.anim;

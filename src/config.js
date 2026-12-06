@@ -1315,19 +1315,22 @@ export const CONFIG = {
     // frappe le sol : ceux dans `rayon` px sont blessés, et un anneau de
     // `bulles` bulles part de lui.
     golem: {
-      contour: '#ffffff', nom: 'Golem', pv: 130, vitesse: 30, contact: 1, rayon: 13, corps: [-19, -44, 38, 44], case: 56, pied: [27, 54], regard: 1, lourd: true,
+      contour: '#ffffff', nom: 'Golem', pv: 130, vitesse: 30, contact: 1, rayon: 14, corps: [-24, -56, 60, 56], case: 128, pied: [52, 127], regard: 1, lourd: true,
       frappe: { portee: 62, preavis: 0.85, rayon: 44, bulles: 14, vitesse: 90, recharge: 2.8 },
-      planches: { marche: { image: '/sprites/golem/marche.png', images: 4, fps: 5 } },
+      // frappe : images 0 à `leve` - 1 pendant le préavis (il lève les bras), puis
+      // le reste en `apres` s une fois le sol frappé (gollux de Moutons de poussière)
+      planches: { marche: { image: '/sprites/golem/marche.png', images: 8, fps: 9 }, repos: { image: '/sprites/golem/repos.png', images: 5, fps: 6 }, frappe: { image: '/sprites/golem/frappe.png', images: 19, leve: 5, apres: 0.9 } },
       eclats: ['#6b3a2e', '#a0583f', '#d9b8a0'],
     },
     // Tireur d'élite : il garde ses distances, s'arrête, vise (un laser rouge
     // suit le héros pendant `vise` s, puis se fige `fige` s), et tire une
     // seule balle très rapide.
     tireur: {
-      contour: '#ffffff', nom: 'Tireur', pv: 24, vitesse: 50, contact: 1, rayon: 6, corps: [-5, -29, 11, 29], case: 40, pied: [17, 37], regard: 1, distance: 165,
+      contour: '#ffffff', nom: 'Crapaud', pv: 24, vitesse: 50, contact: 1, rayon: 13, corps: [-30, -52, 60, 52], case: 128, pied: [62, 127], regard: 1, distance: 165,
       laser: { recharge: 2.6, vise: 0.85, fige: 0.3, vitesse: 270, rayon: 4 },
-      planches: { marche: { image: '/sprites/tireur/marche.png', images: 4, fps: 8 } },
-      eclats: ['#b8c0cc', '#e8b040', '#ffffff'],
+      // tir : il se gonfle pendant qu'il vise (images 0 à 5), crache à la fin (6)
+      planches: { marche: { image: '/sprites/tireur/marche.png', images: 8, fps: 10.7 }, repos: { image: '/sprites/tireur/repos.png', images: 5, fps: 6 }, tir: { image: '/sprites/tireur/tir.png', images: 7 } },
+      eclats: ['#3f8f4f', '#c8b88a', '#9fd8ff'],
     },
     // Soigneur (soutien) : il n'attaque pas, il reste derrière les autres et, toutes
     // les `cadence` s, soigne celui qui en a le plus besoin (`soin` de ses PV
@@ -1497,7 +1500,7 @@ export const CONFIG = {
       argent: 4,
       // (les sortes qui ont une taille ici peuvent être mini-boss, dès leur étage du bestiaire)
       taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5, garde: 1.6, golem: 1.35, tireur: 1.5 },
-      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', golem: 'COLOSSE', tireur: 'CHASSEUR DE PRIMES' },
+      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', golem: 'COLOSSE', tireur: 'CRAPAUD GEANT' },
       salve: { cadence: 3.4, preavis: 0.6, bulles: 12, parEtage: 2, vitesse: 85, rayon: 5 },
     },
     coffre: { chance: 0.55 },
