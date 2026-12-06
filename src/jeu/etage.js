@@ -286,7 +286,7 @@ function genererEtage(m, n, doree, revele) {
       // ruine (CONFIG.ruine) : décor et obstacles
       const service = serviceDe(cfg, m.etage.numero);
       let cartons = true;
-      if (s.type === 'repos') amenagerPause(cfg, s);
+      if (s.type === 'repos' && cfg.sallePause.actif) amenagerPause(cfg, s);
       else if (service) s.masque.decor = service;
       else if (Math.random() < cfg.ruine.part) {
         amenagerRuine(cfg, s);

@@ -1057,7 +1057,7 @@ export const CONFIG = {
   // sol (scripts/extraire-bureau3d.py). `etages` : les étages de ce service
   // (toutes leurs salles). Les cartons restent les seuls obstacles des combats.
   // Archives (sous-sol) : parpaings peints, dalles froides.
-  archives: { etages: [1] }, // (prototype : le 1er étage)
+  archives: { etages: [] }, // (mis de côté le 2026-12-06 : on garde le pré ; [1] pour le rouvrir au 1er étage)
   // La salle de pause (la salle « repos », CONFIG.salles.repos : le fauteuil
   // et l'établi) : décor de la planque et meubles de bureau (modèles gratuits
   // de Sketchfab, pack bureau3d), posés par jeu/ruine.js (amenagerPause) :
@@ -1065,6 +1065,7 @@ export const CONFIG = {
   // la droite, le bas), mur où il est collé]. Une place prise (porte, fauteuil,
   // établi) : le meuble n'est pas posé.
   sallePause: {
+    actif: false, // (mis de côté le 2026-12-06 avec la tour : la salle de repos reste dans le pré ; true pour la rouvrir)
     pack: 'bureau3d',
     meubles: [
       ['distributeur', 0, 1, 0, 'haut'],
