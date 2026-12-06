@@ -5,6 +5,8 @@
 import { effet, particule } from './particules.js';
 import { bonusChance } from './de.js';
 import { glisser } from './forme.js';
+import { niveauAtout } from './atouts.js';
+import { statsArme } from './mallette.js';
 
 export function creerJoueur(x, y) {
   return {
@@ -62,6 +64,17 @@ export function majJoueur(m, j, dt, c) {
     j.roulade = { t: 0, dx, dy };
     j.tampon = 0;
     m.evenements.push({ type: 'roulade' });
+    // Roulade armée (atout) : l'arme en main se recharge d'un coup
+    const a = m.arme;
+    if (niveauAtout(m, 'roulade') && a && m.essai == null) {
+      const A = statsArme(m, a.choix);
+      if (a.chargeurs[a.choix] < A.chargeur) {
+        a.chargeurs[a.choix] = A.chargeur;
+        a.recharge = 0;
+        a.etat = 'repos';
+        m.evenements.push({ type: 'pret' });
+      }
+    }
     // Fumée d'élan laissée derrière (petite bouffée pour une roulade verticale)
     const P = m.cfg.poussiere;
     if (Math.abs(dx) > 0.35) effet(m, P.depart, j.x, j.y, -Math.sign(dx));

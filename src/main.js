@@ -14,7 +14,8 @@ import { creerClavier, etiquetteTouche } from './rendu/clavier.js';
 import { dessinerCurseur } from './rendu/curseur.js';
 import { creerRenduDe } from './rendu/de.js';
 import { creerDe, lancerDe, lancerDestin, majDe, appliquerFace } from './jeu/de.js';
-import { entrerSalle, appliquerDestin, OPPOSE } from './jeu/etage.js';
+import { entrerSalle, appliquerDestin, OPPOSE, peutVoyager } from './jeu/etage.js';
+import { dessinerCarte } from './rendu/carte.js';
 import { suite, interagir, changerPresentoir, defilant } from './jeu/planque.js';
 import { creerTouches, ACTIONS, RESERVEES, nomTouche } from './touches.js';
 import { remplacerCouleurs, retaillerCases, contourCases, silhouette } from './rendu/teinte.js';
@@ -65,6 +66,7 @@ const IMAGES = {
   touchesClair: '/sprites/touches/clair.png',
   touchesPolice: '/sprites/touches/police.png',
   murs: CONFIG.murs.image,
+  cartes: '/sprites/cartes/cartes.png', // (atouts : rendu/atouts.js)
 };
 
 // Zoom : l'agrandissement entier le plus proche de CONFIG.ecran.hauteur, ou
@@ -254,6 +256,7 @@ async function demarrer() {
   // Menu de debug (F2, jeu/debug.js) : le jeu est figé tant qu'il est ouvert
   const renduDebug = creerRenduDebug(toile, CONFIG);
   let debug = null; // { onglet, choix, message }
+  let carte = null; // carte de l'étage ouverte (voyage rapide) : { survol }
   let lignesDebug = [];
   let monde = creerMonde(CONFIG);
   // Le joueur de cet ordinateur (jeu/joueurs.js) : le monde pointe sur lui
@@ -302,7 +305,7 @@ async function demarrer() {
   function majAide() {
     const b = (t) => `<b>${t}</b>`;
     const dep = ['haut', 'gauche', 'bas', 'droite'].map((id) => nomTouche(touches.liaisons[id][0], disposition) || '?').join('');
-    aide.innerHTML = enAscii(`${b(dep)} bouger · ${b(nomDe('tir'))} tirer · ${b(nomDe('roulade'))} roulade · ${b(nomDe('recharge'))} recharger · ${b(nomDe('de'))} lancer le dé · ${b(nomDe('mallette'))} mallette / ramasser / interagir · ${b(nomDe('soin'))} se soigner · ${b('1-9')} / ${b('molette')} changer d'arme · ${b('+ −')} zoom · ${b('F1')} boîtes de collision · ${b('F2')} debug · ${b('Échap')} pause · ${b('H')} cacher l'aide`).replace(/<\/?B>/g, (t) => t.toLowerCase());
+    aide.innerHTML = enAscii(`${b(dep)} bouger · ${b(nomDe('tir'))} tirer · ${b(nomDe('roulade'))} roulade · ${b(nomDe('recharge'))} recharger · ${b(nomDe('de'))} lancer le dé · ${b(nomDe('mallette'))} mallette / ramasser / interagir · ${b(nomDe('soin'))} se soigner · ${b(nomDe('carte'))} carte (voyage rapide) · ${b('1-9')} / ${b('molette')} changer d'arme · ${b('+ −')} zoom · ${b('F1')} boîtes de collision · ${b('F2')} debug · ${b('Échap')} pause · ${b('H')} cacher l'aide`).replace(/<\/?B>/g, (t) => t.toLowerCase());
   }
   majAide();
   // Touche du dé, dessinée à côté du dé dans l'interface quand il est prêt
@@ -476,6 +479,9 @@ async function demarrer() {
               else P.E = ouvrirMallette(monde, monde.aPortee);
             }
             break;
+          case 'voyage': // (la carte de l'invité : tout le groupe se téléporte)
+            if (libre && typeof o.cle === 'string' && peutVoyager(monde, o.cle)) monde.voyage = o.cle;
+            break;
           case 'soin':
             if (libre) P.sons.push(soinRapide(monde));
             break;
@@ -602,12 +608,18 @@ async function demarrer() {
       // Porte franchie : fondu au noir, salle suivante, fondu
       if (monde.sortie && !transition) transition = { t: 0, porte: monde.sortie, faite: false };
       if (monde.changerEtage && !transition) transition = { t: 0, porte: null, faite: false };
+      if (monde.voyage && !transition) transition = { t: 0, porte: null, voyage: monde.voyage, faite: false };
       if (transition) {
         transition.t += dt;
         if (!transition.faite && transition.t >= 0.22) {
           const p = transition.porte;
           if (p) entrerSalle(monde, p.vers, OPPOSE[p.cote]);
-          else suite(monde); // trappe : planque → étage, boss → planque
+          else if (transition.voyage) {
+            // Voyage rapide (carte) : tout le groupe, au milieu de la salle
+            monde.voyage = null;
+            if (peutVoyager(monde, transition.voyage)) entrerSalle(monde, transition.voyage, null, true);
+            son.remonte?.();
+          } else suite(monde); // trappe : planque → étage, boss → planque
           salleRendu();
           cam.x = monde.joueur.x;
           cam.y = monde.joueur.y - 12;
@@ -895,6 +907,19 @@ async function demarrer() {
       toucheDebug(code);
       return;
     }
+    // Carte ouverte : Échap ou sa touche la ferment, un clic téléporte
+    if (carte && !pause.etat.ouverte) {
+      if (code === 'Escape' || touches.liaisons.carte.includes(code)) {
+        carte = null;
+        son.menu();
+      } else if (code === 'SourisGauche' && carte.survol && peutVoyager(monde, carte.survol)) {
+        if (invite()) reseau.envoyer({ action: 'voyage', cle: carte.survol });
+        else monde.voyage = carte.survol;
+        carte = null;
+        son.valider();
+      }
+      return;
+    }
     if (code === 'F2' && !pause.etat.ouverte && !transition && !invite()) {
       debug = { onglet: 0, choix: 0, message: null };
       sourisPause.x = sourisPause.y = -1;
@@ -926,11 +951,10 @@ async function demarrer() {
     if (touche === '0' || touche === 'à' || code === 'Numpad0') changerZoom(0);
     if (code === 'F1') options.debug = !options.debug;
     if (code === 'KeyH') aide.hidden = !aide.hidden;
-    if (code === 'KeyM') son.basculer();
     if (code === 'KeyN' && !invite()) salleRendu();
   });
 
-  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide' };
+  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse' };
 
   const sourisPause = { x: -1, y: -1 };
   let avant = performance.now();
@@ -953,7 +977,7 @@ async function demarrer() {
     const enAttente = reseau && (reseau.hote ? reseau.pret && !reseau.joignable() : !idLocal); // (connexion en cours : à montrer partout)
     options.reseau = monde.etage.planque || enAttente ? texteReseau() : null; // (en salle : elle gênerait, la barre du boss surtout)
     toile.style.cursor = 'none'; // viseur en jeu, curseur en pixels dans les menus
-    aide.style.visibility = pause.active() || mallette || debug ? 'hidden' : '';
+    aide.style.visibility = pause.active() || mallette || debug || carte ? 'hidden' : '';
     if (!pause.active() && menuSale) {
       toileMenu.getContext('2d').clearRect(0, 0, toileMenu.width, toileMenu.height);
       menuSale = false;
@@ -1023,6 +1047,24 @@ async function demarrer() {
       renduDe.dessiner(etatDe, monde, 0, cleDe());
       lignesDebug = renduDebug.dessiner(monde, debug, dt);
       if (s.dansFenetre) dessinerCurseur(toile.getContext('2d'), s.x, s.y, !!renduDebug.survol(s.x, s.y), entrees.enfoncee('SourisGauche'), 1);
+      entrees.finImage();
+      requestAnimationFrame(boucle);
+      return;
+    }
+
+    // Carte de l'étage ouverte : le monde est figé (hors ligne)
+    if (carte) {
+      if (reseau) avancer(dt, null);
+      entrees.molette();
+      rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
+      renduMallette.hud(monde, 0, rendu.placeHud());
+      const g = toile.getContext('2d');
+      const survol = dessinerCarte(g, monde, toile.width, toile.height, s.dansFenetre ? s : null, CONFIG.interface.vert);
+      if (survol !== carte.survol && survol && peutVoyager(monde, survol)) son.menu();
+      carte.survol = survol;
+      if (s.dansFenetre) dessinerCurseur(g, s.x, s.y, !!(survol && peutVoyager(monde, survol)), entrees.enfoncee('SourisGauche'), 1);
+      // (la partie a changé sous nos yeux, en ligne : on referme)
+      if (monde.etage.planque || monde.perdu) carte = null;
       entrees.finImage();
       requestAnimationFrame(boucle);
       return;
@@ -1098,6 +1140,12 @@ async function demarrer() {
       } else mallette = ouvrirMallette(monde, null);
       renduMallette.ouvrir();
       sourisPause.x = sourisPause.y = -1; // (ses sons : rendu/mallette.js)
+    }
+    // Carte de l'étage (voyage rapide), pas dans la planque
+    if (appuyee('carte') && !monde.etage.planque && !monde.perdu && !transition) {
+      carte = { survol: null };
+      sourisPause.x = sourisPause.y = -1;
+      son.menu();
     }
     // Soin rapide, sans ouvrir la mallette (en combat)
     if (appuyee('soin') && libreMain) {
@@ -1183,7 +1231,7 @@ async function demarrer() {
     requestAnimationFrame(boucle);
   }
   // Pour les tests (mode développement seulement)
-  if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, inv, heberger: hebergerPartie, rejoindre: rejoindrePartie, quitter: () => quitterReseau(null) }) });
+  if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin, carte }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, inv, heberger: hebergerPartie, rejoindre: rejoindrePartie, quitter: () => quitterReseau(null) }) });
   // Rejoindre directement une partie : adresse du jeu suivie de ?partie=CODE
   const codeAdresse = new URLSearchParams(location.search).get('partie');
   if (codeAdresse) {

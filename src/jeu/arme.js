@@ -14,6 +14,7 @@
 import { particule, douille, nouvelId } from './particules.js';
 import { bonusChance } from './de.js';
 import { armesDe, statsArme, accessoiresArme } from './mallette.js';
+import { modsTir } from './atouts.js';
 
 export function creerArme(armes) {
   return {
@@ -148,12 +149,16 @@ function tirer(m, a, A, j, c) {
   // Fusil à pompe : `plombs` balles d'un coup, en éventail, vitesses un peu différentes.
   const plombs = A.plombs ?? 1;
   const B = bonusChance(m);
+  // Atouts (jeu/atouts.js) : dernière balle, critique ; rebonds, perce, froid
+  const T = modsTir(m, !B.infini && a.chargeurs[a.choix] === 1);
   let angle = vise;
   const dispersion = A.dispersion; // (accessoires compris, cf. armeEnMain)
   for (let i = 0; i < plombs; i++) {
     angle = vise + (Math.random() * 2 - 1) * dispersion;
     const v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
-    m.balles.push({ id: nouvelId(), x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats: Math.round(A.degats * B.degats), angle, teinte: A.balle ?? null, tireur: m.P?.id }); // (teinte : plasma, mousse…)
+    const crit = Math.random() < T.crit;
+    const degats = Math.max(1, Math.round(A.degats * B.degats * T.degats * (crit ? m.cfg.atouts.critique : 1)));
+    m.balles.push({ id: nouvelId(), x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, rebonds: T.rebonds, perce: T.perce, froid: T.froid, touches: [] }); // (teinte : plasma, mousse…)
   }
   angle = vise;
   if (!B.infini) a.chargeurs[a.choix]--;

@@ -15,6 +15,7 @@
 // du son à jouer.
 
 import { particule, nombre } from './particules.js';
+import { statsAtouts, prendreAtout } from './atouts.js';
 
 export function creerMallette(cfg) {
   const M = cfg.mallette;
@@ -35,19 +36,36 @@ export function accessoiresArme(m, ref, E = null) {
   return o?.accessoires ?? {};
 }
 
-// Fiche de l'arme `ref` avec ses accessoires montés (une copie si besoin)
+// L'objet « arme » `ref` de la mallette (ou celui qu'on tient), ou null
+const objetArme = (m, ref, E) => m.mallette.objets.find((p) => p.sorte === 'arme' && p.ref === ref) ?? (E?.tenu?.o.sorte === 'arme' && E.tenu.o.ref === ref ? E.tenu.o : null);
+export const niveauArme = (m, ref, E = null) => objetArme(m, ref, E)?.niveau ?? 1;
+
+// Fiche de l'arme `ref` avec ses accessoires montés, son niveau (l'établi :
+// CONFIG.etabli) et les atouts de l'équipe (jeu/atouts.js) ; une copie si besoin
 const FACTEURS = ['dispersion', 'cadence', 'maintenu', 'recharge', 'chargeur', 'vitesseBalle', 'portee', 'degats', 'secousse', 'recul'];
 export function statsArme(m, ref, E = null) {
   const A = m.cfg.armes[ref];
   const acc = Object.values(accessoiresArme(m, ref, E));
-  if (!acc.length) return A;
-  const S = { ...A };
-  for (const r of acc) {
-    const F = m.cfg.accessoires[r];
-    for (const k of FACTEURS) if (F[k] != null) S[k] *= F[k];
+  const niv = niveauArme(m, ref, E) - 1;
+  let S = A;
+  if (acc.length || niv > 0) {
+    S = { ...A };
+    for (const r of acc) {
+      const F = m.cfg.accessoires[r];
+      for (const k of FACTEURS) if (F[k] != null) S[k] *= F[k];
+    }
+    // Niveau de l'arme : chaque niveau au-dessus du 1er (CONFIG.etabli.parNiveau)
+    if (niv > 0) {
+      const N = m.cfg.etabli.parNiveau;
+      S.degats *= 1 + N.degats * niv;
+      S.cadence /= 1 + N.cadence * niv;
+      S.maintenu /= 1 + N.cadence * niv;
+      S.chargeur *= 1 + N.chargeur * niv;
+      S.recharge /= 1 + N.recharge * niv;
+    }
+    S.chargeur = Math.ceil(S.chargeur);
   }
-  S.chargeur = Math.ceil(S.chargeur);
-  return S;
+  return statsAtouts(m, S);
 }
 
 // Un accessoire au hasard (selon leurs `poids`)
@@ -149,6 +167,8 @@ function deposer(m, o) {
   const n = S.descr.objets.length;
   const a = n * 2.4;
   const ob = { sorte: o.sorte, ref: o.ref, dx: j.x - S.W / 2 + Math.cos(a) * 6, dy: j.y - S.H / 2 + 4 + Math.sin(a) * 3, t: Math.random() * 3 };
+  if (o.niveau > 1) ob.niveau = o.niveau; // (l'arme garde son niveau, et ses accessoires)
+  if (o.accessoires) ob.accessoires = o.accessoires;
   ob.x = S.W / 2 + ob.dx;
   ob.y = S.H / 2 + ob.dy;
   S.descr.objets.push(ob);
@@ -163,10 +183,13 @@ const derniereArme = (m, o) => o.sorte === 'arme' && m.mallette.objets.filter((p
 // Ouvre la mallette ; `sol` : l'objet posé au sol qu'on prend (ou null).
 // L'objet ramassé est tenu, le curseur sur la première place où il tient.
 export function ouvrirMallette(m, sol = null) {
+  if (sol?.sorte === 'atout') sol = null; // (une carte ne va pas dans la mallette)
   const E = { tenu: null, curseur: [0, 0], dehors: false, message: null, sol };
   const cfg = m.cfg;
   if (sol) {
     const o = { sorte: sol.sorte, ref: sol.ref, x: 0, y: 0, tourne: false };
+    if (sol.niveau > 1) o.niveau = sol.niveau;
+    if (sol.accessoires) o.accessoires = sol.accessoires;
     const p = placeLibre(cfg, m.mallette, o);
     if (p) o.tourne = p[2];
     const [l, h] = dims(cfg, o);
@@ -443,7 +466,10 @@ export function rangerDuSol(m, sol) {
   const cfg = m.cfg;
   const d = m.salle.descr;
   if (!d.objets.includes(sol)) return null; // (déjà pris : en ligne, par un autre)
+  if (sol.sorte === 'atout') return prendreAtout(m, sol);
   const o = { sorte: sol.sorte, ref: sol.ref, x: 0, y: 0, tourne: false };
+  if (sol.niveau > 1) o.niveau = sol.niveau;
+  if (sol.accessoires) o.accessoires = sol.accessoires;
   if (!ranger(cfg, m.mallette, o)) return null;
   d.objets = d.objets.filter((p) => p !== sol);
   m.objets = d.objets;

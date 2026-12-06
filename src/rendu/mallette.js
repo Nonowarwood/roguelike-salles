@@ -784,8 +784,9 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
       return;
     }
     const F = o.sorte === 'arme' ? statsArme(m, o.ref, E) : fiche(cfg, o); // (accessoires compris)
-    let nom = petit(F.nom, '#e9eef0', 'codec');
-    if (nom.width > x1 - x) nom = petit(F.nom, '#e9eef0');
+    const nomNiv = o.sorte === 'arme' && o.niveau > 1 ? `${F.nom} +${o.niveau - 1}` : F.nom; // (niveau de l'établi)
+    let nom = petit(nomNiv, '#e9eef0', 'codec');
+    if (nom.width > x1 - x) nom = petit(nomNiv, '#e9eef0');
     ctx.drawImage(nom, x, y);
     y += nom.height + 3;
     const enMain = o.sorte === 'arme' && o.ref === m.arme.choix;

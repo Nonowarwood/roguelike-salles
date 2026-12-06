@@ -1,0 +1,3 @@
+« Pixelated Deck » (paquet classique), téléchargé par Noah et déjà utilisé dans Moutons de poussière
+(public/sprites/cartes/ de ce jeu) ; pas de licence fournie (READ ME vide), à vérifier.
+Assemblé en planche par scripts/extraire-cartes.py ; le dos (13, 1) est dessiné par ce script.

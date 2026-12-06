@@ -14,7 +14,10 @@
 //    en partant (plus posé dans la planque : la boutique l'a remplacé) ;
 //  - carton (jeu/carton.js) : un objet dedans, à crever ou à ouvrir ;
 //  - decor { modele, x, y, lacet, bloc, corps } : un meuble du bureau
-//    (casiers, étagère…), qui arrête le héros et les balles.
+//    (casiers, étagère…), qui arrête le héros et les balles ;
+//  - etabli { …decor, devant } : l'établi (CONFIG.etabli), dans la planque et
+//    les salles de repos ; la touche d'action y monte d'un niveau l'arme en
+//    main (avec la cagnotte). `devant` : 'haut' ou 'bas', le côté où l'on se tient.
 // Ceux qui ont un `bloc` [x0, y0, x1, y1] arrêtent le héros.
 // Touche d'action : celle de la mallette (main.js), comme pour prendre un objet.
 //
@@ -27,6 +30,7 @@ import { particule, effet, nombre } from './particules.js';
 import { changerArme } from './arme.js';
 import { majCarton, ouvrirCarton, majSauts, TAILLES, rayonCarton } from './carton.js';
 import { pourChaque, champ, rangerContexte } from './joueurs.js';
+import { statsArme } from './mallette.js';
 
 // Plan de la planque (salle de 480 × 320) : la trappe au milieu, le stand
 // de tir à gauche (ligne au sol, cibles), à droite la boutique (le comptoir
@@ -68,6 +72,7 @@ export const PLAN = {
     ['aquarium', 296, -1, Math.PI],
     // (contre le mur de droite, tourné vers la pièce : le modèle regarde de côté)
     ['fauteuil', 466, 178, Math.PI],
+    ['etabli', 366, -1, Math.PI], // (l'établi : jeu/planque.js, ameliorer)
     ['carton', 450, 294, 0.3, 6],
     ['carton', 422, 304, -0.35, 1],
     ['carton', 456, 262, 0.5, 3],
@@ -84,6 +89,7 @@ export const TAILLES_BUREAU = {
   casiers: [2.658, 2.6404, 0.9567],
   casiersEmpiles: [1.8408, 2.6404, 1.0084],
   etagere: [3.0, 3.0, 0.5357],
+  etabli: [3.458, 1.7, 1.404],
   portemanteau: [1.003, 2.9623, 1.003],
   // (boutique.json, scripts/extraire-boutique.py)
   comptoir: [3.184, 2.8, 1.275],
@@ -96,7 +102,7 @@ export const TAILLES_BUREAU = {
   liasses: [0.984, 0.7, 0.618],
 };
 // Les meubles qui viennent du pack de la boutique (pas du bureau)
-export const BOUTIQUE = new Set(['comptoir', 'caisse', 'machineASous', 'fauteuil', 'jukebox', 'arcade', 'aquarium', 'liasses']);
+export const BOUTIQUE = new Set(['comptoir', 'caisse', 'machineASous', 'fauteuil', 'jukebox', 'arcade', 'aquarium', 'liasses', 'etabli']);
 const SOL3D = 0.745; // profondeur au sol → px à l'écran (rendu/modele3d.js)
 const HAUT3D = 0.67; // hauteur → px à l'écran
 
@@ -119,6 +125,11 @@ export function nouveauDecor(modele, x, y, lacet = 0, carton = 0) {
     bloc: [x - demiL * fin, y - demiP * fin, x + demiL * fin, y + demiP * fin],
     corps: [x - demiL * fin, y - demiP - h * 16 * HAUT3D, x + demiL * fin, y + demiP],
   };
+}
+
+// L'établi : un meuble du bureau dont on se sert (devant : où se tenir)
+export function nouvelEtabli(x, y, lacet, devant) {
+  return { ...nouveauDecor('etabli', x, y, lacet), sorte: 'etabli', devant, t: 0, refus: 0, change: 0 };
 }
 
 export const nouvelleTrappe = (x, y, apparait = false) => ({ sorte: 'trappe', x, y, ouverture: 0, cible: 0, apparition: apparait ? 0 : 1 });
@@ -156,7 +167,7 @@ export function creerPlanque(m, numero) {
   const meubles = [nouvelleTrappe(...P.trappe)];
   // La boutique : le comptoir (un meuble qui arrête le héros et les balles), son stock
   meubles.push({ ...nouveauDecor('comptoir', ...P.comptoir), sorte: 'comptoir', articles: stockBoutique(m, numero), i: 0, t: 0, change: 0, refus: 0 });
-  for (const [modele, x, y, lacet, carton] of P.meubles) meubles.push(nouveauDecor(modele, x, y, lacet, carton));
+  for (const [modele, x, y, lacet, carton] of P.meubles) meubles.push(modele === 'etabli' ? nouvelEtabli(x, y, lacet, y === -1 ? 'haut' : 'bas') : nouveauDecor(modele, x, y, lacet, carton));
   salle.meubles = meubles;
   // La jauge du dé est rendue telle quelle en partant (pas de dé chargé sur les cibles)
   rangerContexte(m);
@@ -226,7 +237,43 @@ function prise(M) {
     return M.etat === 'ferme' && !M.tirSeul && !(M.z > 0) ? [M.x, M.y + r * 0.5, r + 28] : null;
   }
   if (M.sorte === 'repos') return M.utilise ? null : [M.x, M.bloc[3] + 10, 34];
+  if (M.sorte === 'etabli') return [M.x, M.devant === 'haut' ? M.bloc[1] - 10 : M.bloc[3] + 10, 40];
   return null;
+}
+
+// Établi : ce que coûte le niveau suivant de l'arme `ref` (niveau actuel
+// `niv`), ou null si elle est au max (CONFIG.etabli)
+export function prixNiveau(cfg, ref, niv) {
+  const E = cfg.etabli;
+  if (niv >= E.max) return null;
+  return Math.round(E.prix[niv - 1] * (1 + E.parRang * Math.max(0, (cfg.armes[ref].rang ?? 1) - 1)));
+}
+
+// L'arme en main monte d'un niveau (si l'équipe a de quoi payer) ; son
+// chargeur est rempli à la nouvelle taille
+function ameliorer(m, M) {
+  const a = m.arme;
+  const o = m.mallette.objets.find((p) => p.sorte === 'arme' && p.ref === a.choix);
+  const niv = o?.niveau ?? 1;
+  const prix = o && m.essai == null ? prixNiveau(m.cfg, o.ref, niv) : null;
+  if (prix == null || m.argent < prix) {
+    M.refus = 1;
+    return 'refus';
+  }
+  m.argent -= prix;
+  o.niveau = niv + 1;
+  a.chargeurs[a.choix] = statsArme(m, a.choix).chargeur;
+  a.recharge = 0;
+  M.change = 1;
+  const j = m.joueur;
+  nombre(m, j.x, j.y - 34, `${m.cfg.armes[o.ref].nom} NIV ${o.niveau}`, '#f4d58d');
+  for (let k = 0; k < 20; k++) {
+    const ang = Math.random() * Math.PI * 2;
+    const v = 30 + Math.random() * 60;
+    particule(m, { x: M.x + (Math.random() - 0.5) * 30, y: M.y - 22, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 40, vie: 0.5, couleur: k % 3 ? '#f4d58d' : '#ffffff', gravite: 120, frein: 2 });
+  }
+  m.secousse = Math.max(m.secousse, 2);
+  return 'achat';
 }
 
 // Chaque image (après majSalle) : animations des meubles (une fois), puis
@@ -355,6 +402,7 @@ export function interagir(m) {
   if (M.sorte === 'carton') return ouvrirCarton(m, M);
   if (M.sorte === 'comptoir') return acheter(m, M);
   if (M.sorte === 'repos') return reposer(m, M);
+  if (M.sorte === 'etabli') return ameliorer(m, M);
   if (M.sorte === 'presentoir') {
     if (m.essai === M.ref) {
       m.essai = null; // reposée (majArme reprend une arme de la mallette)

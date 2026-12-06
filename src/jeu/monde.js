@@ -11,6 +11,7 @@ import { majSalle } from './etage.js';
 import { entrerPlanque, majMeubles } from './planque.js';
 import { murEn } from './forme.js';
 import { boiteCarton, toucherCarton } from './carton.js';
+import { couvertureEn } from './couverture.js';
 import { armesDe } from './mallette.js';
 import { majArgent } from './argent.js';
 import { creerFiche, contexte, pourChaque, majATerre } from './joueurs.js';
@@ -51,6 +52,8 @@ export function creerMonde(cfg) {
     billets: [], // billets au sol, lâchés par les ennemis
     recoil: null,
     armesVues: new Set(), // armes déjà posées dans un trésor de la partie
+    atouts: {}, // atouts de l'équipe (jeu/atouts.js) : { ref: nombre }
+    flaques: [], // flaques toxiques des élites (jeu/ennemis.js)
     // Du joueur courant (jeu/joueurs.js) : chance (effet du dé en cours),
     // charge (jauge du dé), aPortee (objet au sol qu'on peut prendre),
     // interactif (meuble à portée), essai (arme d'un présentoir), descente
@@ -165,7 +168,7 @@ function majBalle(m, b, dt) {
       if (b.fini) break;
       // Meubles du bureau (planque) : la balle s'y écrase
       for (const K of m.salle.descr?.meubles ?? []) {
-        if (K.sorte !== 'decor' && K.sorte !== 'repos') continue;
+        if (K.sorte !== 'decor' && K.sorte !== 'repos' && K.sorte !== 'etabli') continue;
         const [x0, y0, x1, y1] = K.corps;
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           for (let i = 0; i < 4; i++) {
@@ -179,18 +182,46 @@ function majBalle(m, b, dt) {
       }
       if (b.fini) break;
       for (const e of m.ennemis) {
-        if (!ennemiTouchable(e)) continue;
+        if (!ennemiTouchable(e) || b.touches?.includes(e.id)) continue;
         const C = gabarit(m.cfg, e).corps;
         if (b.x >= e.x + C[0] && b.x < e.x + C[0] + C[2] && b.y >= e.y + C[1] && b.y < e.y + C[1] + C[3]) {
-          toucherEnnemi(m, e, b.degats, b.vx, b.vy);
-          b.fini = true;
+          const passe = toucherEnnemi(m, e, b.degats, b.vx, b.vy, { couleur: b.crit ? '#ffd23f' : undefined, froid: b.froid });
+          // Perforant (atout) : elle traverse, un peu affaiblie
+          if (passe && b.perce > 0) {
+            b.perce--;
+            b.touches.push(e.id);
+            b.degats = Math.max(1, Math.round(b.degats * 0.75));
+          } else b.fini = true;
           break;
         }
       }
       if (b.fini) break;
       // Murs de la salle : l'ombre de la balle (8 px plus bas) les touche
-      const dedans = b.x >= 0 && b.x < W && b.y + 8 >= 0 && b.y + 8 < H;
-      if (b.x < 0 || b.x > W || b.y < haut || b.y > H || (dedans && murEn(m, b.x, b.y + 8))) {
+      const contre = (x, y) => x < 0 || x > W || y < haut || y > H || (x >= 0 && x < W && y + 8 >= 0 && y + 8 < H && murEn(m, x, y + 8));
+      if (contre(b.x, b.y) && b.rebonds > 0) {
+        // Ricochet (atout) : elle repart du dernier point libre, de l'autre côté
+        const px = b.x - (b.vx * dt) / PAS;
+        const py = b.y - (b.vy * dt) / PAS;
+        const parX = contre(b.x, py);
+        const parY = contre(px, b.y);
+        if (parX || !parY) b.vx = -b.vx;
+        if (parY || !parX) b.vy = -b.vy;
+        b.x = px;
+        b.y = py;
+        b.angle = Math.atan2(b.vy, b.vx);
+        b.rebonds--;
+        b.touches = [];
+        etincelles(m, b.x, b.y, b.angle, ['#6fd3ff', '#ffffff'], 3);
+        continue;
+      }
+      // Couverture (jeu/couverture.js) : la balle crève le carton
+      const K = contre(b.x, b.y) && couvertureEn(m, b.x, b.y + 8);
+      if (K && K.etat === 'ferme') {
+        toucherCarton(m, K, b.degats, b.vx);
+        b.fini = true;
+        break;
+      }
+      if (contre(b.x, b.y)) {
         b.fini = true;
         m.evenements.push({ type: 'mur' });
         etincelles(m, Math.max(0, Math.min(W, b.x)), Math.max(haut, Math.min(H, b.y)), b.angle + Math.PI, ['#ffffff', '#d8d0e0', '#9a90a8']);

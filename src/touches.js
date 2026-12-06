@@ -17,10 +17,11 @@ export const ACTIONS = [
   { id: 'de', nom: 'LANCER LE DÉ', defaut: ['KeyF', null] },
   { id: 'mallette', nom: 'MALLETTE', defaut: ['Tab', 'KeyI'] }, // (prend aussi l'objet à portée)
   { id: 'soin', nom: 'SE SOIGNER', defaut: ['KeyC', null] }, // (un soin de la mallette, sans l'ouvrir)
+  { id: 'carte', nom: 'CARTE', defaut: ['Semicolon', null] }, // (la carte de l'étage : voyage rapide ; M en AZERTY)
 ];
 
 // Touches réservées (pause, aide, réglages) : on ne peut pas les attribuer.
-export const RESERVEES = new Set(['Escape', 'KeyP', 'F1', 'F2', 'KeyH', 'KeyM', 'KeyN', 'NumpadAdd', 'NumpadSubtract', 'Numpad0', 'Equal', 'Minus', 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9']);
+export const RESERVEES = new Set(['Escape', 'KeyP', 'F1', 'F2', 'KeyH', 'KeyN', 'NumpadAdd', 'NumpadSubtract', 'Numpad0', 'Equal', 'Minus', 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9']);
 
 const CLE = 'roguelike-salles-touches';
 

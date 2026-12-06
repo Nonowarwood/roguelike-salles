@@ -44,6 +44,7 @@ MODELES = {
     'arcade': ('arcade_cabinet_2', 2.8, {'lacet': 1}),
     'aquarium': ('aquarium', 1.9, {}),
     'liasses': ('money_bundle', 0.7, {'lacet': 1, 'sature': 1.15}),
+    'etabli': ('wooden_desk', 1.7, {}),  # (l'établi : on y améliore ses armes)
 }
 
 

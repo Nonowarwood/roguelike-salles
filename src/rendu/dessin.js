@@ -12,16 +12,18 @@ import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
 import { bonusChance } from '../jeu/de.js';
 import { ennemiPrevient, gabarit } from '../jeu/ennemis.js';
+import { murEn } from '../jeu/forme.js';
 import { creerRenduPortes, imageBulle } from './portes.js';
 import { dessinerMinimap } from './minimap.js';
 import { creerLumiere, MAX_LUMIERES } from './lumiere.js';
-import { armesDe, fiche, accessoiresArme, statsArme } from '../jeu/mallette.js';
+import { armesDe, fiche, accessoiresArme, statsArme, niveauArme } from '../jeu/mallette.js';
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
 import { cadreProjete } from './projection.js';
 import { creerEtatVide } from './vide.js';
 import { plancheAvecPieces, ALLONGE_SILENCIEUX } from './pieces-arme.js';
 import { avecPieces } from './mallette.js';
 import { creerRenduPlanque } from './planque.js';
+import { creerRenduAtouts } from './atouts.js';
 import { creerRenduBureau } from './bureau.js';
 import { contexte, champ } from '../jeu/joueurs.js';
 
@@ -59,6 +61,7 @@ export function creerRendu(toile, cfg, img) {
   const portes = creerRenduPortes(ctx, img.cle);
   const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
   const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i), bureau); // meubles (jeu/planque.js)
+  const atouts = creerRenduAtouts(cfg, img.cartes); // cartes d'atout (jeu/atouts.js)
   let sol = null;
 
   // Lumière et post-traitement (lumiere.js, CONFIG.lumiere et CONFIG.post)
@@ -394,6 +397,28 @@ export function creerRendu(toile, cfg, img) {
       ctx.globalAlpha = 1;
       if (u < 0.5 || Math.floor(e.t * 20) % 2) return;
     }
+    signesAuSol(m, e, E);
+    // Bandit manchot : la machine à sous de la planque, en 3D
+    if (E.modele) {
+      const previent = ennemiPrevient(m, e);
+      const blanc = e.etat === 'apparait' || e.flash > 0 || (previent && Math.floor(m.temps * 14) % 2 === 0);
+      if (e.etat === 'meurt') ctx.globalAlpha = Math.max(0, 1 - e.t / 0.9);
+      const tremble = previent ? Math.round(Math.sin(m.temps * 60) * 1.2) : 0;
+      const R = planque.imageMeuble(E.modele, { flash: blanc ? 1 : 0, echelle: e.taille ?? 1 });
+      const x = Math.round(e.x - R.ox) + tremble;
+      const y = Math.round(e.y - R.oy);
+      if (e.elite) {
+        const rouge = silhouetteCouleur(R.image, cfg.ennemis.elite.couleur);
+        const a = ctx.globalAlpha;
+        ctx.globalAlpha = a * (0.75 + 0.25 * Math.sin(m.temps * 8));
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(rouge, x + dx, y + dy);
+        ctx.globalAlpha = a;
+      }
+      ctx.drawImage(R.image, x, y);
+      ctx.globalAlpha = 1;
+      signesEnHaut(m, e, E);
+      return;
+    }
     let nom = 'marche';
     let f = 0;
     if (e.etat === 'meurt' && P.mort) {
@@ -416,7 +441,9 @@ export function creerRendu(toile, cfg, img) {
     // Blanc : touché (ou qui apparaît, ou qui meurt). Le préavis du boss
     // clignote aussi ; celui des tireurs est une bulle qui gonfle (plus bas).
     const previent = ennemiPrevient(m, e);
-    const blanc = e.etat === 'apparait' || e.flash > 0 || ((e.b || e.chef) && previent && Math.floor(m.temps * 14) % 2 === 0) || (e.etat === 'meurt' && !P.mort && Math.floor(e.t * 16) % 2 === 0);
+    const clignote = e.b || e.chef || E.frappe || E.explosion || E.laser; // (préavis : il clignote en blanc ; la bombe, de plus en plus vite)
+    const vitesseClignote = E.explosion && e.meche != null ? 10 + 30 * (1 - e.meche / E.explosion.meche) : 14;
+    const blanc = e.etat === 'apparait' || e.flash > 0 || (clignote && previent && Math.floor(m.temps * vitesseClignote) % 2 === 0) || (e.etat === 'meurt' && !P.mort && Math.floor(e.t * 16) % 2 === 0);
     if (e.etat === 'meurt' && !P.mort) ctx.globalAlpha = Math.max(0, 1 - e.t / 0.9);
     if (e.etat === 'meurt' && P.mort) ctx.globalAlpha = Math.max(0, Math.min(1, (P.mort.images / P.mort.fps + 0.25 - e.t) / 0.25));
     const vise = (e.b?.attaque === 'ruee' && e.b.sous === 'vise') || e.ch?.phase === 'vise';
@@ -468,6 +495,142 @@ export function creerRendu(toile, cfg, img) {
       const b = imageBulle(r, cfg.bulles.couleur, cfg.bulles.coeur);
       ctx.drawImage(b, Math.round(e.x - b.width / 2) + tremble, Math.round(e.y + E.corps[1] - b.height / 2 + 1));
     }
+    signesEnHaut(m, e, E);
+  }
+
+  // Silhouette d'une image dans une couleur (gardée)
+  const silhouettes = new Map();
+  function silhouetteCouleur(im, couleur) {
+    const cle = couleur;
+    let parIm = silhouettes.get(im);
+    if (!parIm) silhouettes.set(im, (parIm = new Map()));
+    if (parIm.has(cle)) return parIm.get(cle);
+    const c = document.createElement('canvas');
+    c.width = im.width;
+    c.height = im.height;
+    const g = c.getContext('2d');
+    g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = couleur;
+    g.fillRect(0, 0, c.width, c.height);
+    parIm.set(cle, c);
+    return c;
+  }
+
+  // Sous l'ennemi (au sol, avant lui) : le cercle de frappe du golem, qui grandit
+  function signesAuSol(m, e, E) {
+    if (e.etat !== 'actif') return;
+    if (e.frappe?.phase === 'prepare') {
+      const F = E.frappe;
+      const k = e.taille ?? 1;
+      const u = 1 - Math.max(0, e.frappe.t) / F.preavis;
+      const r = F.rayon * k;
+      ctx.fillStyle = '#e0566c';
+      for (const [rr, alpha] of [[r, 0.55], [r * u, 0.95]]) {
+        ctx.globalAlpha = alpha;
+        const n = Math.max(12, Math.round(rr * 0.9));
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          ctx.fillRect(Math.round(e.x + Math.cos(a) * rr), Math.round(e.y + Math.sin(a) * rr * 0.77), 1, 1);
+        }
+      }
+      ctx.globalAlpha = 0.18 * u;
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y, r * u, r * u * 0.77, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Au-dessus de l'ennemi : laser du tireur, lien du soigneur, bouclier du
+  // garde, bulle et nom de l'affixe d'une élite
+  function signesEnHaut(m, e, E) {
+    if (e.etat !== 'actif') return;
+    const G = gabarit(cfg, e);
+    // Tireur : le laser jusqu'au premier mur (il suit, puis se fige et clignote)
+    const l = e.laser;
+    if (l && (l.phase === 'vise' || l.phase === 'fige')) {
+      const x0 = e.x + Math.cos(l.angle) * 8;
+      const y0 = e.y + G.corps[1] * 0.6 + Math.sin(l.angle) * 8;
+      let d = 0;
+      const dans = (x, y) => x > 0 && y > 0 && x < m.salle.W && y < m.salle.H; // (pas à travers une porte)
+      while (d < 420 && dans(x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d) && !murEn(m, x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d + 8)) d += 3;
+      if (l.phase === 'vise' || Math.floor(m.temps * 24) % 2 === 0) {
+        ctx.globalAlpha = l.phase === 'vise' ? 0.55 : 1;
+        dessinerLaser(x0, y0, x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d, m.temps);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Soigneur : un trait vert jusqu'à celui qu'il soigne
+    if (e.lien && e.lien.t > 0) {
+      const c = m.ennemis.find((o) => o.id === e.lien.id);
+      if (c) {
+        const x0 = e.x;
+        const y0 = e.y - 14;
+        const x1 = c.x;
+        const y1 = c.y + gabarit(cfg, c).corps[1] / 2;
+        const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 3));
+        ctx.globalAlpha = Math.min(1, e.lien.t * 4);
+        for (let i = 0; i <= n; i++) {
+          ctx.fillStyle = (i + Math.floor(m.temps * 20)) % 3 ? '#3dff7f' : '#ffffff';
+          ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Garde : l'arc doré de son bouclier, du côté où il regarde
+    if (e.garde != null) {
+      ctx.fillStyle = '#f4d58d';
+      ctx.globalAlpha = 0.85;
+      const cy = e.y + G.corps[1] * 0.45;
+      for (let i = -5; i <= 5; i++) {
+        const a = e.garde + (i / 5) * E.bouclier.arc * 0.7;
+        ctx.fillRect(Math.round(e.x + Math.cos(a) * 13), Math.round(cy + Math.sin(a) * 9), 1, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // Élite : bulle du bouclier, nom de l'affixe
+    if (e.bulle > 0) {
+      const r = Math.max(G.corps[2], -G.corps[1]) * 0.62;
+      const cy = e.y + G.corps[1] / 2;
+      ctx.fillStyle = cfg.ennemis.elite.affixes.bouclier.couleur;
+      ctx.globalAlpha = 0.35 + 0.5 * (e.bulle / e.bulleMax);
+      const n = Math.round(r * 4);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + m.temps;
+        if (i % 4 === 3) continue;
+        ctx.fillRect(Math.round(e.x + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (e.affixe && !e.chef) {
+      const Af = cfg.ennemis.elite.affixes[e.affixe];
+      const t = texteNet(Af.nom, Af.couleur ?? '#ff6b75', '#0a070d', 'hud');
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(t, Math.round(e.x - t.width / 2), Math.round(e.y + G.corps[1] - t.height - 4));
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Flaques toxiques des élites (au sol)
+  function dessinerFlaques(m) {
+    const C = cfg.ennemis.elite.affixes.toxique.couleur;
+    for (const f of m.flaques ?? []) {
+      const u = Math.min(1, f.t / 0.3) * Math.min(1, (f.duree - f.t) / 0.6);
+      ctx.globalAlpha = 0.45 * u;
+      ctx.fillStyle = C;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(f.x), Math.round(f.y), f.r, f.r * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.8 * u;
+      ctx.fillStyle = '#d8ff9a';
+      const n = 3;
+      for (let i = 0; i < n; i++) {
+        const a = f.t * 1.5 + i * 2.1;
+        ctx.fillRect(Math.round(f.x + Math.cos(a) * f.r * 0.5), Math.round(f.y + Math.sin(a) * f.r * 0.3), 1, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   function ombre(x, y, l, h, alpha = 1) {
@@ -542,6 +705,7 @@ export function creerRendu(toile, cfg, img) {
     for (const p of m.salle.portes ?? []) portes.dessinerPorte(p, m.temps);
     planque.dessinerSol(m); // tapis, ligne de tir, trappe
 
+    dessinerFlaques(m);
     // Ombres
     for (const mq of m.mannequins) {
       ombreMannequin(m, mq);
@@ -572,7 +736,7 @@ export function creerRendu(toile, cfg, img) {
 
     // Personnages et fumées, triés par leurs pieds (une fumée passe derrière
     // ce qui est posé à la même hauteur)
-    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y, f: () => (BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
+    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y + (o.sorte === 'atout' && m.aPortee === o ? 0.5 : 0), f: () => (o.sorte === 'atout' ? dessinerAtout(m, o) : BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
     scene.sort((p, q) => p.y - q.y);
     // Héros à terre : couché sur le côté, il clignote doucement
     function dessinerATerre(P) {
@@ -744,6 +908,7 @@ export function creerRendu(toile, cfg, img) {
     dessinerMunitions(m, a, L, Hh);
     dessinerVie(m);
     dessinerArgent(m);
+    dessinerAtoutsHud(m);
     if (!m.etage.planque) dessinerMinimap(ctx, m, L, 22, m.temps);
     dessinerSalle(m, L, Hh);
     if (options.fps) texte(`${options.fps} i/s`, L - 24, 10, '#9a90a8');
@@ -1012,6 +1177,50 @@ export function creerRendu(toile, cfg, img) {
       ctx.fillRect(px, y + 1, 1, Math.max(2, im.height - 3));
     }
   }
+  // Carte d'atout : elle flotte en tournant doucement (elle s'amincit de
+  // profil), un halo de sa couleur au sol ; cernée de vert à portée
+  function dessinerAtout(m, o) {
+    const C = cfg.atouts.liste[o.ref].couleur;
+    // À portée, on la « prend en main » : elle grandit (×2, pleine
+    // résolution) en 0,15 s, et rapetisse quand on s'éloigne
+    const dt = Math.max(0, Math.min(0.1, m.temps - (o.vu ?? m.temps)));
+    o.vu = m.temps;
+    o.gros = Math.max(0, Math.min(1, (o.gros ?? 0) + (m.aPortee === o ? dt : -dt) / 0.15));
+    const u = o.gros * o.gros * (3 - 2 * o.gros);
+    const petite = atouts.carte(o.ref);
+    const im = u > 0 ? atouts.grande(o.ref) : petite;
+    const lh = Math.round(petite.width + (im.width - petite.width) * u);
+    const hh = Math.round(petite.height + (im.height - petite.height) * u);
+    const z = 7 + Math.round(Math.sin(o.t * 2.4) * 2 + (o.haut ?? 0));
+    ctx.globalAlpha = 0.35 + 0.1 * Math.sin(o.t * 3);
+    ctx.fillStyle = C;
+    ctx.beginPath();
+    ctx.ellipse(o.x, o.y + 1, 10, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#0a070d';
+    ctx.fillRect(Math.round(o.x - 5), Math.round(o.y), 10, 2);
+    ctx.globalAlpha = 1;
+    // Face visible, qui se balance ; toutes les 4 s, un tour complet (on voit son dos)
+    const cycle = (o.t + (o.ref.length % 4)) % 4;
+    const tour = cycle < 0.7 ? Math.cos((cycle / 0.7) * Math.PI * 2) : 0.86 + 0.14 * Math.cos(o.t * 2.2);
+    const l = Math.max(2, Math.round(lh * (0.35 + 0.65 * Math.abs(tour))));
+    const x = Math.round(o.x - l / 2);
+    const y = Math.round(o.y - z - hh - 6 * u);
+    const face = tour > 0 ? im : atouts.dos(u > 0);
+    if (m.aPortee === o) {
+      const vert = silhouetteVerte(face);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(vert, x + dx, y + dy, l, hh);
+    } else {
+      // (contour noir puis blanc, comme les autres sprites du jeu)
+      const blanc = silhouetteCouleur(face, '#ffffff');
+      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.drawImage(blanc, x + dx, y + dy, l, hh);
+      const noir = silhouetteCouleur(face, '#0a070d');
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(noir, x + dx, y + dy, l, hh);
+    }
+    ctx.drawImage(face, x, y, l, hh);
+  }
+
   // Soin en 3D, vraiment posé au sol (il ne flotte pas) ; cerné de vert à portée
   function dessinerSoin3D(m, o) {
     const R = img.soins3d.sol(o.ref);
@@ -1046,6 +1255,7 @@ export function creerRendu(toile, cfg, img) {
   }
   // Au-dessus de l'objet à portée : sa touche, PRENDRE, et son nom
   function dessinerInvite(m, o, cle) {
+    if (o.sorte === 'atout') return inviteAtout(m, o, cle);
     const F = o.sorte === 'arme' || o.sorte === 'soin' || o.sorte === 'accessoire' ? fiche(cfg, o) : null;
     if (!F) return;
     const t = texteNet('PRENDRE', HUD.vert, HUD.ombre, 'hud');
@@ -1056,6 +1266,45 @@ export function creerRendu(toile, cfg, img) {
     if (cle) ctx.drawImage(cle, x, y);
     ctx.drawImage(t, x + lc, y + Math.round(((cle ? cle.height : t.height) - t.height) / 2));
     ctx.drawImage(n, Math.round(o.x - n.width / 2), y + Math.max(t.height, cle ? cle.height : 0) + 2);
+  }
+
+  // Carte d'atout à portée : [touche] PRENDRE, son nom (et son niveau), ce qu'elle fait
+  function inviteAtout(m, o, cle) {
+    const A = cfg.atouts.liste[o.ref];
+    const n = m.atouts?.[o.ref] ?? 0;
+    const t = texteNet('PRENDRE', HUD.vert, HUD.ombre, 'hud');
+    const nom = texteNet(A.max > 1 ? `${A.nom}  ${n + 1}/${A.max}` : A.nom, A.couleur, HUD.ombre, 'hud');
+    const desc = texteNet(A.desc.toUpperCase(), HUD.texte, HUD.ombre, 'hud');
+    const lc = cle ? cle.width + 3 : 0;
+    const h1 = Math.max(t.height, cle ? cle.height : 0);
+    const bas = Math.round(o.y - 7 - 64 - 12); // (au-dessus de la carte en grand)
+    const y = bas - h1 - nom.height - desc.height - 6;
+    const x = Math.round(o.x - (lc + t.width) / 2);
+    // (fond sombre derrière le texte : on doit pouvoir le lire en combat)
+    const L = Math.max(lc + t.width, nom.width, desc.width) + 6;
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = '#0a070d';
+    ctx.fillRect(Math.round(o.x - L / 2), y - 3, L, bas - y + 4);
+    ctx.globalAlpha = 1;
+    if (cle) ctx.drawImage(cle, x, y);
+    ctx.drawImage(t, x + lc, y + Math.round((h1 - t.height) / 2));
+    ctx.drawImage(nom, Math.round(o.x - nom.width / 2), y + h1 + 2);
+    ctx.drawImage(desc, Math.round(o.x - desc.width / 2), y + h1 + nom.height + 4);
+  }
+
+  // Atouts de l'équipe, en mini-cartes sous l'argent (leur nombre s'il y en a plusieurs)
+  function dessinerAtoutsHud(m) {
+    const liste = Object.entries(m.atouts ?? {}).filter(([, n]) => n > 0);
+    if (!liste.length) return;
+    const Q = vieHud.place;
+    let x = Q.x;
+    const y = Q.y + 38;
+    for (const [ref, n] of liste) {
+      const im = atouts.mini(ref);
+      ctx.drawImage(im, x, y);
+      if (n > 1) ctx.drawImage(texteNet(String(n), HUD.texte, HUD.ombre, 'hud'), x + im.width - 3, y + im.height - 5);
+      x += im.width + 2;
+    }
   }
 
   // Icône d'une arme : son dessin sans les mains (CONFIG.armes[i].icone), ou à
@@ -1133,7 +1382,8 @@ export function creerRendu(toile, cfg, img) {
 
     // Textes
     const num = m.essai === a.choix ? texteNet('ESSAI', HUD.or, HUD.ombre, 'hud') : texteNet(String(portees.indexOf(a.choix) + 1), HUD.vert, HUD.ombre, 'hud'); // (arme d'un présentoir de la planque)
-    const nom = texteNet(A.nom, HUD.texte, HUD.ombre, 'hud');
+    const niv = niveauArme(m, a.choix); // (l'établi : NIV 2, 3…)
+    const nom = texteNet(niv > 1 ? `${A.nom} +${niv - 1}` : A.nom, niv > 1 ? HUD.or : HUD.texte, HUD.ombre, 'hud');
     const rel = texteNet('RELOAD', HUD.vert, HUD.ombre, 'hud');
     const vu = enRecharge ? Math.floor(prog * A.chargeur) : balles;
     const gros = infini ? texteNet('INF', HUD.or, HUD.ombre, 'codec') : texteNet(deux(vu), peu ? (clign ? HUD.rouge : '#c23746') : enRecharge ? HUD.terne : HUD.texte, HUD.ombre, 'munitions');

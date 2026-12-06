@@ -8,6 +8,7 @@
 // vidée : ils viennent tous seuls, de n'importe où.
 
 import { pourChaque } from './joueurs.js';
+import { avecAvidite } from './atouts.js';
 
 // Ce que vaut un ennemi de sorte `sorte` (élite ou non) à l'étage `etage` :
 // la partie entière, plus 1 $ avec la chance de ce qui reste (1,3 : 1 $, ou
@@ -22,6 +23,7 @@ export function valeurEnnemi(cfg, e, etage = 1) {
 // billets (sinon des billets de CONFIG.argent.billet, 12 au plus), `force` :
 // jaillis plus loin
 export function lacherArgent(m, x, y, montant, nombre = null, force = 1) {
+  montant = avecAvidite(m, montant); // (atout)
   if (montant <= 0) return;
   const n = nombre ? Math.max(1, Math.min(nombre, montant)) : Math.max(1, Math.min(12, Math.ceil(montant / m.cfg.argent.billet)));
   const B = Math.ceil(montant / n);

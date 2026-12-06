@@ -21,7 +21,10 @@
 //   avec une niche vers chaque porte de côté ;
 // - croix : les quatre coins en moins ;
 // - anneau : un gros bloc au milieu ;
-// - piliers : quatre piliers.
+// - piliers : quatre piliers ;
+// - blocs : deux blocs en quinconce ;
+// - mur : un long mur en travers du milieu.
+// Des piles de cartons (jeu/couverture.js) s'y ajoutent ensuite.
 //
 // salle.masque = { nx, ny, T, forme, trou, sol: Uint8Array (1 = sol), murs: [[c0, r0, c1, r1]…] }
 
@@ -65,6 +68,19 @@ const FORMES = {
     const c0 = mx - Math.floor(l / 2);
     const r0 = my - Math.floor(h / 2);
     return [[c0, r0, c0 + l - 1, r0 + h - 1]];
+  },
+  // blocs : deux blocs en quinconce (sur une diagonale ou l'autre)
+  blocs: (p, nx, ny) => {
+    const l = Math.round(nx * 0.2);
+    const h = Math.max(6, Math.round(ny * 0.27));
+    const c = Math.round(nx * 0.2);
+    const r = Math.round(ny * 0.2);
+    return Math.random() < 0.5 ? [[c, r, c + l - 1, r + h - 1], [nx - c - l, ny - r - h, nx - c - 1, ny - r - 1]] : [[nx - c - l, r, nx - c - 1, r + h - 1], [c, ny - r - h, c + l - 1, ny - r - 1]];
+  },
+  // mur : un long mur en travers du milieu, qu'on contourne par les bouts
+  mur: (p, nx, ny, mx, my) => {
+    const l = Math.round(nx * 0.5);
+    return [[mx - Math.floor(l / 2), my - 3, mx - Math.floor(l / 2) + l - 1, my + 2]];
   },
   piliers: (p, nx, ny) => {
     const c = Math.round(nx * 0.2);

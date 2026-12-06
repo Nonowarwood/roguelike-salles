@@ -100,7 +100,7 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
     const couches = tuiles[k];
     // Case de mur (forme de la salle) : couleur du fond, ni herbe ni touffe ;
     // laissée vide si c'est du dehors (on y voit le vide)
-    if (masque && masque.sol[j * nx + i] !== 1) {
+    if (masque && masque.sol[j * nx + i] === 0) { // (2 : un obstacle posé sur le sol)
       if (horsSalle[j * nx + i]) continue;
       g.fillStyle = fondCouleur;
       g.fillRect(i * T, j * T, T, T);
@@ -109,7 +109,7 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
     for (const [col, lig] of couches) g.drawImage(planche, col * T, lig * T, T, T, i * T, j * T, T, T);
     // Touffe semée sur l'herbe unie (pas trop près des murs : elle déborderait dessus).
     const niv = sol.niveauPlein(couches);
-    if (!niv || j === 0 || (masque && masque.sol[(j - 1) * nx + i] !== 1)) continue;
+    if (!niv || j === 0 || (masque && masque.sol[(j - 1) * nx + i] === 0)) continue;
     const I = gi + i;
     const J = gj + j;
     const niveau = s.niveaux[niv - 1];

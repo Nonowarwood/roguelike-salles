@@ -1231,7 +1231,24 @@ export const CONFIG = {
     // Élites : un ennemi ordinaire sur ~12 à l’étage 1 (+4 points par étage,
     // 35 % au plus), liseré rouge, plus solide et plus vif ; la bouteille
     // élite lance toujours un éventail (de 5 bulles dès l'étage 2).
-    elite: { chance: 0.08, parEtage: 0.04, max: 0.35, pv: 2.5, vitesse: 1.3, tir: 0.75, couleur: '#ff2e4c' },
+    elite: {
+      chance: 0.08, parEtage: 0.04, max: 0.35, pv: 2.5, vitesse: 1.3, tir: 0.75, couleur: '#ff2e4c',
+      // Affixes (jeu/ennemis.js) : à partir de l'étage `etage`, une élite en
+      // porte un au hasard (son nom flotte au-dessus d'elle).
+      // - bouclier : une bulle qui encaisse `part` de ses PV avant elle ;
+      // - scission : morte, elle se coupe en `nombre` petites copies (`pv` ×, `taille` ×) ;
+      // - toxique : elle laisse des flaques (`cadence` s, `rayon` px, `duree` s) qui blessent ;
+      // - rage : sous `seuil` de ses PV, plus vive (`vitesse` ×) et tire plus (`tir` ×) ;
+      // - martyre : morte, elle lâche un anneau de `bulles` bulles.
+      affixes: {
+        etage: 2,
+        bouclier: { nom: 'BOUCLIER', part: 0.6, couleur: '#6fd3ff' },
+        scission: { nom: 'SCISSION', nombre: 2, pv: 0.35, taille: 0.75 },
+        toxique: { nom: 'TOXIQUE', cadence: 0.45, rayon: 13, duree: 3.2, couleur: '#9be35a' },
+        rage: { nom: 'RAGE', seuil: 0.5, vitesse: 1.45, tir: 0.55 },
+        martyre: { nom: 'MARTYRE', bulles: 10, vitesse: 80 },
+      },
+    },
     jeton: {
       nom: 'Jeton', pv: 18, vitesse: 74, contact: 1, rayon: 7, corps: [-11, -28, 22, 28], case: 32, pied: [16, 31],
       planches: { marche: { image: '/sprites/casino/Enemies/Poker_Chip/Poker_Chip_Chase.png', images: 8, fps: 12 }, mort: { image: '/sprites/casino/Enemies/Poker_Chip/Poker_Chip_Death.png', images: 5, fps: 12 } },
@@ -1245,7 +1262,7 @@ export const CONFIG = {
       eclats: ['#7dd35a', '#3f8f3a', '#ffffff', '#b5562c'],
     },
     // Ennemis repris de « Moutons de poussière » (même comportement, adapté
-    // aux salles), à partir de l'étage 2 (`etage.nouveaux`). `regard` : sens
+    // aux salles), à partir de l'étage 2 (`etage.bestiaire`). `regard` : sens
     // où regarde le sprite (1 : droite, −1 : gauche), retourné selon sa marche ;
     // `contour` : liseré d'un pixel ajouté au chargement (celui du jeu).
     // Le zombie cracheur garde ses distances, tourne autour du héros et crache.
@@ -1272,6 +1289,72 @@ export const CONFIG = {
       spectre: { visible: 3, cache: 1.4, elan: 1.5, ondule: 0.45, frequence: 2.2, min: 0.28 },
       planches: { marche: { image: '/sprites/fantome/marche.png', images: 6, fps: 12.5 } },
       eclats: ['#cbdbfc', '#8f9fd8', '#ffffff'],
+    },
+    // Nouveaux venus de décembre 2026. Leurs planches sont des placeholders
+    // dessinés par scripts/placeholders-ennemis.py, en attendant de vrais sprites.
+    // Rat (essaim) : il arrive en bande de `bande` (+1 tous les 2 étages),
+    // fonce en zigzag ; fragile mais nombreux.
+    rat: {
+      contour: '#ffffff', nom: 'Rat', pv: 7, vitesse: 96, contact: 1, rayon: 5, corps: [-10, -10, 20, 10], case: 24, pied: [12, 19], regard: -1,
+      bande: 4, zigzag: 0.55,
+      planches: { marche: { image: '/sprites/rat/marche.png', images: 4, fps: 14 } },
+      eclats: ['#8a4b3c', '#c98a74', '#ffffff'],
+    },
+    // Garde (chevalier écarlate) : son bouclier arrête les balles qui
+    // arrivent de face (dans `arc` rad de part et d'autre) ; il se tourne
+    // vers le héros à `tourne` rad/s seulement : on le contourne (roulade).
+    garde: {
+      contour: '#ffffff', nom: 'Garde', pv: 30, vitesse: 42, contact: 1, rayon: 7, corps: [-6, -30, 13, 30], case: 36, pied: [19, 35], regard: 1,
+      bouclier: { arc: 0.95, tourne: 1.05 }, // (arc : demi-angle couvert ; tourne : rad/s, assez lent pour le contourner)
+      planches: { marche: { image: '/sprites/garde/marche.png', images: 4, fps: 7 } },
+      eclats: ['#c23a2c', '#f0c060', '#ffffff'],
+    },
+    // Golem (costaud) : lent et très solide, à peine repoussé. Près du héros
+    // il s'arrête, un cercle rouge grandit au sol (`preavis` s), puis il
+    // frappe le sol : ceux dans `rayon` px sont blessés, et un anneau de
+    // `bulles` bulles part de lui.
+    golem: {
+      contour: '#ffffff', nom: 'Golem', pv: 130, vitesse: 30, contact: 1, rayon: 13, corps: [-19, -44, 38, 44], case: 56, pied: [27, 54], regard: 1, lourd: true,
+      frappe: { portee: 62, preavis: 0.85, rayon: 44, bulles: 14, vitesse: 90, recharge: 2.8 },
+      planches: { marche: { image: '/sprites/golem/marche.png', images: 4, fps: 5 } },
+      eclats: ['#6b3a2e', '#a0583f', '#d9b8a0'],
+    },
+    // Tireur d'élite : il garde ses distances, s'arrête, vise (un laser rouge
+    // suit le héros pendant `vise` s, puis se fige `fige` s), et tire une
+    // seule balle très rapide.
+    tireur: {
+      contour: '#ffffff', nom: 'Tireur', pv: 24, vitesse: 50, contact: 1, rayon: 6, corps: [-5, -29, 11, 29], case: 40, pied: [17, 37], regard: 1, distance: 165,
+      laser: { recharge: 2.6, vise: 0.85, fige: 0.3, vitesse: 270, rayon: 4 },
+      planches: { marche: { image: '/sprites/tireur/marche.png', images: 4, fps: 8 } },
+      eclats: ['#b8c0cc', '#e8b040', '#ffffff'],
+    },
+    // Soigneur (soutien) : il n'attaque pas, il reste derrière les autres et, toutes
+    // les `cadence` s, soigne celui qui en a le plus besoin (`soin` de ses PV
+    // max, à `portee` px) : un trait vert les relie. À abattre en premier.
+    soigneur: {
+      contour: '#ffffff', nom: 'Soigneur', pv: 22, vitesse: 58, contact: 1, rayon: 6, corps: [-7, -22, 14, 15], case: 28, pied: [14, 27], distance: 130,
+      soutien: { cadence: 2.6, soin: 0.35, portee: 150 },
+      planches: { marche: { image: '/sprites/soigneur/marche.png', images: 4, fps: 6 } },
+      eclats: ['#e8f4ff', '#9fd0ff', '#ffffff'],
+    },
+    // Bombe (kamikaze) : elle fonce ; près d'un héros elle s'arrête, sa mèche
+    // brûle `meche` s (elle clignote et gonfle), puis elle explose : héros et
+    // ennemis dans `rayon` px sont touchés (`degats` aux ennemis). Abattue,
+    // elle explose aussitôt (ça peut servir).
+    bombe: {
+      contour: '#ffffff', nom: 'Bombe', pv: 9, vitesse: 88, contact: 0, rayon: 7, corps: [-8, -20, 16, 20], case: 24, pied: [12, 23],
+      explosion: { portee: 30, meche: 0.75, rayon: 46, degats: 30 },
+      planches: { marche: { image: '/sprites/bombe/marche.png', images: 4, fps: 10 } },
+      eclats: ['#ff4d5e', '#ffb347', '#fff3b0'],
+    },
+    // Bandit manchot (tourelle) : une machine à sous (le modèle 3D de la
+    // planque) qui ne bouge pas. Toutes les `cadence` s, ses rouleaux tournent
+    // (`preavis` s, elle clignote), puis elle tire l'un de ses motifs :
+    // anneau, spirale ou éventail visé.
+    bandit: {
+      nom: 'Bandit manchot', pv: 75, vitesse: 0, contact: 1, rayon: 10, corps: [-11, -30, 22, 30], modele: 'machineASous', fixe: true,
+      salves: { cadence: 3.2, preavis: 0.6, anneau: 12, spirale: { duree: 1.3, cadence: 0.09, bras: 3, pas: 0.32 }, eventail: { bulles: 5, angle: 0.8, fois: 3, ecart: 0.28 }, vitesse: 92, rayon: 5 },
+      eclats: ['#ff4d5e', '#f4d58d', '#ffffff', '#3dff7f'],
     },
     // Le boss de fin d'étage. Il enchaîne des attaques (préavis : il clignote),
     // marche un peu entre deux, et change de phase à 66 % et 33 % de ses PV :
@@ -1317,10 +1400,23 @@ export const CONFIG = {
     // `part` d'entre eux attendent, et entrent quand il ne reste que `seuil`
     // (une part) de la première vague. `renforts: null` : tous d'un coup.
     renforts: { des: 5, part: 0.4, seuil: 0.5 },
-    bouteilles: 0.4, // part de bouteilles parmi les ennemis
-    // À partir de l'étage `etage` : `part` des ennemis sont tirés parmi ceux
-    // de Moutons de poussière (`poids`)
-    nouveaux: { etage: 2, part: 0.55, poids: { cracheur: 1, bondisseur: 1, fantome: 0.8 } },
+    // Bestiaire : chaque sorte d'ennemi ordinaire, l'étage où elle apparaît
+    // et son poids au tirage (jeu/etage.js, sorteAuHasard). Un rat compte
+    // pour une bande entière.
+    bestiaire: {
+      jeton: { etage: 1, poids: 3 },
+      bouteille: { etage: 1, poids: 2 },
+      rat: { etage: 1, poids: 0.8 },
+      bombe: { etage: 2, poids: 0.8 },
+      cracheur: { etage: 2, poids: 1 },
+      bondisseur: { etage: 2, poids: 1 },
+      fantome: { etage: 2, poids: 0.8 },
+      garde: { etage: 3, poids: 1 },
+      tireur: { etage: 3, poids: 0.8 },
+      soigneur: { etage: 3, poids: 0.5 },
+      golem: { etage: 4, poids: 0.6 },
+      bandit: { etage: 4, poids: 0.5 },
+    },
     pvParEtage: 0.3, // les ennemis ont +30 % de PV à chaque étage
     tresors: 1, // salles au trésor par étage (une arme et un soin, cf. butin)
     // Formes des salles (jeu/forme.js) et leurs chances relatives. Le départ
@@ -1328,7 +1424,47 @@ export const CONFIG = {
     // d'anneau (leurs objets sont au milieu). Une salle d'un seul module de
     // large ou de haut, ou en L, reste « carrée » (sans blocs) ; une forme
     // qui boucherait l'une de ses portes est retirée.
-    formes: { carre: 4, L: 2, couloir: 1.5, croix: 1.5, anneau: 1, piliers: 1.5 },
+    formes: { carre: 4, L: 2, couloir: 1.5, croix: 1.5, anneau: 1, piliers: 1.5, blocs: 1.3, mur: 1 },
+    // Couvertures (jeu/couverture.js) : des piles de cartons dans les salles
+    // de combat (défi, mini-boss aussi), selon un motif tiré au sort
+    // (`motifs` : poids). `modeles` : cartons de jeu/carton.js ; `pv` ; `bulle` :
+    // dégâts d'une bulle ennemie ; `billets` : chance d'en contenir
+    // (`argent` $).
+    couverture: { motifs: { aucun: 1.2, quatre: 1, rangees: 1, murets: 0.8, centre: 1, eparpilles: 1.2 }, modeles: [6, 1, 3, 2], pv: 20, bulle: 4, billets: 0.25, argent: 4 },
+  },
+
+  // Établi (jeu/planque.js) : dans la planque et les salles de repos, il
+  // monte d'un niveau l'arme en main, jusqu'à `max`. `prix` du niveau 2, 3,
+  // 4, 5 (+`parRang` × par rang de l'arme au-dessus du 1er) ; chaque niveau
+  // gagné : `parNiveau` (+15 % de dégâts, +7 % de cadence…).
+  etabli: { max: 5, prix: [45, 75, 110, 160], parRang: 0.2, parNiveau: { degats: 0.15, cadence: 0.07, chargeur: 0.12, recharge: 0.06 } },
+
+  // Atouts (jeu/atouts.js) : des cartes à jouer posées au sol par `choix`
+  // (boss et mini-boss vaincus) ; on en prend une, les autres s'envolent.
+  // Ils valent pour toute l'équipe, comme l'argent, et se cumulent jusqu'à
+  // `max`. `couleur` : la carte et son symbole (rendu/atouts.js).
+  atouts: {
+    choix: 3,
+    critique: 2.5, // × dégâts d'un coup critique
+    liste: {
+      // carte : la carte du paquet qui le représente (rendu/atouts.js) ; 1 à 13
+      // trèfle (as → roi), 14 à 26 cœur, 27 à 39 pique, 40 à 52 carreau, ou 'joker'.
+      // Pique : les dégâts ; trèfle : les balles ; cœur : la survie ; carreau : le reste.
+      ricochet: { nom: 'RICOCHET', desc: 'Tes balles rebondissent sur les murs', max: 2, couleur: '#6fd3ff', carte: 2 },
+      perforant: { nom: 'PERFORANT', desc: 'Tes balles traversent un ennemi', max: 2, couleur: '#b48ee0', carte: 37 },
+      explosif: { nom: 'MORT EXPLOSIVE', desc: 'Les ennemis explosent en mourant', max: 2, couleur: '#ffb347', carte: 'joker' },
+      derniere: { nom: 'DERNIERE BALLE', desc: 'La derniere balle du chargeur fait x3', max: 1, couleur: '#ff4d5e', carte: 38 },
+      roulade: { nom: 'ROULADE ARMEE', desc: 'Une roulade recharge ton arme', max: 1, couleur: '#3dff7f', carte: 11 },
+      critique: { nom: 'COUP CRITIQUE', desc: '15 % de chance de faire x2,5 degats', max: 3, couleur: '#ffd23f', carte: 27 },
+      sangsue: { nom: 'SANGSUE', desc: 'Un ennemi tue sur 30 lache un coeur (20 au niveau 2)', max: 2, couleur: '#ff7aa2', carte: 14, tous: [30, 20] },
+      gachette: { nom: 'GACHETTE', desc: '+20 % de cadence de tir', max: 3, couleur: '#f1e6cf', carte: 7 },
+      calibre: { nom: 'GROS CALIBRE', desc: '+20 % de degats', max: 3, couleur: '#e0566c', carte: 39 },
+      chargeur: { nom: 'CHARGEUR XL', desc: '+35 % de balles par chargeur', max: 2, couleur: '#c9d1d9', carte: 10 },
+      eclats: { nom: 'FRAGMENTATION', desc: 'Un ennemi tue projette 3 eclats', max: 2, couleur: '#ff8a5c', carte: 8 },
+      avidite: { nom: 'AVIDITE', desc: '+40 % d argent', max: 2, couleur: '#f4d58d', carte: 52 },
+      gilet: { nom: 'GILET PARE-BALLES', desc: 'Le 1er coup de chaque salle est ignore', max: 1, couleur: '#8fa3b0', carte: 26 },
+      glace: { nom: 'BALLES FROIDES', desc: 'Les ennemis touches ralentissent', max: 1, couleur: '#a8e4ff', carte: 40 },
+    },
   },
 
   // Salles spéciales (jeu/etage.js) : chacune a sa chance (`chance`) d'être
@@ -1358,8 +1494,9 @@ export const CONFIG = {
       pv: 12,
       escorte: 2,
       argent: 4,
-      taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5 },
-      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE' },
+      // (les sortes qui ont une taille ici peuvent être mini-boss, dès leur étage du bestiaire)
+      taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5, garde: 1.6, golem: 1.35, tireur: 1.5 },
+      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE ECARLATE', golem: 'COLOSSE', tireur: 'CHASSEUR DE PRIMES' },
       salve: { cadence: 3.4, preavis: 0.6, bulles: 12, parEtage: 2, vitesse: 85, rayon: 5 },
     },
     coffre: { chance: 0.55 },

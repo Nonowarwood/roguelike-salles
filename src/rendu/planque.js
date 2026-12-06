@@ -6,7 +6,8 @@
 // touche, ce qu'on y fait, son nom (et les touches pour changer d'article).
 
 import { texteNet } from './texte.js';
-import { PLAN, BOUTIQUE } from '../jeu/planque.js';
+import { PLAN, BOUTIQUE, prixNiveau } from '../jeu/planque.js';
+import { niveauArme } from '../jeu/mallette.js';
 import { creerModele3D } from './modele3d.js';
 import { creerRenduRuine } from './ruine.js';
 import { deplierModeles } from './meubles-boutique.js';
@@ -338,6 +339,25 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   }
   const nomArticle = (art) => (art.sorte === 'arme' ? cfg.armes[art.ref].nom : art.sorte === 'soin' ? cfg.soins?.[art.ref]?.nom ?? art.ref : art.sorte === 'extension' ? 'EXTENSION DE MALLETTE' : 'COEUR MAX').toUpperCase();
 
+  // Établi : le meuble (il tremble quand on n'a pas de quoi payer), et l'arme
+  // en main posée dessus, qui flotte un peu (elle sursaute à chaque niveau)
+  function dessinerEtabli(m, M, ici) {
+    ombreMeuble(M.bloc);
+    const tremble = M.refus > 0 ? Math.round(Math.sin(M.refus * 40) * 2 * M.refus) : 0;
+    const R = imageMeuble('etabli', { lacet: M.lacet });
+    const x = Math.round(M.x - R.ox) + tremble;
+    const y = Math.round(M.y - R.oy);
+    if (ici) {
+      const v = vertDe(R.image);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(v, x + dx, y + dy);
+    }
+    ctx.drawImage(R.image, x, y);
+    if (!ici || m.essai != null) return;
+    const im = iconeArme(m.arme.choix);
+    const z = 3 + Math.round(Math.sin(m.temps * 2.2) * 1.5 + (M.change ?? 0) * 6);
+    ctx.drawImage(im, Math.round(M.x - im.width / 2) + tremble, Math.round(y + 6 - z - im.height));
+  }
+
   // Comptoir : ombre, modèle (il tremble quand on n'a pas de quoi payer),
   // cerné de vert à portée, la caisse posée dessus ; l'article en vente
   // flotte au-dessus (il glisse quand on en change), son prix dessous
@@ -438,6 +458,7 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       } else if (M.sorte === 'presentoir') L.push({ y: M.y + 6, f: () => dessinerPresentoir(m, M, ici) });
       else if (M.sorte === 'decor') L.push({ y: M.bloc[3], f: () => dessinerDecor(M) });
       else if (M.sorte === 'repos') L.push({ y: M.bloc[3], f: () => dessinerDecor(M, ici) });
+      else if (M.sorte === 'etabli') L.push({ y: M.bloc[3], f: () => dessinerEtabli(m, M, ici) });
       else if (M.sorte === 'comptoir') L.push({ y: M.bloc[3], f: () => dessinerComptoir(m, M, ici) });
       else if (M.sorte === 'obstacle') L.push({ y: M.tri, f: () => dessinerObstacle(M) });
     }
@@ -473,6 +494,7 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     const cle = cles.action;
     const t = (texte, couleur) => texteNet(texte, couleur, HUD.ombre, 'hud');
     if (M.sorte === 'comptoir') return inviteComptoir(m, M, cles, HUD, t);
+    if (M.sorte === 'etabli') return inviteEtabli(m, M, cles, HUD, t);
     const A = M.sorte === 'presentoir' ? cfg.armes[M.ref] : null;
     const E = m.etage;
     const [verbe, nom] =
@@ -502,6 +524,29 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     } else if (M.sorte === 'repos') bas = M.corps[1] - 6;
     else bas = M.y - 18;
     empiler(lignes, M.x, bas);
+  }
+
+  // Établi : [touche] AMELIORER (ou PAS ASSEZ, NIVEAU MAX), l'arme en main et
+  // son niveau, le prix et ce que rapporte le niveau suivant
+  function inviteEtabli(m, M, cles, HUD, t) {
+    const ref = m.arme.choix;
+    const A = cfg.armes[ref];
+    const lignes = [];
+    if (m.essai != null) {
+      lignes.push([t("REPOSE L'ARME D'ESSAI", HUD.terne)]);
+      return empiler(lignes, M.x, M.y - 44);
+    }
+    const niv = niveauArme(m, ref);
+    const prix = prixNiveau(cfg, ref, niv);
+    if (prix == null) lignes.push([t('NIVEAU MAX', HUD.or ?? OR)]);
+    else if (m.argent < prix) lignes.push([cles.action, t('PAS ASSEZ', HUD.rouge ?? '#ff4d5e')].filter(Boolean));
+    else lignes.push([cles.action, t('AMELIORER', HUD.vert)].filter(Boolean));
+    lignes.push([t(`${A.nom.toUpperCase()}  NIV ${niv}${prix == null ? '' : ' > ' + (niv + 1)}`, HUD.texte)]);
+    if (prix != null) {
+      const N = cfg.etabli.parNiveau;
+      lignes.push([t(`${prix} $   +${Math.round(N.degats * 100)}% DEG  +${Math.round(N.cadence * 100)}% CADENCE  +${Math.round(N.chargeur * 100)}% BALLES`, HUD.terne)]);
+    }
+    empiler(lignes, M.x, M.y - 44);
   }
 
   // Comptoir : [A] [E] CHANGER, [touche] ACHETER (ou PAS ASSEZ), le nom de
