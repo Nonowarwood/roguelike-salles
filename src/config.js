@@ -1698,45 +1698,53 @@ export const CONFIG = {
   // - `rayons` : des rayons de lumière en biais (`angle` en degrés, 90 =
   //   tout droit vers le bas), `largeur` px, qui ondulent (`vitesse`) ;
   //   `assombrir` : la salle plus sombre hors des rayons et des lumières ;
+  //   `mur` : longueur (px) de l'ombre que les murs portent dans les rayons ;
   // - `nuages` : force des ombres de nuages (× lumiere.nuages.force) ;
   // - `brume` : de jour aussi (`force`, `couleur`, `echelle` px, `vitesse`) ;
-  //   elle s'éclaire dans les rayons ;
+  //   elle s'éclaire dans les rayons ; `mur` : plus épaisse le long des murs ;
   // - `poussieres` : `densite` = part des cases de 20 px qui en ont une ;
   // - `mono` : lavis, la scène tirée vers un dégradé `sombre` → `clair` ;
-  // - `vignette` : à la place de post.vignette.
+  // - `vignette` : à la place de post.vignette ; `flouBord` : les bords de
+  //   l'écran flous (0 à 1).
+  // Le vide vert néon (CONFIG.vide) est réservé à la planque : autour des
+  // salles des étages, un fond sombre.
   ambiance: {
     etages: [
       {
-        rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, largeur: 60, vitesse: 1, assombrir: 0.32 },
+        rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, largeur: 60, vitesse: 1, assombrir: 0.32, mur: 64 },
         nuages: 0.35,
-        brume: { force: 0.16, couleur: [0.86, 0.84, 0.6], echelle: 130, vitesse: [5, 2] },
+        brume: { force: 0.16, couleur: [0.86, 0.84, 0.6], echelle: 130, vitesse: [5, 2], mur: 1 },
         poussieres: { densite: 0.38, couleur: [1, 0.95, 0.72] },
         mono: { force: 0.28, sombre: [0.07, 0.1, 0.07], clair: [1, 0.95, 0.74] },
         vignette: 0.5,
+        flouBord: 0.7,
       },
       {
-        rayons: { force: 0.4, couleur: [1, 0.76, 0.48], angle: 50, largeur: 64, vitesse: 1, assombrir: 0.36 },
+        rayons: { force: 0.4, couleur: [1, 0.76, 0.48], angle: 50, largeur: 64, vitesse: 1, assombrir: 0.36, mur: 64 },
         nuages: 0.3,
-        brume: { force: 0.2, couleur: [0.9, 0.66, 0.44], echelle: 130, vitesse: [5, 2] },
+        brume: { force: 0.2, couleur: [0.9, 0.66, 0.44], echelle: 130, vitesse: [5, 2], mur: 1 },
         poussieres: { densite: 0.4, couleur: [1, 0.84, 0.6] },
         mono: { force: 0.34, sombre: [0.12, 0.06, 0.05], clair: [1, 0.86, 0.62] },
         vignette: 0.55,
+        flouBord: 0.7,
       },
       {
-        rayons: { force: 0.6, couleur: [0.6, 1, 0.82], angle: 64, largeur: 56, vitesse: 1.2, assombrir: 0.4 },
+        rayons: { force: 0.6, couleur: [0.6, 1, 0.82], angle: 64, largeur: 56, vitesse: 1.2, assombrir: 0.4, mur: 64 },
         nuages: 0.25,
-        brume: { force: 0.24, couleur: [0.42, 0.8, 0.66], echelle: 120, vitesse: [6, 2.5] },
+        brume: { force: 0.24, couleur: [0.42, 0.8, 0.66], echelle: 120, vitesse: [6, 2.5], mur: 1 },
         poussieres: { densite: 0.42, couleur: [0.72, 1, 0.86] },
         mono: { force: 0.4, sombre: [0.02, 0.08, 0.07], clair: [0.72, 1, 0.86] },
         vignette: 0.6,
+        flouBord: 0.7,
       },
       {
-        rayons: { force: 0.6, couleur: [0.66, 0.74, 1], angle: 70, largeur: 52, vitesse: 1.4, assombrir: 0.42 },
+        rayons: { force: 0.6, couleur: [0.66, 0.74, 1], angle: 70, largeur: 52, vitesse: 1.4, assombrir: 0.42, mur: 64 },
         nuages: 0.2,
-        brume: { force: 0.26, couleur: [0.44, 0.5, 0.86], echelle: 110, vitesse: [7, 3] },
+        brume: { force: 0.26, couleur: [0.44, 0.5, 0.86], echelle: 110, vitesse: [7, 3], mur: 1 },
         poussieres: { densite: 0.42, couleur: [0.78, 0.84, 1] },
         mono: { force: 0.4, sombre: [0.03, 0.03, 0.1], clair: [0.78, 0.84, 1] },
         vignette: 0.62,
+        flouBord: 0.7,
       },
     ],
   },

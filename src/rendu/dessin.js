@@ -130,7 +130,8 @@ export function creerRendu(toile, cfg, img) {
       const maintenant = performance.now();
       vide.maj(m, Math.min(0.1, (maintenant - videAvant) / 1000));
       videAvant = maintenant;
-      Object.assign(ciel.vide, { temps: vide.temps, agite: vide.agite, masque: m.salle.masque });
+      // (le vide vert néon : la planque seulement ; ailleurs, un fond sombre)
+      Object.assign(ciel.vide, { actif: !!m.etage.planque, temps: vide.temps, agite: vide.agite, masque: m.salle.masque });
       ciel.vide.salle[0] = m.salle.W;
       ciel.vide.salle[1] = m.salle.H;
     }
@@ -151,6 +152,7 @@ export function creerRendu(toile, cfg, img) {
     const Am = m.etage.planque ? null : cfg.ambiance.etages[Math.min(cfg.ambiance.etages.length - 1, m.etage.numero - 1)];
     ciel.rayons = Am?.rayons ?? null;
     ciel.poussieres = Am?.poussieres ?? null;
+    ciel.brumeMur = Am?.brume?.mur ?? 0;
     if (Am?.brume && Am.brume.force > ciel.brume) {
       ciel.brume = Am.brume.force;
       ciel.brumeCoul = Am.brume.couleur;
@@ -160,6 +162,7 @@ export function creerRendu(toile, cfg, img) {
     if (Am?.nuages != null) ciel.nuages *= Am.nuages;
     postDose.mono = Am?.mono ?? null;
     postDose.vignette = Am?.vignette ?? cfg.post.vignette;
+    postDose.flouBord = Am?.flouBord ?? 0;
     const P = cfg.post;
     postDose.bloom.force = P.bloom.force + (P.bloom.nuit - P.bloom.force) * nuit;
     postDose.etalonnage.contraste = P.etalonnage.contraste * (1 - (1 - (P.etalonnage.contrasteNuit ?? 1)) * nuit);

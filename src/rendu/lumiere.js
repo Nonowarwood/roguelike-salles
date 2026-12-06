@@ -68,6 +68,8 @@ uniform vec3 uRayonsCoul;
 uniform vec2 uRayonsDir;       // sens des rayons (vecteur unité, y vers le bas)
 uniform float uRayonsLarg;     // largeur d'un rayon (pixels)
 uniform float uRayonsVit;      // vitesse de leur ondulation
+uniform float uRayonsMur;      // longueur (px) de l'ombre que les murs portent dans les rayons (0 = aucune)
+uniform float uBrumeMur;       // brume en plus le long des murs (0 à 1)
 uniform float uAssombrir;      // la salle plus sombre hors des rayons et des lumières (0 à 1)
 uniform float uPoussiere;      // part des cases qui ont une poussière (0 = aucune)
 uniform vec3 uPoussiereCoul;
@@ -167,7 +169,17 @@ void main() {
     vec2 w = vec2(p.x - uOrigine.x, uTaille.y - p.y - uOrigine.y) / uBrumeEch;
     vec2 v = uBrumeVit * uTemps / uBrumeEch;
     b = bruit(w - v) * 0.6 + bruit(w * 2.3 + v * 1.6 + 7.3) * 0.4;
-    b = smoothstep(0.42, 0.82, b) * uBrume * (1.0 - k * 0.6);
+    // (plus épaisse le long des murs : là où le sol s'arrête à moins de ~30 px)
+    float mur = 0.0;
+    if (uBrumeMur > 0.0) {
+      float sol = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785398;
+        sol += solVide(wp + vec2(cos(a), sin(a)) * 30.0);
+      }
+      mur = smoothstep(0.1, 0.7, 1.0 - sol / 8.0) * uBrumeMur;
+    }
+    b = smoothstep(0.42 - mur * 0.4, 0.82, b + mur * 0.25) * uBrume * (1.0 + mur * 1.5) * (1.0 - k * 0.6);
     r = mix(r, uBrumeCoul * uAmbiante, b);
   }
 
@@ -184,6 +196,17 @@ void main() {
     float n = bruit(vec2(tr + t * 0.11, 0.5)) * 0.62 + bruit(vec2(tr * 2.7 - t * 0.19, 3.1)) * 0.38;
     ray = smoothstep(0.5, 0.8, n);
     ray *= 0.45 + 0.55 * bruit(vec2(lo / 150.0 - t * 0.04, tr * 0.3 + 9.0));
+    // Arrêtés par les murs : on remonte le rayon vers sa source ; un mur
+    // (pas de sol) sur le chemin le coupe, de moins en moins loin du mur
+    if (uRayonsMur > 0.0) {
+      float libre = 1.0;
+      for (int i = 1; i <= 8; i++) {
+        float f = float(i) / 8.0;
+        float sv = solVide(wp - d * f * uRayonsMur);
+        libre = min(libre, mix(sv, 1.0, f * f * 0.6));
+      }
+      ray *= smoothstep(0.25, 0.95, libre);
+    }
     ray *= uRayons;
   }
   // (hors des rayons et des lumières : plus sombre, pour qu'ils ressortent)
@@ -286,6 +309,8 @@ uniform float uVibrance;
 uniform vec3 uFroid;
 uniform vec3 uChaud;
 uniform float uVignette;
+uniform sampler2D uFlou;    // la scène floutée (à mi-résolution)
+uniform float uFlouBord;    // flou des bords de l'écran (0 = aucun)
 uniform float uMono;        // lavis de l'ambiance (0 = aucun)
 uniform vec3 uMonoSombre;   // ce que deviennent les ombres
 uniform vec3 uMonoClair;    // ce que deviennent les lumières
@@ -295,6 +320,12 @@ void main() {
   vec2 uv = p / uTaille;
   vec4 sc = texture2D(uScene, uv);
   vec3 c = sc.rgb;
+  // Bords flous : la scène floutée gagne vers les coins (l'œil reste au centre)
+  if (uFlouBord > 0.0) {
+    vec2 qb = uv - 0.5;
+    qb.x *= uTaille.x / uTaille.y;
+    c = mix(c, texture2D(uFlou, uv).rgb, uFlouBord * smoothstep(0.3, 0.85, length(qb) * 1.25));
+  }
   // Lavis : la salle (pas le vide, alpha 0) tirée vers un dégradé de deux
   // teintes selon sa clarté ; les couleurs vives en gardent plus
   if (uMono > 0.0) {
@@ -352,7 +383,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uRayonsMur', 'uBrumeMur']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -417,10 +448,12 @@ export function creerLumiere() {
     post = {
       extrait: programme(EXTRAIT, ['uTex', 'uTaille', 'uSeuil', 'uGenou', 'uBlanc']),
       flou: programme(FLOU, ['uTex', 'uTaille', 'uPas']),
-      compose: programme(COMPOSE, ['uScene', 'uBloom', 'uTaille', 'uBloomForce', 'uContraste', 'uVibrance', 'uFroid', 'uChaud', 'uVignette', 'uMono', 'uMonoSombre', 'uMonoClair']),
+      compose: programme(COMPOSE, ['uScene', 'uBloom', 'uTaille', 'uBloomForce', 'uContraste', 'uVibrance', 'uFroid', 'uChaud', 'uVignette', 'uMono', 'uMonoSombre', 'uMonoClair', 'uFlou', 'uFlouBord']),
       scene: cible(),
       a: cible(),
       b: cible(),
+      fa: cible(), // (la scène floutée, pour les bords)
+      fb: cible(),
     };
   } catch (e) {
     console.warn('Post-traitement WebGL indisponible :', e);
@@ -467,7 +500,7 @@ export function creerLumiere() {
     const hl = Math.ceil(w / 2);
     const hh = Math.ceil(h / 2);
     let fx = reglage && post;
-    if (fx && !(tailler(post.scene, w, h) && tailler(post.a, hl, hh) && tailler(post.b, hl, hh))) {
+    if (fx && !(tailler(post.scene, w, h) && tailler(post.a, hl, hh) && tailler(post.b, hl, hh) && tailler(post.fa, hl, hh) && tailler(post.fb, hl, hh))) {
       console.warn('Post-traitement WebGL : toiles intermédiaires refusées');
       post = null;
       fx = null;
@@ -514,11 +547,14 @@ export function creerLumiere() {
     const V = ciel.vide;
     gl.uniform1f(u.uVide, V?.actif ? 1 : 0);
     gl.uniform3fv(u.uFondVide, V?.fond ?? [0, 0, 0]);
-    if (V?.actif) {
+    // (le masque de la salle sert aussi aux rayons et à la brume des murs)
+    if (V?.masque) {
       chargerMasque(V.masque);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, texMasque);
       gl.activeTexture(gl.TEXTURE0);
+    }
+    if (V?.actif) {
       gl.uniform3fv(u.uVidePal, V.pal);
       gl.uniform3fv(u.uVideEclat, V.eclat);
       gl.uniform1f(u.uVideTemps, V.temps);
@@ -546,6 +582,8 @@ export function creerLumiere() {
       gl.uniform1f(u.uRayonsVit, R.vitesse);
     }
     gl.uniform1f(u.uAssombrir, R?.assombrir ?? 0);
+    gl.uniform1f(u.uRayonsMur, V?.masque ? R?.mur ?? 0 : 0);
+    gl.uniform1f(u.uBrumeMur, V?.masque ? ciel.brumeMur ?? 0 : 0);
     const Po = ciel.poussieres;
     gl.uniform1f(u.uPoussiere, Po?.densite ?? 0);
     if (Po?.densite > 0) gl.uniform3fv(u.uPoussiereCoul, Po.couleur);
@@ -578,6 +616,22 @@ export function creerLumiere() {
       }
     }
 
+    // Bords flous : la scène réduite de moitié et floutée (fb → fa), deux fois
+    const flouBord = reglage.flouBord ?? 0;
+    if (flouBord > 0) {
+      let src = post.scene.tex;
+      for (let i = 0; i < 2; i++) {
+        const e = 1.4 * (i + 1);
+        passe(post.flou, post.fb, hl, hh, src);
+        gl.uniform2f(post.flou.u.uPas, e / hl, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        passe(post.flou, post.fa, hl, hh, post.fb.tex);
+        gl.uniform2f(post.flou.u.uPas, 0, e / hh);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        src = post.fa.tex;
+      }
+    }
+
     // Finale : scène + bloom, étalonnage, vignette → la toile.
     const C = post.compose;
     const E = reglage.etalonnage;
@@ -585,6 +639,11 @@ export function creerLumiere() {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, post.a.tex);
     gl.uniform1i(C.u.uBloom, 1);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, post.fa.tex);
+    gl.uniform1i(C.u.uFlou, 3);
+    gl.uniform1f(C.u.uFlouBord, flouBord);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(C.u.uBloomForce, bloom ? B.force : 0);
     gl.uniform1f(C.u.uContraste, E.contraste);
     gl.uniform1f(C.u.uVibrance, E.vibrance);
