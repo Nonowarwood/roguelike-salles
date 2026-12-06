@@ -974,7 +974,7 @@ async function demarrer() {
     if (code === 'KeyN' && !invite()) salleRendu();
   });
 
-  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse' };
+  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige' };
 
   const sourisPause = { x: -1, y: -1 };
   let avant = performance.now();

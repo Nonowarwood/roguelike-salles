@@ -178,6 +178,103 @@ export function creerRendu(toile, cfg, img) {
   let murs = null;
   let toileSil = null; // ombres portées des sprites (dessiner)
 
+  // La porte au scotch (jeu/scotch.js) : le contour d'une porte en ruban
+  // jaune sur le mur du haut (pieds du cadre au pied du mur). Plus un joueur
+  // s'en approche, plus l'intérieur grésille (neige de télé) et se déchire.
+  function dessinerScotch(m, S, ox, oy) {
+    const P = cfg.backrooms.porte;
+    const [clair, moyen, sombre] = P.scotch;
+    const x0 = Math.round(S.x - S.l / 2);
+    const x1 = x0 + S.l;
+    const y0 = -S.h;
+    let pres = 0;
+    for (const Pj of m.joueurs) pres = Math.max(pres, 1 - Math.hypot(Pj.joueur.x - S.x, Pj.joueur.y) / P.approche);
+    pres = m.glitch ? 1 : Math.max(0, Math.min(1, pres));
+    if (pres > 0) {
+      // déchirures : des rangées du mur, dans le cadre, décalées de côté
+      for (let k = 0; k < 3; k++) {
+        if (Math.random() > pres * 0.6) continue;
+        const y = y0 + 3 + Math.floor(Math.random() * (S.h - 4));
+        const h = 1 + Math.floor(Math.random() * 3);
+        const dx = Math.round((Math.random() - 0.5) * 8 * pres);
+        ctx.drawImage(toile, ox + x0 + 3, oy + y, S.l - 6, h, x0 + 3 + dx, y, S.l - 6, h);
+      }
+      // neige de télé
+      for (let y = y0 + 3; y < 0; y++)
+        for (let x = x0 + 3; x < x1 - 3; x++) {
+          if (Math.random() > pres * 0.85) continue;
+          const v = Math.floor(30 + Math.random() * 215);
+          ctx.globalAlpha = pres * (0.3 + 0.55 * Math.random());
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      ctx.globalAlpha = 1;
+    }
+    // Le ruban : 3 px de large, posé en morceaux (un joint tous les ~11 px :
+    // le bout clair du morceau du dessus, son ombre), bouts déchirés
+    const ruban = (xa, ya, long, vertical, graine) => {
+      for (let i = 0; i < long; i++) {
+        const joint = (i + graine * 5) % 11;
+        for (let e = 0; e < 3; e++) {
+          // bouts déchirés : un pixel sur deux manque au bout
+          if ((i === 0 || i === long - 1) && (e + i + graine) % 2) continue;
+          let c = e === 0 ? clair : e === 2 ? sombre : moyen;
+          if (joint === 0) c = clair;
+          else if (joint === 1 && e !== 0) c = sombre;
+          ctx.fillStyle = c;
+          if (vertical) ctx.fillRect(xa + e, ya + i, 1, 1);
+          else ctx.fillRect(xa + i, ya + e, 1, 1);
+        }
+      }
+    };
+    ruban(x0, y0 + 1, S.h - 1, true, 1);
+    ruban(x1 - 3, y0 + 1, S.h - 1, true, 2);
+    ruban(x0 - 2, y0, S.l + 4, false, 3);
+  }
+
+  // Le brouillage plein écran du passage (m.glitch) : il monte jusqu'à la
+  // chute, puis s'estompe dans les Backrooms. Rangées déchirées, neige,
+  // une bande claire qui défile.
+  let neige = null;
+  function brouiller(m) {
+    const P = cfg.backrooms.porte;
+    const t = m.glitch.t;
+    const a = t < P.brouillage ? Math.pow(t / P.brouillage, 1.4) : Math.max(0, 1 - (t - P.brouillage) / P.apres);
+    if (a <= 0) return;
+    const L = toile.width;
+    const H = toile.height;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let k = 0; k < 2 + a * 14; k++) {
+      const y = Math.floor(Math.random() * H);
+      const h = 1 + Math.floor(Math.random() * 8 * a);
+      const dx = Math.round((Math.random() - 0.5) * 40 * a);
+      ctx.drawImage(toile, 0, y, L, h, dx, y, L, h);
+    }
+    const nl = Math.ceil(L / 2);
+    const nh = Math.ceil(H / 2);
+    if (!neige || neige.width !== nl || neige.height !== nh) {
+      neige = document.createElement('canvas');
+      neige.width = nl;
+      neige.height = nh;
+    }
+    const g = neige.getContext('2d');
+    const im = g.createImageData(nl, nh);
+    const d = new Uint32Array(im.data.buffer);
+    for (let i = 0; i < d.length; i++) {
+      const v = (Math.random() * 255) | 0;
+      d[i] = 0xff000000 | (v << 16) | (v << 8) | v;
+    }
+    g.putImageData(im, 0, 0);
+    ctx.globalAlpha = Math.min(0.92, a * 0.95);
+    ctx.drawImage(neige, 0, 0, nl * 2, nh * 2);
+    const yb = ((m.temps * 140) % (H + 40)) - 20;
+    ctx.globalAlpha = a * 0.25;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, Math.round(yb), L, 6);
+    ctx.restore();
+  }
+
   // Nouvelle salle : son sol (graine = où on la prend dans le pré infini) et
   // ses murs, selon sa forme (masque de jeu/forme.js) ; la planque est un
   // bureau (rendu/bureau.js : dalles, murs du pack), une salle en ruine une
@@ -831,6 +928,7 @@ export function creerRendu(toile, cfg, img) {
 
     ctx.setTransform(1, 0, 0, 1, ox, oy);
     if (murs) ctx.drawImage(murs.toile, murs.x, murs.y);
+    if (m.salle.masque?.scotch) dessinerScotch(m, m.salle.masque.scotch, ox, oy);
     for (const p of m.salle.portes ?? []) portes.dessinerPorte(p, m.temps);
     planque.dessinerSol(m); // tapis, ligne de tir, trappe
 
@@ -964,6 +1062,7 @@ export function creerRendu(toile, cfg, img) {
 
     // Lumière, nuages et post-traitement sur le monde (ce qui suit reste net)
     if (lumiere.pret) eclairer(m, ox, oy);
+    if (m.glitch) brouiller(m);
     ctx.setTransform(1, 0, 0, 1, ox, oy);
 
     // Coop : le nom des autres joueurs au-dessus d'eux, et la jauge de qui est à terre

@@ -1725,6 +1725,12 @@ export const CONFIG = {
     ciel: [0.74, 0.72, 0.6, 0],
     // (plus de cloisons : un dédale de pièces)
     formes: { carre: 0.6, L: 1.2, couloir: 2, croix: 1.5, anneau: 2, piliers: 2.5, blocs: 2.5, mur: 2.5 },
+    // La porte au scotch (jeu/scotch.js) : `chance` qu'un étage en ait une ;
+    // cadre `largeur` × `hauteur` px ; `seuil` : y (px) sous lequel on est
+    // collé au mur ; `brouillage` / `apres` : durée du brouillage avant la
+    // chute, et le temps qu'il s'estompe là-bas ; `scotch` : tons du ruban
+    // (clair, moyen, sombre) ; `approche` : distance (px) où ça grésille
+    porte: { chance: 0.35, largeur: 26, hauteur: 46, seuil: 10, loinDesPortes: 50, brouillage: 0.75, apres: 1.1, approche: 90, scotch: ['#f7df74', '#e8c13d', '#a9862a'] },
     neons: { ecart: [112, 96], rayon: 84, couleur: [1, 0.98, 0.86], force: 0.75, eteints: 0.08, gresillent: 0.12 },
   },
   // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de

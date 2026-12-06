@@ -11,6 +11,7 @@ import { ranger, agrandir, modele, casesPrises, dims, accessoireAuHasard } from 
 import { toucherEnnemi } from './ennemis.js';
 import { particule } from './particules.js';
 import { nouveauCarton } from './carton.js';
+import { placerScotch } from './scotch.js';
 
 const VERT = '#3dff7f';
 const JAUNE = '#f4d58d';
@@ -274,6 +275,17 @@ export function lignes(m, onglet) {
             m.versBackrooms = true;
             m.changerEtage = true; // (jeu/planque.js, suite)
             return ['BACKROOMS (A LA FERMETURE)', VERT];
+          },
+        },
+        {
+          texte: 'PORTE AU SCOTCH ICI',
+          info: m.salle.masque?.scotch ? 'POSEE' : '',
+          agir(m) {
+            if (m.etage.planque || m.etage.decor) return ['PAS ICI', JAUNE];
+            const S = placerScotch(cfg, m.salle);
+            if (!S) return ['PAS DE PLACE SUR LE MUR DU HAUT', ROUGE];
+            m.salle.masque.scotch = S;
+            return ['PORTE AU SCOTCH SUR LE MUR DU HAUT', VERT];
           },
         },
         {

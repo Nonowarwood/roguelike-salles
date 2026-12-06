@@ -2,6 +2,7 @@
 // les petits effets. `evenements` : ce qui s'est passé pendant l'image (sons,
 // secousses), vidé par main.js.
 
+import { majScotch } from './scotch.js';
 import { creerJoueur, majJoueur } from './joueur.js';
 import { creerArme, majArme } from './arme.js';
 import { majMannequin, toucherMannequin, mannequinTouchable } from './mannequin.js';
@@ -97,6 +98,7 @@ export function majMonde(m, dt, commandes) {
   majProjectiles(m, dt);
   majArgent(m, dt);
   majSalle(m, dt);
+  majScotch(m, dt);
   majMeubles(m, dt);
   for (const mq of m.mannequins) majMannequin(m, mq, dt);
   majBalles(m, dt);

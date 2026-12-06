@@ -63,6 +63,11 @@ export function creerSon() {
     activer,
     basculer: () => (muet = !muet),
     estMuet: () => muet,
+    // La porte au scotch franchie : un souffle de neige de télé, un bourdonnement
+    neige() {
+      souffle({ duree: 1.1, volume: 0.32, filtre: 2600, filtre2: 5200, q: 0.6, type: 'bandpass' });
+      bip({ f: 60, f2: 58, duree: 1.2, type: 'sawtooth', volume: 0.05 });
+    },
     // Menu : passer d'une option à l'autre, valider
     menu: () => bip({ f: 520, f2: 480, duree: 0.03, volume: 0.06 }),
     valider() {

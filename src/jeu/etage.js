@@ -32,6 +32,7 @@
 // `demande` réclame un lancer du dé de destin (main.js le lance puis appelle
 // appliquerDestin). `m.sortie` : la porte franchie.
 
+import { poserScotchEtage } from './scotch.js';
 import { creerEnnemi, creerChef, ennemisVivants, toucherEnnemi } from './ennemis.js';
 import { particule, nombre } from './particules.js';
 import { creerMasque, formerSalle, placeLibre, solEn, libre, PORTE } from './forme.js';
@@ -303,6 +304,8 @@ function genererEtage(m, n, doree, revele) {
     const p = placeContreMur(s.masque, s.portes);
     if (p) s.objets.push(objet('soin', p[0] - (s.taille[0] * T) / 2, p[1] - (s.taille[1] * T) / 2, tirerPoids(cfg.herbes.poids)));
   }
+  // La porte au scotch vers les Backrooms (jeu/scotch.js), parfois
+  poserScotchEtage(cfg, E);
   E.genere = true;
   E.revele = revele;
 }
@@ -636,9 +639,10 @@ export function entrerSalle(m, cle, entree, teleporte = false) {
     j.tour = 0;
   });
   const titres = TITRES(m.cfg, d);
+  const nom = m.etage.decor === 'backrooms' ? 'NIVEAU 0' : `ÉTAGE ${m.etage.numero}`; // (les Backrooms)
   if (d.type === 'planque') m.banniere = { titre: m.cfg.planque.nom, sous: m.cfg.planque.nom, t: 0 };
-  else if (teleporte) m.banniere = { titre: `ÉTAGE ${m.etage.numero}`, sous: d.type !== 'combat' ? titres[d.type] : null, t: 0 };
-  else m.banniere = { titre: `ÉTAGE ${m.etage.numero}`, sous: d.videe ? null : entree ? titres[d.type] : `ÉTAGE ${m.etage.numero}`, t: 0 };
+  else if (teleporte) m.banniere = { titre: nom, sous: d.type !== 'combat' ? titres[d.type] : null, t: 0 };
+  else m.banniere = { titre: nom, sous: d.videe ? null : entree ? titres[d.type] : nom, t: 0 };
   // Téléporté : une gerbe verte autour de chacun
   if (teleporte)
     for (const P of m.joueurs)
