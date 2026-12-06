@@ -267,6 +267,16 @@ export function lignes(m, onglet) {
           },
         },
         {
+          texte: 'BACKROOMS',
+          info: m.etage.decor === 'backrooms' ? 'ICI' : '',
+          allumee: m.etage.decor === 'backrooms',
+          agir(m) {
+            m.versBackrooms = true;
+            m.changerEtage = true; // (jeu/planque.js, suite)
+            return ['BACKROOMS (A LA FERMETURE)', VERT];
+          },
+        },
+        {
           texte: 'DESCENDRE (TRAPPE)',
           info: m.etage.planque ? 'PLANQUE' : `ETAGE ${m.etage.numero}`,
           agir(m) {

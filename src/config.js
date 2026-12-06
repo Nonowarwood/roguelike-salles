@@ -1715,6 +1715,18 @@ export const CONFIG = {
     objet: { rayon: 44, force: 0.8 },
     porteDoree: { rayon: 80, couleur: [1, 0.82, 0.4], force: 0.9 },
   },
+  // Les Backrooms (rendu/backrooms.js) : étage secret, pour l'instant par
+  // F2 › HÉROS › BACKROOMS. `ciel` : la lumière ambiante (comme
+  // lumiere.etages) ; `neons` : grille de lumières du plafond (`ecart` px en
+  // x et y, `eteints` / `gresillent` : part des néons morts / qui grésillent).
+  backrooms: {
+    murs: { dessus: '#cdc188', papier: '#cbb85f', motif: '#a8953f', aureole: '#8a7a36', plinthe: '#9c8a44', ombre: '#6f6331', aureoles: 3, hautPlinthe: 6 },
+    sol: { taille: 64, moquette: '#a89650', tache: '#73652f' },
+    ciel: [0.74, 0.72, 0.6, 0],
+    // (plus de cloisons : un dédale de pièces)
+    formes: { carre: 0.6, L: 1.2, couloir: 2, croix: 1.5, anneau: 2, piliers: 2.5, blocs: 2.5, mur: 2.5 },
+    neons: { ecart: [112, 96], rayon: 84, couleur: [1, 0.98, 0.86], force: 0.75, eteints: 0.08, gresillent: 0.12 },
+  },
   // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de
   // rendu/lumiere.js) : la silhouette couchée au sol dans le sens de la
   // lumière (`longueur` : px d'ombre par px de hauteur), qui coupe le
@@ -1738,6 +1750,15 @@ export const CONFIG = {
   // Le vide vert néon (CONFIG.vide) est réservé à la planque : autour des
   // salles des étages, un fond sombre.
   ambiance: {
+    // (les Backrooms : ni rayons ni nuages ; une brume jaunâtre, un lavis moutarde)
+    backrooms: {
+      nuages: 0,
+      brume: { force: 0.14, couleur: [0.92, 0.88, 0.6], echelle: 150, vitesse: [3, 1], mur: 0.7 },
+      poussieres: { densite: 0.12, couleur: [1, 0.97, 0.82] },
+      mono: { force: 0.32, sombre: [0.1, 0.08, 0.03], clair: [1, 0.96, 0.72] },
+      vignette: 0.62,
+      flouBord: 0.6,
+    },
     etages: [
       {
         rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, ecart: 90, vitesse: 1, assombrir: 0.32 },
@@ -1801,6 +1822,16 @@ export const CONFIG = {
     cotes: [16, 16],
     interieur: [16, 176],
     bandes: MURS_BANDES,
+    // La ruine : murs taillés dans la pierre des dalles (rendu/murs.js,
+    // habillerDePierre) — `briques` / `dessus` : tailles (px) passées au
+    // générateur des dalles ; `face` : clarté de la face en haut → en bas ;
+    // `clarteDessus` : le dessus des murs, au soleil
+    pierre: {
+      briques: { hauteurs: [8], largeurs: [12, 14, 16, 18, 20], trous: 0, fissures: 0.12 },
+      dessus: { hauteurs: [16], largeurs: [16, 20, 24, 28, 32], trous: 0, fissures: 0.2 },
+      face: [1, 0.84],
+      clarteDessus: 1.06,
+    },
     // Couleurs du gabarit repeintes dans la pierre des dalles du sol
     // (CONFIG.sol.dalles) : le même matériau partout
     teintes: { '#bdb18a': '#b5a585', '#b49f7d': '#a8977a', '#9d8770': '#958169', '#856555': '#6b584a', '#633634': '#4a3a35', '#4d2021': '#3a2d2a', '#482413': '#3a2d2a' },

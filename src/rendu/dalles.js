@@ -54,7 +54,7 @@ export function creerDalles(D, W, H, graine) {
   // Rangées de hauteurs inégales ; dans chaque rangée, des dalles de
   // largeurs inégales (joints décalés d'une rangée à l'autre)
   const dalles = [];
-  let y = -Math.floor(h(0, 0, 1) * 10);
+  let y = D.origine ?? -Math.floor(h(0, 0, 1) * 10); // (`origine` : où commence la première rangée)
   for (let r = 0; y < H; r++) {
     const hr = D.hauteurs[Math.floor(h(r, 0, 2) * D.hauteurs.length)];
     let x = -Math.floor(h(r, 1, 3) * 24);

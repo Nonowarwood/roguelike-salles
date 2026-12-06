@@ -120,12 +120,14 @@ function soinAuHasard(cfg) {
   return r < cfg.butin.trousse ? 'trousse' : r < cfg.butin.trousse + cfg.butin.seringue ? 'seringue' : 'spray';
 }
 
-export function creerEtage(cfg, numero) {
+// `decor` (facultatif) : tout l'étage dans ce décor (les Backrooms)
+export function creerEtage(cfg, numero, decor = null) {
   const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
   depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
-  if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
+  if (decor) depart.masque.decor = decor;
+  else if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
   else if (serviceDe(cfg, numero)) depart.masque.decor = serviceDe(cfg, numero);
-  return { numero, salles: new Map([[depart.cle, depart]]), cle: depart.cle, genere: false, revele: false };
+  return { numero, salles: new Map([[depart.cle, depart]]), cle: depart.cle, genere: false, revele: false, decor };
 }
 
 // Tire le reste de l'étage à partir des `n` portes de la salle de départ.
@@ -279,14 +281,14 @@ function genererEtage(m, n, doree, revele) {
   // Formes : tirées une fois les portes connues (les cases devant restent libres)
   for (const s of E.salles.values())
     if (!s.masque) {
-      s.masque = formerSalle(cfg, s, s.portes);
+      s.masque = formerSalle(cfg, s, s.portes, m.etage.decor === 'backrooms' ? cfg.backrooms.formes : undefined);
       // La salle de pause (repos) : meublée (jeu/ruine.js) ; le service de
       // l'étage (tour de bureaux : CONFIG.archives…) : ses murs et son sol,
       // les cartons restent les seuls obstacles ; ou certaines en ville en
       // ruine (CONFIG.ruine) : décor et obstacles
-      const service = serviceDe(cfg, m.etage.numero);
+      const service = m.etage.decor ?? serviceDe(cfg, m.etage.numero);
       let cartons = true;
-      if (s.type === 'repos' && cfg.sallePause.actif) amenagerPause(cfg, s);
+      if (s.type === 'repos' && cfg.sallePause.actif && !m.etage.decor) amenagerPause(cfg, s);
       else if (service) s.masque.decor = service;
       else if (Math.random() < cfg.ruine.part) {
         amenagerRuine(cfg, s);

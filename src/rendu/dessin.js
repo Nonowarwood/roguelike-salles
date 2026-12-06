@@ -7,6 +7,7 @@
 import { creerSolSalle } from './sol-salle.js';
 import { creerSolRuine } from './sol-ruine.js';
 import { construireMurs } from './murs.js';
+import { neonsBackrooms } from './backrooms.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
@@ -83,7 +84,8 @@ export function creerRendu(toile, cfg, img) {
     const Lc = cfg.lumiere;
     const L = toile.width;
     const Hh = toile.height;
-    const e = m.etage.planque ? cfg.planque.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
+    const back = m.etage.decor === 'backrooms';
+    const e = m.etage.planque ? cfg.planque.ciel : back ? cfg.backrooms.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
     const clarte = 0.3 * e[0] + 0.55 * e[1] + 0.15 * e[2];
     const nuit = Math.max(0, Math.min(1, (1 - clarte) / 0.6));
     let n = 0;
@@ -112,6 +114,7 @@ export function creerRendu(toile, cfg, img) {
       ajouter(pos[0], pos[1], Lc.porteDoree.rayon, Lc.porteDoree.couleur, Lc.porteDoree.force * p.ouverture);
     }
     planque.lumieres(m, ajouter);
+    if (back) neonsBackrooms(cfg, m, ajouter);
     let k = 0;
     for (const b of m.balles) if (k++ < 24) ajouter(b.x, b.y, Lc.balle.rayon * (b.teinte ? 1.3 : 1), b.teinte ? couleurTir(b.teinte.couleur) : Lc.balle.couleur, Lc.balle.force * (b.teinte ? 1.4 : 1));
     k = 0;
@@ -149,7 +152,7 @@ export function creerRendu(toile, cfg, img) {
     }
     // Ambiance de l'étage (CONFIG.ambiance) : rayons, brume de jour,
     // poussières, lavis et vignette (pas dans la planque)
-    const Am = m.etage.planque ? null : cfg.ambiance.etages[Math.min(cfg.ambiance.etages.length - 1, m.etage.numero - 1)];
+    const Am = m.etage.planque ? null : back ? cfg.ambiance.backrooms : cfg.ambiance.etages[Math.min(cfg.ambiance.etages.length - 1, m.etage.numero - 1)];
     ciel.rayons = Am?.rayons ?? null;
     ciel.poussieres = Am?.poussieres ?? null;
     ciel.brumeMur = Am?.brume?.mur ?? 0;

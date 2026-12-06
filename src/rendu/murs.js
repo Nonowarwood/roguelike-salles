@@ -12,6 +12,7 @@
 
 import { dehors } from '../jeu/forme.js';
 import { detaillerMurs } from './murs-details.js';
+import { creerDalles } from './dalles.js';
 
 // `details` (facultatif) : { graine, portes } pour vieillir les murs
 // (rendu/murs-details.js : éboulements, pilastres, lierre…)
@@ -120,7 +121,55 @@ export function construireMurs(cfg, gabarit, masque, details = null) {
     // les faces de mur (sol avec un mur au nord) : où les vieillir
     const faces = [];
     for (let r = 0; r < ny; r++) for (const [a, b] of bouts(r, -1)) faces.push({ x0: X(a * T), x1: X((b + 1) * T), y0: Y(r * T) - haut, haut, bord: r === 0 });
+    habillerDePierre(cfg, g, c.width, c.height, faces, details.graine);
     detaillerMurs(cfg.murs.details, g, c.width, c.height, faces, details.portes, details.graine, X);
   }
   return { toile: c, x: -cg, y: -haut };
+}
+
+// La ruine : les murs dans la même pierre que les dalles du sol (rendu/
+// dalles.js, mêmes tons, grain, joints et mousse) — des briques de 8 px de
+// haut sur la face (plus sombres vers le bas), de grandes dalles sur le
+// dessus des murs (côtés, rebord du bas, haut des faces). On garde du
+// gabarit la corniche, l'herbe au pied, l'ombre sur le sol et l'intérieur
+// des blocs. CONFIG.murs.pierre.
+function habillerDePierre(cfg, g, L, H, faces, graine) {
+  const P = cfg.murs.pierre;
+  const D = cfg.sol.dalles;
+  const briques = creerDalles({ ...D, ...P.briques, origine: 0 }, L, H, graine).getContext('2d').getImageData(0, 0, L, H).data;
+  const dessus = creerDalles({ ...D, ...P.dessus, origine: 0 }, L, H, { x: graine.x + 17, y: graine.y - 5 }).getContext('2d').getImageData(0, 0, L, H).data;
+  const im = g.getImageData(0, 0, L, H);
+  const px = im.data;
+  const fond = [1, 3, 5].map((i) => parseInt(cfg.ecran.fond.slice(i, i + 2), 16));
+  // ce que chaque rangée de pixels est : 1 dessus, 2 corniche, 3 face (v : rangée dans la face)
+  const zone = new Uint8Array(L * H);
+  const rang = new Float32Array(L * H);
+  for (const f of faces) {
+    for (let y = f.y0; y < f.y0 + f.haut && y < H; y++) {
+      const dy = y - f.y0;
+      const z = dy < 16 ? 1 : dy < 24 ? 2 : 3;
+      for (let x = f.x0; x < f.x1; x++) {
+        zone[y * L + x] = z;
+        rang[y * L + x] = (dy - 24) / (f.haut - 24);
+      }
+    }
+  }
+  for (let k = 0; k < L * H; k++) {
+    const o = k * 4;
+    if (px[o + 3] < 255) continue; // (l'ombre des murs sur le sol, le vide)
+    const r = px[o];
+    const v = px[o + 1];
+    const b = px[o + 2];
+    if (r === fond[0] && v === fond[1] && b === fond[2]) continue; // (intérieur d'un bloc)
+    if (v > r + 6) continue; // (l'herbe et la mousse du gabarit)
+    const z = zone[k];
+    if (z === 2) continue;
+    const src = z === 3 ? briques : dessus;
+    if (!src[o + 3]) continue;
+    const f = z === 3 ? P.face[0] + (P.face[1] - P.face[0]) * rang[k] : P.clarteDessus;
+    px[o] = Math.min(255, src[o] * f);
+    px[o + 1] = Math.min(255, src[o + 1] * f);
+    px[o + 2] = Math.min(255, src[o + 2] * f);
+  }
+  g.putImageData(im, 0, 0);
 }

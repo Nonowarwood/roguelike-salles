@@ -24,6 +24,7 @@ import { changerArme } from './jeu/arme.js';
 import { majParticules } from './jeu/particules.js';
 import { creerRenduMallette } from './rendu/mallette.js';
 import { creerRenduDebug } from './rendu/debug.js';
+import { creerDecorBackrooms } from './rendu/backrooms.js';
 import { creerSoins3D } from './rendu/soins3d.js';
 import { IMAGES_SOINS } from './rendu/objets.js';
 import { contexte, pourChaque, ajouterJoueur, retirerJoueur } from './jeu/joueurs.js';
@@ -244,6 +245,8 @@ async function demarrer() {
     }
     // (la salle de pause : les dalles beiges de la planque)
     img.bureau3d.services.pause = { murs: await charger(`${B}murs-pause.png`), dalles: img.bureau.dalles };
+    // (les Backrooms : peintes à la volée, rendu/backrooms.js)
+    img.bureau3d.services.backrooms = creerDecorBackrooms(CONFIG);
   }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de

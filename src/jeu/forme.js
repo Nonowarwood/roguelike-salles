@@ -93,11 +93,11 @@ const AVEC_MILIEU = ['carre', 'L', 'croix', 'piliers'];
 
 // Tire la forme d'une salle selon son type (poids : CONFIG.etage.formes) et
 // sa taille [nx, ny] (tuiles) : il faut au moins 2 × 2 modules, sans trou
-export function choisirForme(cfg, type, taille = null, trou = null) {
+export function choisirForme(cfg, type, taille = null, trou = null, formes = cfg.etage.formes) {
   if (type === 'depart' || type === 'boss') return 'carre';
   const [MX, MY] = cfg.salle.module;
   if (taille && (taille[0] < 2 * MX || taille[1] < 2 * MY || trou)) return 'carre';
-  const poids = Object.entries(cfg.etage.formes).filter(([f]) => type === 'combat' || AVEC_MILIEU.includes(f));
+  const poids = Object.entries(formes).filter(([f]) => type === 'combat' || AVEC_MILIEU.includes(f));
   let x = Math.random() * poids.reduce((n, [, p]) => n + p, 0);
   for (const [f, p] of poids) if ((x -= p) < 0) return f;
   return 'carre';
@@ -154,9 +154,10 @@ export function masqueValide(M, portes) {
 // Le masque d'une salle de l'étage (s : { type, taille, trou }), ses
 // portes connues : une forme tirée au sort qui laisse ses portes libres
 // (quelques essais), sinon carrée
-export function formerSalle(cfg, s, portes) {
+// `formes` (facultatif) : d'autres poids que CONFIG.etage.formes (les Backrooms)
+export function formerSalle(cfg, s, portes, formes = cfg.etage.formes) {
   for (let essai = 0; essai < 12; essai++) {
-    const M = creerMasque(cfg, choisirForme(cfg, s.type, s.taille, s.trou), portes, s.taille, s.trou);
+    const M = creerMasque(cfg, choisirForme(cfg, s.type, s.taille, s.trou, formes), portes, s.taille, s.trou);
     if (masqueValide(M, portes)) return M;
   }
   return creerMasque(cfg, 'carre', portes, s.taille, s.trou);

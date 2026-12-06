@@ -455,7 +455,12 @@ export function suite(m) {
   const E = m.etage;
   m.changerEtage = false;
   pourChaque(m, () => (m.descente = null));
-  if (E.planque) {
+  if (m.versBackrooms) {
+    // (F2 › HÉROS › BACKROOMS : un étage entier dans les Backrooms)
+    m.versBackrooms = false;
+    if (E.planque) quitterPlanque(m);
+    m.etage = creerEtage(cfg, E.numero, 'backrooms');
+  } else if (E.planque) {
     quitterPlanque(m);
     m.etage = creerEtage(cfg, E.numero);
   } else if (cfg.planque.entreEtages) m.etage = creerPlanque(m, E.numero + 1);
