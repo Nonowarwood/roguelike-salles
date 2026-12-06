@@ -146,6 +146,20 @@ export function creerRendu(toile, cfg, img) {
       ciel.brumeEch = Lc.brume.echelle;
       ciel.brumeVit = Lc.brume.vitesse;
     }
+    // Ambiance de l'étage (CONFIG.ambiance) : rayons, brume de jour,
+    // poussières, lavis et vignette (pas dans la planque)
+    const Am = m.etage.planque ? null : cfg.ambiance.etages[Math.min(cfg.ambiance.etages.length - 1, m.etage.numero - 1)];
+    ciel.rayons = Am?.rayons ?? null;
+    ciel.poussieres = Am?.poussieres ?? null;
+    if (Am?.brume && Am.brume.force > ciel.brume) {
+      ciel.brume = Am.brume.force;
+      ciel.brumeCoul = Am.brume.couleur;
+      ciel.brumeEch = Am.brume.echelle;
+      ciel.brumeVit = Am.brume.vitesse;
+    }
+    if (Am?.nuages != null) ciel.nuages *= Am.nuages;
+    postDose.mono = Am?.mono ?? null;
+    postDose.vignette = Am?.vignette ?? cfg.post.vignette;
     const P = cfg.post;
     postDose.bloom.force = P.bloom.force + (P.bloom.nuit - P.bloom.force) * nuit;
     postDose.etalonnage.contraste = P.etalonnage.contraste * (1 - (1 - (P.etalonnage.contrasteNuit ?? 1)) * nuit);

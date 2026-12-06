@@ -17,6 +17,12 @@
 //  3. les ombres : celles des nuages (un bruit qui glisse avec le vent) et
 //     celles des objets (décor, personnages, objets : voir ombres.js, lues dans
 //     l'alpha de la toile) ont exactement le même rendu.
+//  4. l'ambiance de l'étage (CONFIG.ambiance) : des rayons de lumière en
+//     biais qui ondulent lentement, accrochés au monde ; la brume de jour,
+//     qui s'éclaire dans les rayons ; des poussières qui flottent et
+//     scintillent (plus vives dans les rayons) ; puis, au post-traitement,
+//     un lavis de couleur (la scène tirée vers un dégradé de deux teintes).
+//     Le vide n'en reçoit rien (l'alpha de la scène le marque, uMarque).
 // Un grain d'un demi-niveau de couleur évite les bandes dans les dégradés sombres.
 //
 // Sans WebGL (vieux navigateur, carte graphique refusée), `pret` vaut false et
@@ -57,6 +63,15 @@ uniform vec2 uNuagesVit;       // vitesse des nuages (pixels par seconde)
 uniform vec3 uBrumeCoul;
 uniform float uBrumeEch;       // taille des nappes (pixels)
 uniform vec2 uBrumeVit;        // vitesse des nappes (pixels par seconde)
+uniform float uRayons;         // force des rayons (0 = aucun)
+uniform vec3 uRayonsCoul;
+uniform vec2 uRayonsDir;       // sens des rayons (vecteur unité, y vers le bas)
+uniform float uRayonsLarg;     // largeur d'un rayon (pixels)
+uniform float uRayonsVit;      // vitesse de leur ondulation
+uniform float uAssombrir;      // la salle plus sombre hors des rayons et des lumières (0 à 1)
+uniform float uPoussiere;      // part des cases qui ont une poussière (0 = aucune)
+uniform vec3 uPoussiereCoul;
+uniform float uMarque;         // 1 : l'alpha dit « salle » (1) ou « vide » (0), pour le post-traitement
 uniform int uN;
 uniform vec4 uLum[${MAX_LUMIERES}];  // x, y (origine en bas à gauche), rayon, intensité
 uniform vec3 uCoul[${MAX_LUMIERES}];
@@ -109,7 +124,7 @@ void main() {
     vide += teinte * coeur * 0.035;
     if (m.a < 0.004) {
       vide = mix(vide, vide * 1.25 + vec3(0.06, 0.08, 0.12), uFlash);
-      gl_FragColor = vec4(vide + (grain(p) - 0.5) / 255.0, 1.0);
+      gl_FragColor = vec4(vide + (grain(p) - 0.5) / 255.0, 1.0 - uMarque);
       return;
     }
   }
@@ -147,12 +162,51 @@ void main() {
 
   // Brume : deux bruits doux qui glissent en sens contraires, accrochés au
   // monde (elle ne suit pas la caméra) ; plus légère dans la lumière.
+  float b = 0.0;
   if (uBrume > 0.0) {
     vec2 w = vec2(p.x - uOrigine.x, uTaille.y - p.y - uOrigine.y) / uBrumeEch;
     vec2 v = uBrumeVit * uTemps / uBrumeEch;
-    float b = bruit(w - v) * 0.6 + bruit(w * 2.3 + v * 1.6 + 7.3) * 0.4;
+    b = bruit(w - v) * 0.6 + bruit(w * 2.3 + v * 1.6 + 7.3) * 0.4;
     b = smoothstep(0.42, 0.82, b) * uBrume * (1.0 - k * 0.6);
     r = mix(r, uBrumeCoul * uAmbiante, b);
+  }
+
+  // Rayons de lumière : des bandes en biais (sens uRayonsDir), deux bruits
+  // en travers qui glissent lentement (elles ondulent, s'ouvrent, se
+  // ferment), un troisième le long (elles s'estompent par endroits). Ils
+  // éclairent ce qu'ils touchent, et la brume encore plus.
+  float ray = 0.0;
+  if (uRayons > 0.0) {
+    vec2 d = uRayonsDir;
+    float tr = dot(wp, vec2(-d.y, d.x)) / uRayonsLarg;
+    float lo = dot(wp, d);
+    float t = uTemps * uRayonsVit;
+    float n = bruit(vec2(tr + t * 0.11, 0.5)) * 0.62 + bruit(vec2(tr * 2.7 - t * 0.19, 3.1)) * 0.38;
+    ray = smoothstep(0.5, 0.8, n);
+    ray *= 0.45 + 0.55 * bruit(vec2(lo / 150.0 - t * 0.04, tr * 0.3 + 9.0));
+    ray *= uRayons;
+  }
+  // (hors des rayons et des lumières : plus sombre, pour qu'ils ressortent)
+  r *= 1.0 - uAssombrir * (1.0 - clamp(ray * 3.0 + k * 0.8, 0.0, 1.0));
+  r += uRayonsCoul * ray * (0.8 + 1.2 * b) * (0.6 + 0.6 * dot(c, vec3(0.299, 0.587, 0.114)));
+
+  // Poussières : une case sur ~1/uPoussiere en a une, qui flotte autour de
+  // son milieu (le champ entier dérive) ; un pixel, qui scintille, plus vif
+  // dans un rayon ; une sur six est une petite croix
+  if (uPoussiere > 0.0) {
+    const float C = 20.0;
+    vec2 q = wp + vec2(uTemps * 3.0, -uTemps * 1.7);
+    vec2 cel = floor(q / C);
+    float h = hasard(cel + 31.7);
+    if (h < uPoussiere) {
+      vec2 centre = (cel + 0.5) * C + vec2(sin(uTemps * 0.6 + h * 40.0), cos(uTemps * 0.45 + h * 17.0)) * C * 0.3;
+      vec2 e = floor(q) - floor(centre);
+      float croix = step(h, uPoussiere / 6.0);
+      float sur = step(abs(e.x) + abs(e.y), croix * 1.0 + 0.5) * (1.0 - step(0.5, abs(e.x) * abs(e.y)));
+      float coeur = step(abs(e.x) + abs(e.y), 0.5);
+      float vif = (0.45 + 0.55 * (0.5 + 0.5 * sin(uTemps * (1.5 + h * 3.0) + h * 60.0))) * (0.7 + ray * 3.0);
+      r = mix(r, uPoussiereCoul, clamp(sur * vif * (0.55 + 0.45 * coeur), 0.0, 1.0));
+    }
   }
 
   // Ce qui est à moitié transparent par-dessus le vide (poussières, éclats)
@@ -232,11 +286,23 @@ uniform float uVibrance;
 uniform vec3 uFroid;
 uniform vec3 uChaud;
 uniform float uVignette;
+uniform float uMono;        // lavis de l'ambiance (0 = aucun)
+uniform vec3 uMonoSombre;   // ce que deviennent les ombres
+uniform vec3 uMonoClair;    // ce que deviennent les lumières
 float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec2 p = floor(gl_FragCoord.xy) + 0.5;
   vec2 uv = p / uTaille;
-  vec3 c = texture2D(uScene, uv).rgb;
+  vec4 sc = texture2D(uScene, uv);
+  vec3 c = sc.rgb;
+  // Lavis : la salle (pas le vide, alpha 0) tirée vers un dégradé de deux
+  // teintes selon sa clarté ; les couleurs vives en gardent plus
+  if (uMono > 0.0) {
+    float l0 = dot(c, vec3(0.299, 0.587, 0.114));
+    float s0 = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    vec3 lavis = mix(uMonoSombre, uMonoClair, smoothstep(0.0, 1.0, l0));
+    c = mix(c, lavis, uMono * sc.a * (1.0 - 0.6 * smoothstep(0.35, 0.8, s0)));
+  }
   vec3 b = texture2D(uBloom, uv).rgb * uBloomForce;
   c = 1.0 - (1.0 - c) * (1.0 - clamp(b, 0.0, 1.0));
 
@@ -286,7 +352,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -351,7 +417,7 @@ export function creerLumiere() {
     post = {
       extrait: programme(EXTRAIT, ['uTex', 'uTaille', 'uSeuil', 'uGenou', 'uBlanc']),
       flou: programme(FLOU, ['uTex', 'uTaille', 'uPas']),
-      compose: programme(COMPOSE, ['uScene', 'uBloom', 'uTaille', 'uBloomForce', 'uContraste', 'uVibrance', 'uFroid', 'uChaud', 'uVignette']),
+      compose: programme(COMPOSE, ['uScene', 'uBloom', 'uTaille', 'uBloomForce', 'uContraste', 'uVibrance', 'uFroid', 'uChaud', 'uVignette', 'uMono', 'uMonoSombre', 'uMonoClair']),
       scene: cible(),
       a: cible(),
       b: cible(),
@@ -469,6 +535,21 @@ export function creerLumiere() {
       gl.uniform1f(u.uLisReflet, V.lisiere.reflet);
       gl.uniform2fv(u.uSalleTaille, V.salle);
     }
+    // Ambiance (ciel.rayons / ciel.poussieres : { force | densite, couleur, … } ou absents)
+    const R = ciel.rayons;
+    gl.uniform1f(u.uRayons, R?.force ?? 0);
+    if (R?.force > 0) {
+      gl.uniform3fv(u.uRayonsCoul, R.couleur);
+      const a = (R.angle * Math.PI) / 180;
+      gl.uniform2f(u.uRayonsDir, Math.cos(a), Math.sin(a));
+      gl.uniform1f(u.uRayonsLarg, R.largeur);
+      gl.uniform1f(u.uRayonsVit, R.vitesse);
+    }
+    gl.uniform1f(u.uAssombrir, R?.assombrir ?? 0);
+    const Po = ciel.poussieres;
+    gl.uniform1f(u.uPoussiere, Po?.densite ?? 0);
+    if (Po?.densite > 0) gl.uniform3fv(u.uPoussiereCoul, Po.couleur);
+    gl.uniform1f(u.uMarque, fx ? 1 : 0);
     gl.uniform1i(u.uN, n);
     if (n) {
       gl.uniform4fv(u.uLum, lum.subarray(0, MAX_LUMIERES * 4));
@@ -510,6 +591,12 @@ export function creerLumiere() {
     gl.uniform3fv(C.u.uFroid, E.ombres);
     gl.uniform3fv(C.u.uChaud, E.lumieres);
     gl.uniform1f(C.u.uVignette, reglage.vignette);
+    const Mo = reglage.mono;
+    gl.uniform1f(C.u.uMono, Mo?.force ?? 0);
+    if (Mo?.force > 0) {
+      gl.uniform3fv(C.u.uMonoSombre, Mo.sombre);
+      gl.uniform3fv(C.u.uMonoClair, Mo.clair);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     return toile;
