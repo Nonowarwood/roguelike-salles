@@ -17,8 +17,8 @@
 //  3. les ombres : celles des nuages (un bruit qui glisse avec le vent) et
 //     celles des objets (décor, personnages, objets : voir ombres.js, lues dans
 //     l'alpha de la toile) ont exactement le même rendu.
-//  4. l'ambiance de l'étage (CONFIG.ambiance) : des rayons de lumière en
-//     biais qui ondulent lentement, accrochés au monde ; la brume de jour,
+//  4. l'ambiance de l'étage (CONFIG.ambiance) : des rayons de soleil qui
+//     entrent par des brèches des murs (ombrés par les murs intérieurs) ; la brume de jour,
 //     qui s'éclaire dans les rayons ; des poussières qui flottent et
 //     scintillent (plus vives dans les rayons) ; puis, au post-traitement,
 //     un lavis de couleur (la scène tirée vers un dégradé de deux teintes).
@@ -66,9 +66,8 @@ uniform vec2 uBrumeVit;        // vitesse des nappes (pixels par seconde)
 uniform float uRayons;         // force des rayons (0 = aucun)
 uniform vec3 uRayonsCoul;
 uniform vec2 uRayonsDir;       // sens des rayons (vecteur unité, y vers le bas)
-uniform float uRayonsLarg;     // largeur d'un rayon (pixels)
-uniform float uRayonsVit;      // vitesse de leur ondulation
-uniform float uRayonsMur;      // longueur (px) de l'ombre que les murs portent dans les rayons (0 = aucune)
+uniform float uRayonsLarg;     // écart moyen entre deux brèches (pixels)
+uniform float uRayonsVit;      // vitesse de leur respiration
 uniform float uBrumeMur;       // brume en plus le long des murs (0 à 1)
 uniform float uAssombrir;      // la salle plus sombre hors des rayons et des lumières (0 à 1)
 uniform float uPoussiere;      // part des cases qui ont une poussière (0 = aucune)
@@ -183,29 +182,48 @@ void main() {
     r = mix(r, uBrumeCoul * uAmbiante, b);
   }
 
-  // Rayons de lumière : des bandes en biais (sens uRayonsDir), deux bruits
-  // en travers qui glissent lentement (elles ondulent, s'ouvrent, se
-  // ferment), un troisième le long (elles s'estompent par endroits). Ils
-  // éclairent ce qu'ils touchent, et la brume encore plus.
+  // Rayons de lumière : le soleil (sens uRayonsDir) passe par des brèches
+  // dans les murs (ceux du haut et de gauche, de son côté). Pour un pixel,
+  // on remonte vers le soleil jusqu'au premier mur : s'il est au bord de la
+  // salle et que ce rayon-là passe par une brèche, il est éclairé. Les
+  // brèches se rangent le long de la coordonnée en travers du faisceau (s) :
+  // une case de uRayonsLarg px sur deux ou trois en a une, plus ou moins
+  // large. Le faisceau part net du mur, s'élargit en pénombre et s'estompe
+  // en avançant ; un mur intérieur (pilier, bloc) le coupe : son ombre. Tous
+  // respirent ensemble, lentement (un nuage passe devant le soleil).
   float ray = 0.0;
   if (uRayons > 0.0) {
     vec2 d = uRayonsDir;
-    float tr = dot(wp, vec2(-d.y, d.x)) / uRayonsLarg;
-    float lo = dot(wp, d);
-    float t = uTemps * uRayonsVit;
-    float n = bruit(vec2(tr + t * 0.11, 0.5)) * 0.62 + bruit(vec2(tr * 2.7 - t * 0.19, 3.1)) * 0.38;
-    ray = smoothstep(0.5, 0.8, n);
-    ray *= 0.45 + 0.55 * bruit(vec2(lo / 150.0 - t * 0.04, tr * 0.3 + 9.0));
-    // Arrêtés par les murs : on remonte le rayon vers sa source ; un mur
-    // (pas de sol) sur le chemin le coupe, de moins en moins loin du mur
-    if (uRayonsMur > 0.0) {
-      float libre = 1.0;
-      for (int i = 1; i <= 8; i++) {
-        float f = float(i) / 8.0;
-        float sv = solVide(wp - d * f * uRayonsMur);
-        libre = min(libre, mix(sv, 1.0, f * f * 0.6));
+    // Remonter jusqu'au premier mur (pas de 8 px, puis on affine ; au-delà de
+    // 384 px, le faisceau s'est déjà éteint)
+    float t = -1.0;
+    for (int i = 1; i <= 48; i++) {
+      float ti = float(i) * 8.0;
+      if (solVide(wp - d * ti) < 0.5) { t = ti; break; }
+    }
+    if (t > 0.0) {
+      float t0 = t - 8.0;
+      for (int j = 0; j < 3; j++) {
+        float tm = (t0 + t) * 0.5;
+        if (solVide(wp - d * tm) < 0.5) t = tm; else t0 = tm;
       }
-      ray *= smoothstep(0.25, 0.95, libre);
+      vec2 entree = wp - d * t;
+      // (entré par un mur du bord, côté soleil : sinon, l'ombre d'un mur intérieur)
+      float bord = max(step(entree.y, uTuile * 0.6) * step(0.0, d.y), step(entree.x, uTuile * 0.6) * step(0.0, d.x));
+      bord = max(bord, max(step(uSalleTaille.y - uTuile * 0.6, entree.y) * step(d.y, 0.0), step(uSalleTaille.x - uTuile * 0.6, entree.x) * step(d.x, 0.0)));
+      float sv = dot(wp, vec2(-d.y, d.x));
+      float cel = floor(sv / uRayonsLarg);
+      float h1 = hasard(vec2(cel, 7.1) + uSalleTaille * 0.013);
+      if (bord > 0.5 && h1 < 0.55) {
+        float h2 = hasard(vec2(cel, 3.7));
+        float h3 = hasard(vec2(cel, 9.3));
+        float milieu = (cel + 0.25 + 0.5 * h2) * uRayonsLarg;
+        float demi = uRayonsLarg * (0.12 + 0.2 * h3);
+        float flou = 1.5 + t * 0.06;
+        ray = 1.0 - smoothstep(demi - flou, demi + flou, abs(sv - milieu));
+        ray *= exp(-t / 220.0) * smoothstep(0.0, 10.0, t) * (1.0 - smoothstep(200.0, 370.0, t));
+        ray *= 0.85 + 0.15 * sin(uTemps * 0.35 * uRayonsVit + h2 * 6.0);
+      }
     }
     ray *= uRayons;
   }
@@ -383,7 +401,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uRayonsMur', 'uBrumeMur']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -578,11 +596,11 @@ export function creerLumiere() {
       gl.uniform3fv(u.uRayonsCoul, R.couleur);
       const a = (R.angle * Math.PI) / 180;
       gl.uniform2f(u.uRayonsDir, Math.cos(a), Math.sin(a));
-      gl.uniform1f(u.uRayonsLarg, R.largeur);
+      gl.uniform1f(u.uRayonsLarg, R.ecart);
       gl.uniform1f(u.uRayonsVit, R.vitesse);
     }
     gl.uniform1f(u.uAssombrir, R?.assombrir ?? 0);
-    gl.uniform1f(u.uRayonsMur, V?.masque ? R?.mur ?? 0 : 0);
+    gl.uniform2fv(u.uSalleTaille, V?.salle ?? [0, 0]);
     gl.uniform1f(u.uBrumeMur, V?.masque ? ciel.brumeMur ?? 0 : 0);
     const Po = ciel.poussieres;
     gl.uniform1f(u.uPoussiere, Po?.densite ?? 0);

@@ -1695,10 +1695,11 @@ export const CONFIG = {
   },
   // Ambiance de chaque étage (rendu/lumiere.js ; le dernier vaut ensuite ;
   // pas dans la planque) :
-  // - `rayons` : des rayons de lumière en biais (`angle` en degrés, 90 =
-  //   tout droit vers le bas), `largeur` px, qui ondulent (`vitesse`) ;
+  // - `rayons` : le soleil entre par des brèches dans les murs (ceux de son
+  //   côté) : `angle` (degrés : sens de la lumière, 90 = tout droit vers le
+  //   bas), `ecart` px moyen entre deux brèches, `vitesse` de leur
+  //   respiration ; ils s'estompent en avançant, un mur intérieur les coupe ;
   //   `assombrir` : la salle plus sombre hors des rayons et des lumières ;
-  //   `mur` : longueur (px) de l'ombre que les murs portent dans les rayons ;
   // - `nuages` : force des ombres de nuages (× lumiere.nuages.force) ;
   // - `brume` : de jour aussi (`force`, `couleur`, `echelle` px, `vitesse`) ;
   //   elle s'éclaire dans les rayons ; `mur` : plus épaisse le long des murs ;
@@ -1711,7 +1712,7 @@ export const CONFIG = {
   ambiance: {
     etages: [
       {
-        rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, largeur: 60, vitesse: 1, assombrir: 0.32, mur: 64 },
+        rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, ecart: 90, vitesse: 1, assombrir: 0.32 },
         nuages: 0.35,
         brume: { force: 0.16, couleur: [0.86, 0.84, 0.6], echelle: 130, vitesse: [5, 2], mur: 1 },
         poussieres: { densite: 0.38, couleur: [1, 0.95, 0.72] },
@@ -1720,7 +1721,7 @@ export const CONFIG = {
         flouBord: 0.7,
       },
       {
-        rayons: { force: 0.4, couleur: [1, 0.76, 0.48], angle: 50, largeur: 64, vitesse: 1, assombrir: 0.36, mur: 64 },
+        rayons: { force: 0.4, couleur: [1, 0.76, 0.48], angle: 50, ecart: 94, vitesse: 1, assombrir: 0.36 },
         nuages: 0.3,
         brume: { force: 0.2, couleur: [0.9, 0.66, 0.44], echelle: 130, vitesse: [5, 2], mur: 1 },
         poussieres: { densite: 0.4, couleur: [1, 0.84, 0.6] },
@@ -1729,7 +1730,7 @@ export const CONFIG = {
         flouBord: 0.7,
       },
       {
-        rayons: { force: 0.6, couleur: [0.6, 1, 0.82], angle: 64, largeur: 56, vitesse: 1.2, assombrir: 0.4, mur: 64 },
+        rayons: { force: 0.6, couleur: [0.6, 1, 0.82], angle: 64, ecart: 86, vitesse: 1.2, assombrir: 0.4 },
         nuages: 0.25,
         brume: { force: 0.24, couleur: [0.42, 0.8, 0.66], echelle: 120, vitesse: [6, 2.5], mur: 1 },
         poussieres: { densite: 0.42, couleur: [0.72, 1, 0.86] },
@@ -1738,7 +1739,7 @@ export const CONFIG = {
         flouBord: 0.7,
       },
       {
-        rayons: { force: 0.6, couleur: [0.66, 0.74, 1], angle: 70, largeur: 52, vitesse: 1.4, assombrir: 0.42, mur: 64 },
+        rayons: { force: 0.6, couleur: [0.66, 0.74, 1], angle: 70, ecart: 82, vitesse: 1.4, assombrir: 0.42 },
         nuages: 0.2,
         brume: { force: 0.26, couleur: [0.44, 0.5, 0.86], echelle: 110, vitesse: [7, 3], mur: 1 },
         poussieres: { densite: 0.42, couleur: [0.78, 0.84, 1] },
