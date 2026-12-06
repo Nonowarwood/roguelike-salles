@@ -27,8 +27,11 @@ function bruit(x, y, sel) {
 
 // Où l'herbe laisse les dalles à nu (CONFIG.sol.dalles.degage) : le long des
 // murs, un chemin de chaque porte vers le milieu, une place au milieu s'il y a
-// au moins deux portes. Les bords ondulent (bruit). (x, y) : px de la salle.
-function zonesDegagees(G, masque, portes, T, sel) {
+// au moins deux portes, et quelques îlots. Rend une distance signée (px) :
+// négative sur la pierre, positive dans l'herbe ; les bords ondulent à grande
+// échelle (`bruit`) et se déchiquettent à petite échelle (`detail`).
+// (x, y) : px de la salle.
+function champDegage(G, masque, portes, T, sel) {
   const { nx, ny } = masque;
   const W = nx * T;
   const H = ny * T;
@@ -42,10 +45,10 @@ function zonesDegagees(G, masque, portes, T, sel) {
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(x - ax - dx * t, y - ay - dy * t);
   };
-  return (x, y) => {
+  const R = Math.ceil((G.mur * 2) / T);
+  // La grande forme, sur une grille de `p` px (lissée entre ses nœuds)
+  const grande = (x, y) => {
     const ond = 1 + (bruit(x / G.echelle, y / G.echelle, sel) - 0.5) * 2 * G.bruit;
-    // le mur le plus proche (cases de mur ou de dehors autour)
-    const R = Math.ceil((G.mur * 1.6) / T);
     const c0 = Math.floor(x / T);
     const r0 = Math.floor(y / T);
     let dm = Infinity;
@@ -57,10 +60,78 @@ function zonesDegagees(G, masque, portes, T, sel) {
         dm = Math.min(dm, Math.hypot(x - qx, y - qy));
       }
     }
-    if (dm < G.mur * ond) return true;
-    if (bouts.length >= 2 && Math.hypot(x - mx, y - my) < G.place * ond) return true;
-    return bouts.some((b) => versSegment(x, y, b) < G.chemin * ond);
+    let v = dm - G.mur * ond;
+    if (bouts.length >= 2) v = Math.min(v, Math.hypot(x - mx, y - my) - G.place * ond);
+    for (const b of bouts) v = Math.min(v, versSegment(x, y, b) - G.chemin * ond);
+    const I = G.ilots;
+    return Math.min(v, (I.seuil - bruit(x / I.echelle, y / I.echelle, sel + 7)) * I.force);
   };
+  const p = 4;
+  const lx = Math.ceil(W / p) + 2;
+  const ly = Math.ceil(H / p) + 2;
+  const grille = new Float32Array(lx * ly);
+  for (let j = 0; j < ly; j++) for (let i = 0; i < lx; i++) grille[j * lx + i] = grande(i * p, j * p);
+  const D = G.detail;
+  return (x, y) => {
+    const fx = x / p;
+    const fy = y / p;
+    const i = Math.min(lx - 2, Math.floor(fx));
+    const j = Math.min(ly - 2, Math.floor(fy));
+    const u = fx - i;
+    const v = fy - j;
+    const a = grille[j * lx + i];
+    const b = grille[j * lx + i + 1];
+    const c = grille[(j + 1) * lx + i];
+    const d = grille[(j + 1) * lx + i + 1];
+    const g = a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    return g + (bruit(x / D.echelle, y / D.echelle, sel + 3) - 0.5) * D.force + (bruit(x / (D.echelle * 0.4), y / (D.echelle * 0.4), sel + 5) - 0.5) * D.force * 0.45;
+  };
+}
+
+// Pose les dalles sur l'herbe déjà peinte (toile `fond`) selon le champ :
+// pierre là où il est négatif (terre là où une dalle manque), une lisière de
+// racines sombres sur le bord, et l'ombre de l'herbe (un peu plus haute) qui
+// tombe sur la pierre à l'opposé du soleil (en bas à droite).
+function poserDalles(g, W, H, dalles, champ, masque, T, L) {
+  const im = g.getImageData(0, 0, W, H);
+  const px = im.data;
+  const dp = dalles.getContext('2d').getImageData(0, 0, W, H).data;
+  const v = new Float32Array(W * H);
+  const { nx } = masque;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) v[y * W + x] = masque.sol[Math.floor(y / T) * nx + Math.floor(x / T)] >= 1 ? champ(x, y) : 99;
+  const hx = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const racines = L.racines.map(hx);
+  const terre = L.terre.map(hx);
+  const herbe = (x, y) => x >= 0 && y >= 0 && x < W && y < H && v[y * W + x] >= 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      const o = k * 4;
+      const w = v[k];
+      if (w === 99) continue;
+      if (w >= 0) {
+        if (w < L.largeur) {
+          const c = racines[Math.floor(hacher(x, y, 81) * racines.length)];
+          px[o] = c[0];
+          px[o + 1] = c[1];
+          px[o + 2] = c[2];
+        }
+        continue;
+      }
+      let c;
+      if (dp[o + 3]) c = [dp[o], dp[o + 1], dp[o + 2]];
+      else c = terre[hacher(x, y, 82) < 0.25 ? 1 : 0];
+      // ombre de l'herbe voisine (en haut à gauche) sur la pierre
+      let ombre = 0;
+      for (let d = 1; d <= L.ombre; d++) if (herbe(x - d, y - d) || herbe(x, y - d)) { ombre = 1 - (d - 1) / L.ombre; break; }
+      const f = 1 - L.ombreForce * ombre;
+      px[o] = c[0] * f;
+      px[o + 1] = c[1] * f;
+      px[o + 2] = c[2] * f;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return v;
 }
 
 // Atlas des touffes : chaque touffe dans toutes ses penchées (−M à +M pixels),
@@ -133,11 +204,9 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
   const T = s.taille;
   // (la ruine : de vieilles dalles sous l'herbe, dégagées par endroits)
   const D = masque && s.dalles;
-  const degage = D ? zonesDegagees(D.degage, masque, portes, T, 90 + ((graine.x * 31 + graine.y) & 255)) : null;
-  const sol = creerSol(s, null, degage ? (x, y) => degage(x - graine.x * T, y - graine.y * T) : null);
+  const champ = D ? champDegage(D.degage, masque, portes, T, 90 + ((graine.x * 31 + graine.y) & 255)) : null;
+  const sol = creerSol(s, D ? () => true : null); // (la ruine : toute en herbe, les dalles par-dessus)
   const dalles = D ? creerDalles(D, nx * T, ny * T, graine) : null;
-  const [tx, ty, tn] = s.terre.texture;
-  const terre = (col, lig) => col >= tx && col < tx + tn && lig >= ty && lig < ty + tn;
   const vent = creerVent(s.vent);
   const touffes = preparerTouffes(s, planche);
   const gi = graine.x;
@@ -164,10 +233,7 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
       g.fillRect(i * T, j * T, T, T);
       continue;
     }
-    couches.forEach(([col, lig], q) => {
-      g.drawImage(planche, col * T, lig * T, T, T, i * T, j * T, T, T);
-      if (q === 0 && dalles && terre(col, lig)) g.drawImage(dalles, i * T, j * T, T, T, i * T, j * T, T, T);
-    });
+    for (const [col, lig] of couches) g.drawImage(planche, col * T, lig * T, T, T, i * T, j * T, T, T);
     // Touffe semée sur l'herbe unie (pas trop près des murs : elle déborderait dessus).
     const niv = sol.niveauPlein(couches);
     if (!niv || j === 0 || (masque && masque.sol[(j - 1) * nx + i] === 0)) continue;
@@ -180,6 +246,26 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
     const x = i * T + Math.floor(hacher(I, J, 33) * 7) - 3;
     const y = j * T + Math.floor(hacher(I, J, 34) * 7) - 3;
     herbe.push([x, y, y + touffes.sortes[sorte].bas, sorte, hacher(I, J, 35) < 0.5 ? 1 : 0]);
+  }
+  if (D) {
+    const v = poserDalles(g, nx * T, ny * T, dalles, champ, masque, T, D.lisiere);
+    const pied = (x, y) => v[Math.min(ny * T - 1, Math.max(0, Math.round(y))) * nx * T + Math.min(nx * T - 1, Math.max(0, Math.round(x)))];
+    // pas de touffe plantée sur la pierre…
+    for (let q = herbe.length - 1; q >= 0; q--) if (pied(herbe[q][0] + T / 2, herbe[q][2]) < 0) herbe.splice(q, 1);
+    // …sauf au bord : des touffes qui débordent de l'herbe sur les dalles
+    const Li = D.lisiere;
+    const [premiere, nombre] = touffes.niveaux[0];
+    for (let y = T; y < ny * T; y += Li.pas) {
+      for (let x = 0; x < nx * T; x += Li.pas) {
+        const X = x + Math.floor(hacher(x, y, 91 + gi) * Li.pas);
+        const Y = y + Math.floor(hacher(x, y, 92 + gj) * Li.pas);
+        const w = pied(X, Y);
+        if (w >= 0 || w < -Li.debord || w === 99 || hacher(X, Y, 93) > Li.touffes) continue;
+        const sorte = premiere + Math.floor(hacher(X, Y, 94) * nombre);
+        const bas = touffes.sortes[sorte].bas;
+        herbe.push([X - T / 2, Y - bas, Y, sorte, hacher(X, Y, 95) < 0.5 ? 1 : 0]);
+      }
+    }
   }
   herbe.sort((a, b) => a[2] - b[2]);
 

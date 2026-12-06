@@ -1660,7 +1660,10 @@ export const CONFIG = {
       trous: 0.05,
       mousse: 0.34,
       mousseEchelle: 22,
-      degage: { mur: 22, chemin: 15, place: 38, bruit: 0.65, echelle: 60 },
+      degage: { mur: 22, chemin: 15, place: 38, bruit: 0.65, echelle: 60, ilots: { seuil: 0.8, echelle: 46, force: 160 }, detail: { echelle: 9, force: 14 } },
+      // Lisière herbe / pierre : racines sombres (`largeur` px), ombre de
+      // l'herbe sur la pierre, touffes qui débordent sur les dalles
+      lisiere: { largeur: 1.6, racines: ['#52513d', '#5f4848', '#4a4a36'], terre: ['#98734c', '#825e48'], ombre: 3, ombreForce: 0.35, pas: 5, debord: 6, touffes: 0.3 },
     },
     // Brins « shader » (rendu/prairie.js) : petits traits de 2-3 px semés sur
     // l'herbe, un ton plus clair que le sol, penchés par le vent ci-dessus.
