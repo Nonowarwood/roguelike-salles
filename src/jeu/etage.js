@@ -39,7 +39,7 @@ import { agrandir, modele, accessoireAuHasard } from './mallette.js';
 import { creerMannequin } from './mannequin.js';
 import { nouvelleTrappe, nouveauDecor, nouvelEtabli } from './planque.js';
 import { nouveauCarton, cartonDuCiel } from './carton.js';
-import { amenagerRuine } from './ruine.js';
+import { amenagerRuine, amenagerPause } from './ruine.js';
 import { pourChaque, champ } from './joueurs.js';
 import { poserChoix } from './atouts.js';
 import { poserCouvertures } from './couverture.js';
@@ -124,7 +124,7 @@ export function creerEtage(cfg, numero) {
   const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
   depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
   if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
-  else if (serviceDe(cfg, numero)) amenagerRuine(cfg, depart, serviceDe(cfg, numero));
+  else if (serviceDe(cfg, numero)) depart.masque.decor = serviceDe(cfg, numero);
   return { numero, salles: new Map([[depart.cle, depart]]), cle: depart.cle, genere: false, revele: false };
 }
 
@@ -280,14 +280,15 @@ function genererEtage(m, n, doree, revele) {
   for (const s of E.salles.values())
     if (!s.masque) {
       s.masque = formerSalle(cfg, s, s.portes);
-      // Le service de l'étage (tour de bureaux : CONFIG.archives…), ou
-      // certaines en ville en ruine (CONFIG.ruine) : décor et obstacles
+      // La salle de pause (repos) : meublée (jeu/ruine.js) ; le service de
+      // l'étage (tour de bureaux : CONFIG.archives…) : ses murs et son sol,
+      // les cartons restent les seuls obstacles ; ou certaines en ville en
+      // ruine (CONFIG.ruine) : décor et obstacles
       const service = serviceDe(cfg, m.etage.numero);
       let cartons = true;
-      if (service) {
-        amenagerRuine(cfg, s, service);
-        cartons = cfg[service].couvertures;
-      } else if (Math.random() < cfg.ruine.part) {
+      if (s.type === 'repos') amenagerPause(cfg, s);
+      else if (service) s.masque.decor = service;
+      else if (Math.random() < cfg.ruine.part) {
         amenagerRuine(cfg, s);
         cartons = false;
       }

@@ -28,7 +28,8 @@ Et le décor de chaque service de la tour (CONFIG.decors) :
    murs est le bleu nuit de la planque (le même dans toute la tour) ; la
    face change d'un service à l'autre ;
  - sol-<service>-<sorte>.png : les dalles de la planque (« Worn Beige
-   Floor », public/sprites/bureau/sol-*.png) repeintes.
+   Floor », public/sprites/bureau/sol-*.png) repeintes (la salle de pause
+   garde les dalles beiges d'origine).
 
 Usage : python3 scripts/extraire-bureau3d.py [--voir]  (--voir : les tailles
 brutes, sans rien écrire)
@@ -271,6 +272,7 @@ def main():
             fo.write(f"  {nom}: [{', '.join(str(v) for v in M['taille'])}],\n")
         fo.write('};\n')
     murs_archives()
+    murs_pause()
     sols()
 
 
@@ -303,19 +305,15 @@ def mur_parpaings(x, y, haut, bas, joint):
     return tuple(min(255, round(v * k)) for v in (bas if bas else haut))
 
 
-def murs_archives():
-    """Les archives (sous-sol) : parpaings peints, crème en haut, vert
-    administration en bas (séparés d'un filet sombre), une plinthe noire ; un
-    tuyau court le long du haut, tenu par des colliers."""
+def gabarit(nom, face):
+    """Un gabarit de murs (la découpe de public/sprites/murs/salle.png) :
+    le dessus en bleu nuit, la face par `face(x, f)` (f : 0 à 64, de haut en
+    bas de la face montrée : les rangées 32-48 puis 80-129 du gabarit, à la
+    suite, CONFIG.murs.bandes ; 16-32 comme 32-48)."""
     modele = Image.open(os.path.join(RACINE, 'public', 'sprites', 'murs', 'salle.png')).convert('RGBA')
     GW, GH = modele.size
     DESSUS = teinte_palette(1, 0)
     ARETE = teinte_palette(1, 2, 0.9)
-    CREME, CREME_J = (196, 189, 160), (160, 152, 126)
-    VERT, VERT_J = (74, 102, 86), (56, 78, 66)
-    FILET = (38, 52, 46)
-    PLINTHE = (34, 32, 38)
-    TUYAU = [(70, 74, 80), (150, 156, 160), (118, 124, 130), (92, 98, 104), (60, 64, 70)]
     g = Image.new('RGBA', (GW, GH))
     P = g.load()
     for y in range(GH):
@@ -326,26 +324,10 @@ def murs_archives():
             if cote or y < 16 or y >= 129 or 48 <= y < 80:
                 c = DESSUS
             else:
-                # (la face montrée : les rangées 32-48 puis 80-129 du gabarit,
-                # à la suite, CONFIG.murs.bandes ; 16-32 comme 32-48)
                 f = (y - 16) % 16 if y < 48 else y - 64
-                if f >= 61:
-                    c = PLINTHE
-                elif f >= 36:
-                    c = mur_parpaings(x, f, None, VERT, VERT_J)
-                elif f >= 34:
-                    c = FILET
-                else:
-                    c = mur_parpaings(x, f, CREME, None, CREME_J)
-                # Ombre sous le dessus du mur, et tuyau (5 px) avec ses colliers
+                c = face(x, f)
                 if f < 3:
-                    c = tuple(round(v * (0.55 + 0.15 * f)) for v in c)
-                if 6 <= f < 11:
-                    c = TUYAU[f - 6]
-                    if x % 48 in (20, 21):
-                        c = (44, 46, 52) if f in (6, 10) else (176, 170, 150)
-                elif f == 11:
-                    c = tuple(round(v * 0.6) for v in c)  # (son ombre)
+                    c = tuple(round(v * (0.55 + 0.15 * f)) for v in c)  # (ombre sous le dessus)
             P[x, y] = c + (255,)
     for x in range(GW):
         for y in (15, 128):
@@ -355,8 +337,76 @@ def murs_archives():
         for x in (15, GW - 16):
             if P[x, y][3]:
                 P[x, y] = ARETE + (255,)
-    g.save(os.path.join(SORTIE, 'murs-archives.png'))
-    print('murs-archives.png', g.size)
+    g.save(os.path.join(SORTIE, f'murs-{nom}.png'))
+    print(f'murs-{nom}.png', g.size)
+
+
+def murs_archives():
+    """Les archives (sous-sol) : parpaings peints, crème en haut, vert
+    administration en bas (séparés d'un filet sombre), une plinthe noire ; un
+    tuyau court le long du haut, tenu par des colliers."""
+    CREME, CREME_J = (196, 189, 160), (160, 152, 126)
+    VERT, VERT_J = (74, 102, 86), (56, 78, 66)
+    FILET = (38, 52, 46)
+    PLINTHE = (34, 32, 38)
+    TUYAU = [(70, 74, 80), (150, 156, 160), (118, 124, 130), (92, 98, 104), (60, 64, 70)]
+
+    def face(x, f):
+        if f >= 61:
+            return PLINTHE
+        if f >= 36:
+            c = mur_parpaings(x, f, None, VERT, VERT_J)
+        elif f >= 34:
+            c = FILET
+        else:
+            c = mur_parpaings(x, f, CREME, None, CREME_J)
+        if 6 <= f < 11:
+            c = TUYAU[f - 6]
+            if x % 48 in (20, 21):
+                c = (44, 46, 52) if f in (6, 10) else (176, 170, 150)
+        elif f == 11:
+            c = tuple(round(v * 0.6) for v in c)  # (son ombre)
+        return c
+
+    gabarit('archives', face)
+
+
+def murs_pause():
+    """La salle de pause : les couleurs de la planque. Papier peint vert
+    sauge à rayures, une cimaise crème, un lambris prune à panneaux
+    moulurés, une plinthe sombre."""
+    SAUGE, SAUGE_C = teinte_palette(2, 0), teinte_palette(2, 0, 1.12)
+    CIMAISE, CIMAISE_O = teinte_palette(0, 1, 0.82), teinte_palette(0, 1, 0.55)
+    PRUNE = teinte_palette(1, 2)
+    PRUNE_S, PRUNE_C = teinte_palette(1, 2, 0.72), teinte_palette(1, 2, 1.22)
+    PLINTHE = teinte_palette(1, 0, 0.8)
+
+    def face(x, f):
+        if f >= 61:
+            return PLINTHE if f > 61 else PRUNE_C
+        if f >= 34:
+            # Lambris : panneaux de 24 px, moulure claire en haut et à gauche,
+            # sombre en bas et à droite
+            u, v = x % 24, f - 34
+            if 3 <= u <= 20 and 4 <= v <= 23:
+                if u == 3 or v == 4:
+                    return PRUNE_S
+                if u == 20 or v == 23:
+                    return PRUNE_C
+                return PRUNE
+            return tuple(round(c * 1.08) for c in PRUNE)
+        if f >= 30:
+            return CIMAISE if f < 32 else CIMAISE_O if f == 33 else teinte_palette(0, 1, 0.68)
+        # Papier peint : rayures de 6 px, un fin liseré, et un petit motif
+        r = x % 12
+        c = SAUGE_C if r < 6 else SAUGE
+        if r in (0, 6):
+            c = tuple(round(v * 0.9) for v in SAUGE)
+        if r == 9 and f % 8 == 4:
+            c = teinte_palette(0, 1, 0.75)
+        return c
+
+    gabarit('pause', face)
 
 
 def sols():

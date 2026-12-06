@@ -135,7 +135,7 @@ export function creerRendu(toile, cfg, img) {
       ciel.vide.salle[1] = m.salle.H;
     }
     // (pas de nuages ni de brume sous un toit : la planque, la tour de bureaux)
-    const toit = m.etage.planque || !!img.bureau3d.services[m.salle.masque?.decor];
+    const toit = m.etage.planque || !!img.bureau3d.services[m.salle.masque?.decor]; // (la salle de pause en est un)
     ciel.nuages = toit ? 0 : Lc.nuages.force * (1 - nuit * 0.8);
     ciel.nuagesEch = Lc.nuages.echelle;
     ciel.nuagesVit = Lc.nuages.vitesse;

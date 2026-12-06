@@ -240,6 +240,8 @@ async function demarrer() {
       for (const n of ['clean', 'worn', 'dirty', 'stained', 'cracked']) dalles[n] = await charger(`${B}sol-${service}-${n}.png`);
       img.bureau3d.services[service] = { murs: await charger(`${B}murs-${service}.png`), dalles };
     }
+    // (la salle de pause : les dalles beiges de la planque)
+    img.bureau3d.services.pause = { murs: await charger(`${B}murs-pause.png`), dalles: img.bureau.dalles };
   }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de

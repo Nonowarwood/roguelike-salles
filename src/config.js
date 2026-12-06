@@ -1053,29 +1053,33 @@ export const CONFIG = {
     poidsBords: { benne: 3, distributeur: 2, generateur: 2, gravats: 1.5, arbre: 1, barils: 1.5, pneus: 1 },
     detritus: 0.015, // par case de sol : un papier, une canette…
   },
-  // La tour de bureaux : chaque étage est un service, avec ses murs, son sol et
-  // ses meubles (modèles gratuits de Sketchfab, scripts/extraire-bureau3d.py ;
-  // posés comme les obstacles de la ruine, jeu/ruine.js). `etages` : les
-  // étages de ce service (toutes leurs salles) ; mêmes réglages que `ruine`.
-  // Les cartons de couverture restent dans les combats (`couvertures`).
-  // Archives (sous-sol) : parpaings peints, dalles froides, casiers,
-  // étagères, classeurs, piles de papiers.
-  archives: {
+  // La tour de bureaux : chaque étage est un service, avec ses murs et son
+  // sol (scripts/extraire-bureau3d.py). `etages` : les étages de ce service
+  // (toutes leurs salles). Les cartons restent les seuls obstacles des combats.
+  // Archives (sous-sol) : parpaings peints, dalles froides.
+  archives: { etages: [1] }, // (prototype : le 1er étage)
+  // La salle de pause (la salle « repos », CONFIG.salles.repos : le fauteuil
+  // et l'établi) : décor de la planque et meubles de bureau (modèles gratuits
+  // de Sketchfab, pack bureau3d), posés par jeu/ruine.js (amenagerPause) :
+  // [modèle, quarts de tour (2 : de dos), colonne, rangée (négatives : depuis
+  // la droite, le bas), mur où il est collé]. Une place prise (porte, fauteuil,
+  // établi) : le meuble n'est pas posé.
+  sallePause: {
     pack: 'bureau3d',
-    etages: [1], // (prototype : le 1er étage)
-    couvertures: true,
-    milieu: 4,
-    bords: [4, 6],
-    marge: 3,
-    groupes: 0.45,
-    parModele: 3,
-    parPetit: 4,
-    ecart: 6,
-    poidsMilieu: { etagere: 3, classeur: 2.5, casiers: 1.5, bureauMetal: 1.5, etagereHaute: 1 },
-    poidsBords: { casiers: 3, etagereHaute: 3, classeur: 2, etagere: 2, vestiaire: 1.5, serveur: 0.6, planteHaute: 0.4 },
-    compagnons: { papiers: 3, chaise: 1, imprimante: 0.6 },
-    tournants: ['etagere', 'classeur', 'bureauMetal'],
+    meubles: [
+      ['distributeur', 0, 1, 0, 'haut'],
+      ['distributeurRouge', 0, -2, 0, 'haut'],
+      ['planteHaute', 0, 3, 0, 'haut'],
+      ['planteHaute', 0, -4, 0, 'haut'],
+      ['canape', 2, 2, -1, 'bas'],
+      ['canape', 2, -3, -1, 'bas'],
+      ['plante', 0, 0, -1, 'bas'],
+      ['plante', 0, -1, -1, 'bas'],
+      ['haie', 1, 0, 2],
+      ['haie', 1, -1, 2],
+    ],
   },
+
   // Ce qu'on trouve : dans chaque trésor, une arme (pas encore vue dans la
   // partie, de rang ≤ étage + 1) et un soin (`trousse` : chance que ce soit
   // une trousse, `seringue` : que ce soit une seringue, sinon un spray) ;

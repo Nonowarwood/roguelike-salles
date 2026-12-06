@@ -217,3 +217,53 @@ export function amenagerRuine(cfg, s, decor = 'ruine') {
   if (obstacles.length) M.obstacles = true;
   (s.meubles ??= []).push(...obstacles);
 }
+
+// La salle de pause (salle « repos », CONFIG.sallePause) : décor de la planque
+// (papier peint, lambris, dalles beiges : masque.decor = 'pause') et meubles
+// de bureau à des places fixes (`meubles` : [modèle, quart de tour, colonne,
+// rangée, 'haut' | 'bas' : collé à ce mur]) ; chacun n'est posé que si ses
+// cases sont du sol, loin des portes, et ne touche ni le fauteuil ni l'établi
+// (déjà dans s.meubles). Ses cases arrêtent comme les obstacles de la ruine.
+export function amenagerPause(cfg, s) {
+  const R = cfg.sallePause;
+  const D = choisirDecor({ pack: R.pack });
+  const M = s.masque;
+  M.decor = 'pause';
+  const sol = (c, r) => c >= 0 && r >= 0 && c < M.nx && r < M.ny && M.sol[r * M.nx + c] === 1;
+  // (devant une porte : 4 cases de part et d'autre, 5 de profondeur)
+  const devant = (c, r) =>
+    s.portes.some((p) => {
+      const k = p.pos / M.T;
+      if (p.cote === 'haut' || p.cote === 'bas') return Math.abs(c + 0.5 - k) < 4 && (p.cote === 'haut' ? r < 5 : r > M.ny - 6);
+      return Math.abs(r + 0.5 - k) < 4 && (p.cote === 'gauche' ? c < 5 : c > M.nx - 6);
+    });
+  const autres = (s.meubles ?? []).filter((K) => K.bloc);
+  const poses = [];
+  for (const [nom, quart, c0, r0, mur] of R.meubles) {
+    const E = emprise(nom, quart);
+    const c = c0 < 0 ? M.nx + c0 - E.cols + 1 : c0; // (négatif : depuis la droite)
+    const r = r0 < 0 ? M.ny + r0 - E.rows + 1 : r0;
+    let ok = true;
+    for (let rr = r; rr < r + E.rows && ok; rr++) for (let cc = c; cc < c + E.cols && ok; cc++) if (!sol(cc, rr) || devant(cc, rr)) ok = false;
+    if (!ok) continue;
+    const x = (c + E.cols / 2) * 16;
+    const y = mur === 'haut' ? r * 16 + E.p / 2 + 1 : mur === 'bas' ? (r + E.rows) * 16 - E.p / 2 - 1 : (r + E.rows / 2) * 16;
+    const boite = [x - E.l / 2 - 1, y - E.p / 2 - 1, x + E.l / 2 + 1, y + E.p / 2 + 1];
+    if (autres.some((K) => K.bloc[0] < boite[2] && K.bloc[2] > boite[0] && K.bloc[1] < boite[3] && K.bloc[3] > boite[1])) continue;
+    for (let rr = r; rr < r + E.rows; rr++) for (let cc = c; cc < c + E.cols; cc++) M.sol[rr * M.nx + cc] = 2;
+    poses.push({
+      sorte: 'obstacle',
+      pack: D.pack,
+      modele: nom,
+      x,
+      y,
+      lacet: (quart * Math.PI) / 2,
+      echelle: 1,
+      cases: [c, r, E.cols, E.rows],
+      pied: [x - E.l / 2, y - E.p / 2, x + E.l / 2, y + E.p / 2],
+      tri: (r + E.rows) * 16 - 0.5,
+    });
+  }
+  if (poses.length) M.obstacles = true;
+  (s.meubles ??= []).push(...poses);
+}
