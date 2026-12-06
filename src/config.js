@@ -1053,6 +1053,29 @@ export const CONFIG = {
     poidsBords: { benne: 3, distributeur: 2, generateur: 2, gravats: 1.5, arbre: 1, barils: 1.5, pneus: 1 },
     detritus: 0.015, // par case de sol : un papier, une canette…
   },
+  // La tour de bureaux : chaque étage est un service, avec ses murs, son sol et
+  // ses meubles (modèles gratuits de Sketchfab, scripts/extraire-bureau3d.py ;
+  // posés comme les obstacles de la ruine, jeu/ruine.js). `etages` : les
+  // étages de ce service (toutes leurs salles) ; mêmes réglages que `ruine`.
+  // Les cartons de couverture restent dans les combats (`couvertures`).
+  // Archives (sous-sol) : parpaings peints, dalles froides, casiers,
+  // étagères, classeurs, piles de papiers.
+  archives: {
+    pack: 'bureau3d',
+    etages: [1], // (prototype : le 1er étage)
+    couvertures: true,
+    milieu: 4,
+    bords: [4, 6],
+    marge: 3,
+    groupes: 0.45,
+    parModele: 3,
+    parPetit: 4,
+    ecart: 6,
+    poidsMilieu: { etagere: 3, classeur: 2.5, casiers: 1.5, bureauMetal: 1.5, etagereHaute: 1 },
+    poidsBords: { casiers: 3, etagereHaute: 3, classeur: 2, etagere: 2, vestiaire: 1.5, serveur: 0.6, planteHaute: 0.4 },
+    compagnons: { papiers: 3, chaise: 1, imprimante: 0.6 },
+    tournants: ['etagere', 'classeur', 'bureauMetal'],
+  },
   // Ce qu'on trouve : dans chaque trésor, une arme (pas encore vue dans la
   // partie, de rang ≤ étage + 1) et un soin (`trousse` : chance que ce soit
   // une trousse, `seringue` : que ce soit une seringue, sinon un spray) ;

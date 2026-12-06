@@ -230,6 +230,17 @@ async function demarrer() {
     for (const n of ['asphalte', 'beton', 'trottoir']) sols[n] = await charger(`${R}sol-${n}.png`);
     img.ruine = { atlas: await charger(`${R}atlas.png`), donnees: await chargerJson(`${R}modeles.json`), murs: await charger(`${R}murs.png`), sols, detritus: await planche('detritus') };
   }
+  // Tour de bureaux (scripts/extraire-bureau3d.py) : meubles de Sketchfab, et
+  // pour chaque service (CONFIG.archives…) ses murs et ses dalles
+  {
+    const B = '/sprites/bureau3d/';
+    img.bureau3d = { atlas: await charger(`${B}atlas.png`), donnees: await chargerJson(`${B}modeles.json`), services: {} };
+    for (const service of ['archives']) {
+      const dalles = { taille: CONFIG.planque.bureau.dalle };
+      for (const n of ['clean', 'worn', 'dirty', 'stained', 'cracked']) dalles[n] = await charger(`${B}sol-${service}-${n}.png`);
+      img.bureau3d.services[service] = { murs: await charger(`${B}murs-${service}.png`), dalles };
+    }
+  }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de
   // la mallette (rendues à la taille de leurs cases)

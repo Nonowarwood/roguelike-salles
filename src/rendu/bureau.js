@@ -12,6 +12,7 @@
 
 import { creerModele3D } from './modele3d.js';
 import { PLAN } from '../jeu/planque.js';
+import { dehors } from '../jeu/forme.js';
 
 const hacher = (i, j, s) => {
   let h = (i * 374761393 + j * 668265263 + s * 2147483647) | 0;
@@ -39,13 +40,15 @@ export function creerRenduBureau(cfg, img) {
   // nom : modèle de bureau.json ; pose : voir modele3d.js
   const image = (nom, pose = {}) => moteur.image(modeles[nom].faces, nom, pose);
 
-  // Le sol : une toile de la salle, carrelée
-  function sol(nx, ny, T, graine) {
+  // Le sol : une toile de la salle, carrelée (`dalles` : celles d'un service
+  // de la tour, img.bureau3d ; `masque` : une salle d'étage, de n'importe
+  // quelle forme : hors du sol, le fond, ou rien dehors)
+  function sol(nx, ny, T, graine, dalles = B.dalles, masque = null) {
     const c = document.createElement('canvas');
     c.width = nx * T;
     c.height = ny * T;
     const g = c.getContext('2d');
-    const D = B.dalles;
+    const D = dalles;
     const s = (graine.x * 31 + graine.y * 17) | 0;
     for (let j = 0; j * D.taille < c.height; j++)
       for (let i = 0; i * D.taille < c.width; i++) {
@@ -53,6 +56,18 @@ export function creerRenduBureau(cfg, img) {
         const sorte = r < 0.05 ? 'stained' : r < 0.1 ? 'cracked' : r < 0.45 ? 'clean' : r < 0.8 ? 'worn' : 'dirty';
         g.drawImage(D[sorte], i * D.taille, j * D.taille);
       }
+    if (masque) {
+      const horsSalle = dehors(masque);
+      for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++) {
+          if (masque.sol[j * nx + i] >= 1) continue;
+          if (horsSalle[j * nx + i]) g.clearRect(i * T, j * T, T, T);
+          else {
+            g.fillStyle = cfg.ecran.fond; // (bloc de mur à l'intérieur)
+            g.fillRect(i * T, j * T, T, T);
+          }
+        }
+    }
     return { fond: c, dessinerHerbe() {}, prairie: null };
   }
 

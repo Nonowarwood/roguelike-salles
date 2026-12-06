@@ -1,6 +1,9 @@
 // Salles « ville en ruine » (CONFIG.ruine) : le décor (masque.decor =
 // 'ruine' : asphalte, trottoirs et murs de briques, rendu/sol-ruine.js) et
 // les obstacles, posés une fois pour toutes quand l'étage est tiré.
+// Les services de la tour de bureaux (CONFIG.archives…) se posent de la même
+// façon : amenagerRuine(cfg, s, 'archives') ; leurs meubles viennent du pack
+// `pack` de leur réglage (bureau3d : scripts/extraire-bureau3d.py).
 //
 // Un obstacle occupe des cases du masque de la salle : elles passent à 2
 // (« obstacle ») et arrêtent alors héros, ennemis et balles comme un mur
@@ -11,8 +14,11 @@
 // Chaque obstacle est un meuble de la salle (descr.meubles, sorte
 // 'obstacle') : { modele, x, y (milieu de sa base, px), lacet, echelle,
 // cases [c0, r0, colonnes, rangées], pied (sa base à l'écran, pour l'ombre),
-// tri (y pour trier avec les personnages) }. Il n'a pas de `bloc` : ce sont
+// tri (y pour trier avec les personnages), pack (ses modèles : 'ruine',
+// 'bureau3d') }. Il n'a pas de `bloc` : ce sont
 // ses cases qui arrêtent (jeu/planque.js, bloquerMeubles, ne le voit pas).
+
+import { TAILLES_BUREAU3D } from './tailles-bureau3d.js';
 
 // Taille des modèles (blocs de 16 px : x, hauteur, z), sortie de
 // scripts/extraire-ruine.py ; `ECHELLES` : réduits à l'écran
@@ -34,19 +40,41 @@ export const TAILLES_RUINE = {
   gravats: [3.162, 1.509, 2.653],
   arbre: [4.571, 6.371, 3.604],
 };
-const ECHELLES = { arbre: 0.7, benne: 0.85 };
-// Ceux qu'on peut aussi poser en travers (quart de tour)
-const TOURNANTS = new Set(['voiture', 'voitureBrulee']); // (les sacs de sable, vus par la tranche, ne se lisaient pas)
-// Petits objets posés contre un obstacle (un groupe : barils, pneus, caisses…)
-const COMPAGNONS = { baril: 2, pneus: 1.5, munitions: 1, cantine: 1 };
-// L'arbre : seul son tronc arrête (une case)
-const TRONC = new Set(['arbre']);
+// Ce qui change d'un décor à l'autre (la ruine ici ; les autres : leur
+// réglage, CONFIG.archives…) : `tailles` ; `echelles` (réduits à l'écran) ;
+// `tournants` : ceux qu'on peut aussi poser en travers (quart de tour) ;
+// `compagnons` : petits objets posés contre un obstacle (un groupe : barils,
+// pneus, caisses…) ; `tronc` : ceux dont seul le tronc arrête (une case)
+const RUINE = {
+  pack: 'ruine',
+  echelles: { arbre: 0.7, benne: 0.85 },
+  tournants: ['voiture', 'voitureBrulee'], // (les sacs de sable, vus par la tranche, ne se lisaient pas)
+  compagnons: { baril: 2, pneus: 1.5, munitions: 1, cantine: 1 },
+  tronc: ['arbre'],
+};
+const TAILLES = { ruine: TAILLES_RUINE, bureau3d: TAILLES_BUREAU3D };
+let TAILLES_DECOR = TAILLES_RUINE;
+let ECHELLES = {};
+let TOURNANTS = new Set();
+let COMPAGNONS = {};
+let TRONC = new Set();
+// Le décor dont on pose les obstacles
+function choisirDecor(R) {
+  const D = { ...RUINE, ...R };
+  if (R.pack && R.pack !== 'ruine') for (const k of ['echelles', 'tournants', 'compagnons', 'tronc']) D[k] = R[k] ?? (k === 'echelles' || k === 'compagnons' ? {} : []);
+  TAILLES_DECOR = TAILLES[D.pack];
+  ECHELLES = D.echelles;
+  TOURNANTS = new Set(D.tournants);
+  COMPAGNONS = D.compagnons;
+  TRONC = new Set(D.tronc);
+  return D;
+}
 const SOL3D = 0.745; // profondeur → px à l'écran (rendu/modele3d.js)
 
 // Place prise par `nom` tourné de `quart` quarts de tour : px à l'écran
 // (largeur, profondeur) et cases (colonnes, rangées)
 function emprise(nom, quart) {
-  const [tx, , tz] = TAILLES_RUINE[nom];
+  const [tx, , tz] = TAILLES_DECOR[nom];
   const e = ECHELLES[nom] ?? 1;
   const l = (quart % 2 ? tz : tx) * e * 16;
   const p = (quart % 2 ? tx : tz) * e * 16 * SOL3D;
@@ -80,11 +108,12 @@ function reservee(M, c, r) {
 
 // Fait de la salle `s` (masque déjà tiré) une salle en ruine : décor, et
 // obstacles (pas dans la salle du boss : son arène reste nue au milieu)
-export function amenagerRuine(cfg, s) {
-  const R = cfg.ruine;
+export function amenagerRuine(cfg, s, decor = 'ruine') {
+  const R = cfg[decor];
+  const D = choisirDecor(R);
   const M = s.masque;
   MODULE = cfg.salle.module;
-  M.decor = 'ruine';
+  M.decor = decor;
   const sol = (c, r) => c >= 0 && r >= 0 && c < M.nx && r < M.ny && M.sol[r * M.nx + c] === 1;
   const obstacles = [];
   // Pas trop de fois le même modèle, ni deux pareils l'un près de l'autre
@@ -100,6 +129,7 @@ export function amenagerRuine(cfg, s) {
     for (let r = rr; r < rr + E.rows; r++) for (let c = cc; c < cc + E.cols; c++) M.sol[r * M.nx + c] = 2;
     obstacles.push({
       sorte: 'obstacle',
+      pack: D.pack,
       modele: nom,
       x,
       y,

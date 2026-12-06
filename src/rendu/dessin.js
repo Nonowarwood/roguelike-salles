@@ -134,11 +134,13 @@ export function creerRendu(toile, cfg, img) {
       ciel.vide.salle[0] = m.salle.W;
       ciel.vide.salle[1] = m.salle.H;
     }
-    ciel.nuages = m.etage.planque ? 0 : Lc.nuages.force * (1 - nuit * 0.8); // (pas de nuages sous un toit)
+    // (pas de nuages ni de brume sous un toit : la planque, la tour de bureaux)
+    const toit = m.etage.planque || !!img.bureau3d.services[m.salle.masque?.decor];
+    ciel.nuages = toit ? 0 : Lc.nuages.force * (1 - nuit * 0.8);
     ciel.nuagesEch = Lc.nuages.echelle;
     ciel.nuagesVit = Lc.nuages.vitesse;
     ciel.teinteOmbre = Lc.teinteOmbre;
-    ciel.brume = Lc.brume && !m.etage.planque ? (Lc.brume.force * Math.max(0, nuit - 0.3)) / 0.7 : 0;
+    ciel.brume = Lc.brume && !toit ? (Lc.brume.force * Math.max(0, nuit - 0.3)) / 0.7 : 0;
     if (Lc.brume) {
       ciel.brumeCoul = Lc.brume.couleur;
       ciel.brumeEch = Lc.brume.echelle;
@@ -162,6 +164,13 @@ export function creerRendu(toile, cfg, img) {
   function nouvelleSalle(graine, masque, enBureau = false) {
     portes.taille(masque.nx * S.tuile, masque.ny * S.tuile);
     const ruine = masque.decor === 'ruine';
+    // (un service de la tour de bureaux : ses dalles et ses murs)
+    const service = img.bureau3d.services[masque.decor];
+    if (service) {
+      sol = bureau.sol(masque.nx, masque.ny, S.tuile, graine, service.dalles, masque);
+      murs = construireMurs(cfg, service.murs, masque);
+      return;
+    }
     sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond);
     murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, ruine ? img.ruine.murs : img.murs, masque);
   }

@@ -33,7 +33,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   const moteurBoutique = creerModele3D(img.boutique.palette);
   const modelesBoutique = deplierModeles(img.boutique.donnees);
   // Obstacles des salles en ruine (jeu/ruine.js)
-  const ruine = creerRenduRuine(img);
+  // (et des services de la tour de bureaux : leur pack, M.pack)
+  const packs = { ruine: creerRenduRuine(img.ruine), bureau3d: creerRenduRuine(img.bureau3d, 'bureau3d') };
   const imageMeuble = (nom, pose = {}) => (BOUTIQUE.has(nom) ? moteurBoutique.image(modelesBoutique[nom].faces, nom, pose) : bureau.image(nom, pose));
 
   // Carton : son ombre, puis le modèle 3D posé (cerné de vert à portée). En
@@ -326,7 +327,7 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   // Obstacle d'une salle en ruine : son ombre au sol, puis le modèle
   function dessinerObstacle(M) {
     ombreMeuble(M.pied);
-    const R = ruine.image(M.modele, { lacet: M.lacet, echelle: M.echelle });
+    const R = packs[M.pack ?? 'ruine'].image(M.modele, { lacet: M.lacet, echelle: M.echelle });
     ctx.drawImage(R.image, Math.round(M.x - R.ox), Math.round(M.y - R.oy));
   }
 

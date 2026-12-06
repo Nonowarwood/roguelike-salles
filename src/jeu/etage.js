@@ -108,6 +108,12 @@ function emplacements(cfg, s) {
   return l;
 }
 
+// Le service de la tour de bureaux à l'étage `numero` (CONFIG.archives…), ou null
+const SERVICES = ['archives'];
+export function serviceDe(cfg, numero) {
+  return SERVICES.find((n) => cfg[n]?.etages?.includes(numero)) ?? null;
+}
+
 // Le soin d'un trésor : trousse, seringue ou spray (CONFIG.butin)
 function soinAuHasard(cfg) {
   const r = Math.random();
@@ -118,6 +124,7 @@ export function creerEtage(cfg, numero) {
   const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
   depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
   if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
+  else if (serviceDe(cfg, numero)) amenagerRuine(cfg, depart, serviceDe(cfg, numero));
   return { numero, salles: new Map([[depart.cle, depart]]), cle: depart.cle, genere: false, revele: false };
 }
 
@@ -273,10 +280,19 @@ function genererEtage(m, n, doree, revele) {
   for (const s of E.salles.values())
     if (!s.masque) {
       s.masque = formerSalle(cfg, s, s.portes);
-      // Certaines en ville en ruine (CONFIG.ruine) : décor et obstacles
-      if (Math.random() < cfg.ruine.part) amenagerRuine(cfg, s);
+      // Le service de l'étage (tour de bureaux : CONFIG.archives…), ou
+      // certaines en ville en ruine (CONFIG.ruine) : décor et obstacles
+      const service = serviceDe(cfg, m.etage.numero);
+      let cartons = true;
+      if (service) {
+        amenagerRuine(cfg, s, service);
+        cartons = cfg[service].couvertures;
+      } else if (Math.random() < cfg.ruine.part) {
+        amenagerRuine(cfg, s);
+        cartons = false;
+      }
       // Les combats : des piles de cartons, pour se couvrir (jeu/couverture.js)
-      else if (s.type === 'combat' || s.type === 'defi' || s.type === 'chef') poserCouvertures(cfg, s);
+      if (cartons && (s.type === 'combat' || s.type === 'defi' || s.type === 'chef')) poserCouvertures(cfg, s);
     }
   // Herbes en pot (CONFIG.herbes) : dans certaines salles de combat, près d'un mur
   for (const s of E.salles.values()) {

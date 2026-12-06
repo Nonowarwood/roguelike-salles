@@ -9,8 +9,9 @@
 
 import { creerModele3D } from './modele3d.js';
 
-export function creerRenduRuine(img) {
-  const R = img.ruine;
+// (même format : les meubles de bureau, scripts/extraire-bureau3d.py ;
+// creerRenduRuine(img.bureau3d, 'bureau3d'))
+export function creerRenduRuine(R, prefixe = 'ruine') {
   const moteur = creerModele3D(R.atlas);
   const modeles = {};
   for (const [nom, M] of Object.entries(R.donnees.modeles)) {
@@ -24,6 +25,6 @@ export function creerRenduRuine(img) {
     modeles[nom] = { faces, taille: M.taille };
   }
   // nom : modèle de modeles.json ; pose : voir modele3d.js
-  const image = (nom, pose = {}) => moteur.image(modeles[nom].faces, 'ruine:' + nom, pose);
+  const image = (nom, pose = {}) => moteur.image(modeles[nom].faces, `${prefixe}:${nom}`, pose);
   return { image, modeles };
 }
