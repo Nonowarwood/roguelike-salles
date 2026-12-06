@@ -6,7 +6,7 @@
 
 import { creerSolSalle } from './sol-salle.js';
 import { creerSolRuine } from './sol-ruine.js';
-import { construireMurs, choisirBreches } from './murs.js';
+import { construireMurs } from './murs.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
@@ -186,36 +186,14 @@ export function creerRendu(toile, cfg, img) {
     if (service) {
       sol = bureau.sol(masque.nx, masque.ny, S.tuile, graine, service.dalles, masque);
       murs = construireMurs(cfg, service.murs, masque);
-      ciel.breches = [];
       return;
     }
-    // (les brèches des murs : dessinées ici, les rayons du shader en partent)
-    const breches = enBureau || ruine ? [] : choisirBreches(cfg, masque, lesPortes, graine);
-    ciel.breches = breches;
     sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond, lesPortes);
-    murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, ruine ? img.ruine.murs : img.murs, masque, breches);
+    murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, ruine ? img.ruine.murs : img.murs, masque, ruine ? null : { graine, portes: lesPortes });
   }
 
   const pieds = [];
 
-  // Le jour par les brèches des murs : leur trou (blanc) teint de la couleur
-  // des rayons de l'étage mêlée de blanc (gardé tant qu'elle ne change pas)
-  function lumiereBreches(M) {
-    const c = ciel.rayons?.couleur ?? [1, 0.95, 0.8];
-    const w = cfg.murs.breches.lumiere;
-    const coul = `rgb(${c.map((v) => Math.round(255 * (v + (1 - v) * w))).join(',')})`;
-    if (M.teinte?.coul === coul) return M.teinte.toile;
-    const t = document.createElement('canvas');
-    t.width = M.lumiere.width;
-    t.height = M.lumiere.height;
-    const g = t.getContext('2d');
-    g.drawImage(M.lumiere, 0, 0);
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = coul;
-    g.fillRect(0, 0, t.width, t.height);
-    M.teinte = { coul, toile: t };
-    return t;
-  }
 
   // Numéro d'image à l'avancement u (0 → 1) d'une animation jouée une fois,
   // chaque image durant selon `poids` (à parts égales sans poids).
@@ -805,10 +783,7 @@ export function creerRendu(toile, cfg, img) {
     }
 
     ctx.setTransform(1, 0, 0, 1, ox, oy);
-    if (murs) {
-      ctx.drawImage(murs.toile, murs.x, murs.y);
-      if (murs.lumiere) ctx.drawImage(lumiereBreches(murs), murs.x, murs.y);
-    }
+    if (murs) ctx.drawImage(murs.toile, murs.x, murs.y);
     for (const p of m.salle.portes ?? []) portes.dessinerPorte(p, m.temps);
     planque.dessinerSol(m); // tapis, ligne de tir, trappe
 
