@@ -38,6 +38,8 @@ uniform vec3 uLisClair;       // lisière : le rebord
 uniform vec3 uLisGris;        //           le damier du rebord
 uniform vec3 uLisSombre;      //           les points côté vide
 uniform float uLisLargeur;    // largeur moyenne du rebord (pixels ; 0 : pas de lisière)
+uniform float uLisOnde;       // la largeur ondule de ± uLisOnde px au fil du temps
+uniform float uLisReflet;     // force des reflets qui courent le long du bord (0 à 1)
 uniform vec2 uSalleTaille;    // W, H de la salle (pixels du monde)
 uniform sampler2D uMasque;    // sol de la salle (1 = sol), une case par texel, 2 cases de bord vides
 uniform vec2 uMasqueTaille;   // texels (nx + 4, ny + 4)
@@ -150,9 +152,19 @@ vec4 lisiere(vec2 p, vec2 w) {
   // un ou deux de plus
   float h = hasard(floor(w / 3.0) + 0.5);
   float l = uLisLargeur + (h < 0.3 ? -1.0 : h > 0.92 ? 2.0 : h > 0.7 ? 1.0 : 0.0);
+  // Animée : la largeur ondule (un bruit qui défile le long du bord, comme
+  // une flamme néon ; par pas de 2 px pour rester en gros pixels)
+  float t = uVideTemps;
+  vec2 q = floor(w / 2.0) * 2.0;
+  l += (bruit(q * 0.09 + vec2(t * 0.7, -t * 0.45)) + bruit(q * 0.21 - vec2(t * 1.3, t * 0.8)) * 0.5 - 0.75) * 2.0 * uLisOnde;
+  l = max(l, 1.0);
+  // et des reflets clairs courent tout autour, en bandes diagonales
+  float vague = smoothstep(0.82, 1.0, sin((w.x - w.y) * 0.03 - t * 2.2) * 0.5 + 0.5)
+              + smoothstep(0.9, 1.0, sin((w.x + w.y * 0.7) * 0.018 + t * 1.3) * 0.5 + 0.5) * 0.6;
+  vec3 clair = mix(uLisClair, vec3(0.93, 1.0, 0.95), min(1.0, vague) * uLisReflet);
   float damier = mod(floor(w.x) + floor(w.y), 2.0);
-  if (d < l) return vec4(uLisClair, 1.0);
-  if (d < l + 0.5) return vec4(mix(uLisClair, uLisGris, damier), 1.0);
+  if (d < l) return vec4(clair, 1.0);
+  if (d < l + 0.5) return vec4(mix(clair, uLisGris, damier), 1.0);
   if (d < l + 1.5) return damier > 0.5 ? vec4(uLisSombre, 1.0) : vec4(uLisGris, 0.45);
   return vec4(0.0);
 }

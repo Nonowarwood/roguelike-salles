@@ -23,6 +23,9 @@ export const CONFIG = {
   // vitesse en plus en combat ; `ombre` : ombre de la salle sur les nuages.
   // `lisiere` : le bord émietté de l'île (rebord `clair` de `largeur` px en
   // moyenne, damier `gris`, points `sombre` côté vide ; largeur 0 : sans).
+  // Il est animé : sa largeur ondule de ± `onde` px (un bruit qui défile, comme
+  // une flamme néon), et des reflets clairs (`reflet` : 0 à 1) courent le long
+  // du bord ; le tout au rythme du vide (plus vite en combat).
   // `actif: false` (ou ?post=0 dans l'adresse) : l'ancien aplat `ecran.fond`.
   vide: {
     actif: true,
@@ -31,7 +34,7 @@ export const CONFIG = {
     trame: 0.6, // bord tramé des nappes (0 : net, 1 : ~2 px de trame)
     agitation: 1.4,
     ombre: 0.45,
-    lisiere: { largeur: 3, clair: '#8affb8', gris: '#2fb86a', sombre: '#010604' },
+    lisiere: { largeur: 3, clair: '#8affb8', gris: '#2fb86a', sombre: '#010604', onde: 1.4, reflet: 0.6 },
     // Une palette par étage (la dernière sert ensuite). Pour l'instant, la
     // même partout : le noir et le vert néon du menu
     palettes: [{ nom: 'néon', couleurs: ['#030706', '#07140e', '#0b2016', '#10301f', '#1f7d48'], eclat: '#9dffc4' }],

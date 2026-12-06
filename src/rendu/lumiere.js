@@ -286,7 +286,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -465,6 +465,8 @@ export function creerLumiere() {
       gl.uniform3fv(u.uLisGris, V.lisiere.gris);
       gl.uniform3fv(u.uLisSombre, V.lisiere.sombre);
       gl.uniform1f(u.uLisLargeur, V.lisiere.largeur);
+      gl.uniform1f(u.uLisOnde, V.lisiere.onde);
+      gl.uniform1f(u.uLisReflet, V.lisiere.reflet);
       gl.uniform2fv(u.uSalleTaille, V.salle);
     }
     gl.uniform1i(u.uN, n);

@@ -78,7 +78,7 @@ export function creerRendu(toile, cfg, img) {
   // bouge encore en pause, mallette ouverte…).
   const vide = lumiere.pret && cfg.vide.actif ? creerEtatVide(cfg) : null;
   let videAvant = performance.now();
-  ciel.vide = vide ? { actif: true, fond: hex01(cfg.ecran.fond), pal: vide.pal, eclat: vide.eclat, temps: 0, agite: 0, parallaxe: cfg.vide.parallaxe, echelle: cfg.vide.echelle, trame: cfg.vide.trame, ombre: cfg.vide.ombre, lisiere: { largeur: cfg.vide.lisiere.largeur, clair: hex01(cfg.vide.lisiere.clair), gris: hex01(cfg.vide.lisiere.gris), sombre: hex01(cfg.vide.lisiere.sombre) }, salle: [0, 0], masque: null } : null;
+  ciel.vide = vide ? { actif: true, fond: hex01(cfg.ecran.fond), pal: vide.pal, eclat: vide.eclat, temps: 0, agite: 0, parallaxe: cfg.vide.parallaxe, echelle: cfg.vide.echelle, trame: cfg.vide.trame, ombre: cfg.vide.ombre, lisiere: { largeur: cfg.vide.lisiere.largeur, clair: hex01(cfg.vide.lisiere.clair), gris: hex01(cfg.vide.lisiere.gris), sombre: hex01(cfg.vide.lisiere.sombre), onde: cfg.vide.lisiere.onde ?? 0, reflet: cfg.vide.lisiere.reflet ?? 0 }, salle: [0, 0], masque: null } : null;
   function eclairer(m, ox, oy) {
     const Lc = cfg.lumiere;
     const L = toile.width;
