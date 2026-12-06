@@ -98,6 +98,8 @@ async function demarrer() {
   window.addEventListener('resize', ajuster);
   const [paires] = await Promise.all([Promise.all(Object.entries(IMAGES).map(async ([nom, url]) => [nom, await charger(url)])), chargerPolices(RACINE), document.fonts.load('16px "MGS1 HUD"').catch(() => null)]); // (la police MGS1 HUD sert encore à l'aide, en HTML)
   const img = Object.fromEntries(paires);
+  // (les murs dans la pierre des dalles du sol : CONFIG.murs.teintes)
+  img.murs = remplacerCouleurs(img.murs, Object.keys(CONFIG.murs.teintes), Object.values(CONFIG.murs.teintes));
   // Armes : mains et contours aux couleurs du héros, réduites, liseré blanc
   const G = CONFIG.maniement;
   const de = Object.keys(G.couleurs);

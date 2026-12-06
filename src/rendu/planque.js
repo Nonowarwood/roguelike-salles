@@ -455,13 +455,15 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       const ici = m.interactif === M;
       if (M.sorte === 'carton') {
         // (crevé : à plat, sous tout ce qui passe dessus)
-        L.push({ y: M.etat === 'casse' ? M.y - 30 : M.y + rayonCarton(M) * 0.74 - 2, f: () => dessinerCarton(M, ici) });
+        const y = M.etat === 'casse' ? M.y - 30 : M.y + rayonCarton(M) * 0.74 - 2;
+        // (`ombre` : le pied d'où part son ombre portée, dessin.js)
+        L.push({ y, f: () => dessinerCarton(M, ici), ombre: M.etat === 'casse' ? null : [M.x, y] });
       } else if (M.sorte === 'presentoir') L.push({ y: M.y + 6, f: () => dessinerPresentoir(m, M, ici) });
       else if (M.sorte === 'decor') L.push({ y: M.bloc[3], f: () => dessinerDecor(M) });
       else if (M.sorte === 'repos') L.push({ y: M.bloc[3], f: () => dessinerDecor(M, ici) });
       else if (M.sorte === 'etabli') L.push({ y: M.bloc[3], f: () => dessinerEtabli(m, M, ici) });
       else if (M.sorte === 'comptoir') L.push({ y: M.bloc[3], f: () => dessinerComptoir(m, M, ici) });
-      else if (M.sorte === 'obstacle') L.push({ y: M.tri, f: () => dessinerObstacle(M) });
+      else if (M.sorte === 'obstacle') L.push({ y: M.tri, f: () => dessinerObstacle(M), ombre: [M.x, M.tri] });
     }
     return L;
   }

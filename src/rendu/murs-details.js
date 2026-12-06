@@ -3,7 +3,6 @@
 // la salle :
 // - des éboulements : le haut du mur effondré par endroits (bords en marches
 //   de briques, la corniche du mur restant au fond, le dehors sombre derrière) ;
-// - des pilastres : des piliers en saillie qui rythment les grands murs ;
 // - des briques manquantes (un creux sombre) ou d'une autre teinte ;
 // - des fissures, des coulures d'eau sous la corniche ;
 // - du lierre qui pend du haut du mur, de la mousse sur le dessus.
@@ -60,7 +59,7 @@ export function detaillerMurs(D, g, L, H, faces, portes, graine, X) {
   const portesX = (portes ?? []).filter((p) => p.cote === 'haut').map((p) => X(p.pos));
   const libre = (f, a, b) => !f.bord || !portesX.some((p) => b > p - D.porte && a < p + D.porte);
   // Places le long d'une face, tous les ~`ecart` px (dont `part` gardées)
-  let occupe = []; // (pilastres et éboulements ne se chevauchent pas)
+  let occupe = []; // (deux éboulements ne se chevauchent pas)
   const places = (f, ecart, part, largeur, fn, reserver = false) => {
     let x = f.x0 + 6 + h(1, f.x0) * ecart * 0.7;
     for (let i = 0; x < f.x1 - 6; i++) {
@@ -98,7 +97,6 @@ export function detaillerMurs(D, g, L, H, faces, portes, graine, X) {
   const dehors = hex(D.dehors);
   const [cDessus, cArete, cOmbre] = E.tons.map(hex);
   const lierre = D.lierre.tons.map(hex);
-  const pierres = D.pilastres.tons.map(hex);
   const melange = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
   for (const f of faces) {
@@ -106,35 +104,6 @@ export function detaillerMurs(D, g, L, H, faces, portes, graine, X) {
     const fy0 = f.y0 + CORNICHE;
     const fy1 = f.y0 + f.haut - 6; // (pas dans l'herbe du pied)
     const long = f.x1 - f.x0;
-
-    // Pilastres : une colonne de gros blocs de pierre en saillie (joints
-    // tous les `bloc` px), arête éclairée à gauche, ombre à droite et sur le
-    // mur ; chapiteau plus large en haut, socle en bas
-    places(f, D.pilastres.ecart, D.pilastres.part, [D.pilastres.largeur, D.pilastres.largeur], (x, w, i) => {
-      const P = D.pilastres;
-      const y0 = f.y0 + DESSUS;
-      const y1 = f.y0 + f.haut;
-      for (let y = y0; y < y1; y++) {
-        const k = Math.floor((y - y0) / P.bloc);
-        const joint = (y - y0) % P.bloc === 0;
-        const ton = pierres[Math.floor(h(80 + k, i) * pierres.length)];
-        for (let u = 0; u < w; u++) {
-          let c = ton;
-          if (joint) c = cOmbre;
-          else if (u === 0) c = melange(ton, [255, 250, 230], 0.35);
-          else if (u === w - 1) c = melange(ton, cOmbre, 0.55);
-          else if ((y - y0) % P.bloc === 1) c = melange(ton, [255, 250, 230], 0.18);
-          else if (h(90, (y * 31 + u) | 0) < 0.06) c = melange(ton, cOmbre, 0.3);
-          ecrire(x + u, y, c);
-        }
-        fois(x + w, y, 0.62);
-        fois(x + w + 1, y, 0.78);
-        fois(x + w + 2, y, 0.9);
-      }
-      for (const [ya, yb, deb] of [[y0 - 3, y0 + 2, 2], [y1 - 6, y1, 1]]) {
-        for (let y = ya; y < yb; y++) for (let u = -deb; u < w + deb; u++) ecrire(x + u, y, y === ya ? cArete : y === yb - 1 ? cOmbre : cDessus);
-      }
-    }, true);
 
     // Briques d'une autre teinte (plus sombre, plus claire, moussue)
     for (let i = 0, nb = Math.round(long * D.teintes); i < nb; i++) {

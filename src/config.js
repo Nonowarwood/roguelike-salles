@@ -1715,6 +1715,11 @@ export const CONFIG = {
     objet: { rayon: 44, force: 0.8 },
     porteDoree: { rayon: 80, couleur: [1, 0.82, 0.4], force: 0.9 },
   },
+  // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de
+  // rendu/lumiere.js) : la silhouette couchée au sol dans le sens de la
+  // lumière (`longueur` : px d'ombre par px de hauteur), qui coupe le
+  // faisceau de `force` (0 : pas d'ombres). Hors des rayons, rien.
+  ombres: { longueur: 0.9, force: 0.85 },
   // Ambiance de chaque étage (rendu/lumiere.js ; le dernier vaut ensuite ;
   // pas dans la planque) :
   // - `rayons` : la lumière tombe en faisceaux parallèles depuis le haut et
@@ -1796,19 +1801,21 @@ export const CONFIG = {
     cotes: [16, 16],
     interieur: [16, 176],
     bandes: MURS_BANDES,
+    // Couleurs du gabarit repeintes dans la pierre des dalles du sol
+    // (CONFIG.sol.dalles) : le même matériau partout
+    teintes: { '#bdb18a': '#b5a585', '#b49f7d': '#a8977a', '#9d8770': '#958169', '#856555': '#6b584a', '#633634': '#4a3a35', '#4d2021': '#3a2d2a', '#482413': '#3a2d2a' },
     dessus: 16,
     longCote: [48, 128],
     bas: [129, 147],
     // Détails des murs (rendu/murs-details.js), semés par la graine de la
     // salle : `eboulements` (le haut du mur effondré par endroits : largeur,
     // profondeur en px, une place tous les `ecart` px, `part` en ont un),
-    // `pilastres` (piliers en saillie), briques manquantes ou d'une autre
+    // briques manquantes ou d'une autre
     // teinte, fissures, coulures, lierre qui pend. Les nombres « par px »
     // sont rapportés à la longueur du mur.
     details: {
       dehors: '#0f0c12',
-      eboulements: { ecart: 80, part: 0.45, largeur: [14, 40], profondeur: [8, 28], tons: ['#c4b78f', '#ddd2ab', '#6b584a'] },
-      pilastres: { ecart: 180, part: 0.75, largeur: 14, bloc: 12, tons: ['#bdb18a', '#b4a681', '#c6ba94', '#aa9c7a'] },
+      eboulements: { ecart: 80, part: 0.45, largeur: [14, 40], profondeur: [8, 28], tons: ['#b5a585', '#cfc09c', '#4a3a35'] },
       manquantes: 0.02,
       teintes: 0.05,
       fissures: 0.012,

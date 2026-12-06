@@ -69,6 +69,8 @@ uniform vec2 uRayonsDir;       // sens des rayons (vecteur unité, y vers le bas
 uniform float uRayonsLarg;     // écart moyen entre deux brèches (pixels)
 uniform float uRayonsVit;      // vitesse de leur respiration
 uniform float uBrumeMur;       // brume en plus le long des murs (0 à 1)
+uniform sampler2D uSilhouettes; // ombres portées des sprites (alpha), à l'échelle de l'écran (dessin.js)
+uniform float uSilForce;        // combien elles coupent les rayons (0 : pas d'ombres)
 uniform float uAssombrir;      // la salle plus sombre hors des rayons et des lumières (0 à 1)
 uniform float uPoussiere;      // part des cases qui ont une poussière (0 = aucune)
 uniform vec3 uPoussiereCoul;
@@ -225,6 +227,8 @@ void main() {
         ray *= 0.85 + 0.15 * sin(uTemps * 0.35 * uRayonsVit + h2 * 6.0);
       }
     }
+    // (les ombres portées des personnages, cartons… coupent le faisceau)
+    if (uSilForce > 0.0) ray *= 1.0 - texture2D(uSilhouettes, p / uTaille).a * uSilForce;
     ray *= uRayons;
   }
   // (hors des rayons et des lumières : plus sombre, pour qu'ils ressortent)
@@ -401,7 +405,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur', 'uSilhouettes', 'uSilForce']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -433,6 +437,8 @@ export function creerLumiere() {
   // lissé, avec 2 cases vides tout autour (dehors = 0). Sur l'unité 2.
   const texMasque = nouvelleTexture(gl.LINEAR);
   gl.uniform1i(u.uMasque, 2);
+  const texSil = nouvelleTexture(gl.NEAREST);
+  gl.uniform1i(u.uSilhouettes, 4);
   let masqueCharge = null;
   function chargerMasque(M) {
     if (!M || M === masqueCharge) return;
@@ -602,6 +608,15 @@ export function creerLumiere() {
     gl.uniform1f(u.uAssombrir, R?.assombrir ?? 0);
     gl.uniform2fv(u.uSalleTaille, V?.salle ?? [0, 0]);
     gl.uniform1f(u.uBrumeMur, V?.masque ? ciel.brumeMur ?? 0 : 0);
+    // Ombres portées des sprites (ciel.silhouettes : { toile, force } ou null)
+    const Si = R?.force > 0 ? ciel.silhouettes : null;
+    gl.uniform1f(u.uSilForce, Si ? Si.force : 0);
+    if (Si) {
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, texSil);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, Si.toile);
+      gl.activeTexture(gl.TEXTURE0);
+    }
     const Po = ciel.poussieres;
     gl.uniform1f(u.uPoussiere, Po?.densite ?? 0);
     if (Po?.densite > 0) gl.uniform3fv(u.uPoussiereCoul, Po.couleur);

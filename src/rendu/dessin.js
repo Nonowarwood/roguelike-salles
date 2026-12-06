@@ -173,6 +173,7 @@ export function creerRendu(toile, cfg, img) {
     ctx.restore();
   }
   let murs = null;
+  let toileSil = null; // ombres portées des sprites (dessiner)
 
   // Nouvelle salle : son sol (graine = où on la prend dans le pré infini) et
   // ses murs, selon sa forme (masque de jeu/forme.js) ; la planque est un
@@ -770,6 +771,49 @@ export function creerRendu(toile, cfg, img) {
       j = m.joueur;
       a = m.arme;
     };
+
+    // Ombres portées (CONFIG.ombres) : avant tout le reste, la silhouette de
+    // chaque personnage, monstre, carton… couchée au sol depuis ses pieds, dans
+    // le sens de la lumière des rayons, dessinée seule dans la toile puis
+    // recopiée à part ; le shader des rayons s'en sert pour couper le
+    // faisceau (rendu/lumiere.js) : une ombre ne se voit que là où il tombe.
+    ciel.silhouettes = null;
+    const Om = cfg.ombres;
+    if (Om?.force > 0 && lumiere.pret && ciel.rayons?.force > 0 && !m.etage.planque) {
+      ctx.clearRect(0, 0, L, Hh);
+      const an = (ciel.rayons.angle * Math.PI) / 180;
+      const cx = -Om.longueur * Math.cos(an);
+      const cy = -Om.longueur * Math.sin(an);
+      const coucher = (fx, fy, f) => {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, ox, oy);
+        ctx.translate(fx, fy);
+        // (un pixel à h px au-dessus des pieds tombe à h × longueur px au sol, vers le soleil couchant)
+        ctx.transform(1, 0, cx, cy, 0, 0);
+        ctx.translate(-fx, -fy);
+        f();
+        ctx.restore();
+      };
+      for (const mq of m.mannequins) coucher(mq.x, mq.y, () => dessinerMannequin(m, mq));
+      for (const e of m.ennemis) coucher(e.x, e.y, () => dessinerEnnemi(m, e));
+      for (const it of planque.scene(m)) if (it.ombre) coucher(it.ombre[0], it.ombre[1], it.f);
+      for (const P of m.joueurs) if (!P.aTerre && !champ(m, P, 'descente')) coucher(P.joueur.x, P.joueur.y, () => dessinerChacun(P, () => dessinerHeros()));
+      if (!toileSil || toileSil.width !== L || toileSil.height !== Hh) {
+        toileSil = document.createElement('canvas');
+        toileSil.width = L;
+        toileSil.height = Hh;
+      }
+      const gs = toileSil.getContext('2d');
+      gs.clearRect(0, 0, L, Hh);
+      gs.drawImage(toile, 0, 0);
+      ciel.silhouettes = { toile: toileSil, force: Om.force };
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (vide) ctx.clearRect(0, 0, L, Hh);
+      else {
+        ctx.fillStyle = cfg.ecran.fond;
+        ctx.fillRect(0, 0, L, Hh);
+      }
+    }
 
     // Sol et touffes (coordonnées d'écran)
     if (sol) {
