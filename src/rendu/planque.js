@@ -546,7 +546,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       const N = cfg.etabli.parNiveau;
       lignes.push([t(`${prix} $   +${Math.round(N.degats * 100)}% DEG  +${Math.round(N.cadence * 100)}% CADENCE  +${Math.round(N.chargeur * 100)}% BALLES`, HUD.terne)]);
     }
-    empiler(lignes, M.x, M.y - 44);
+    // (dans la planque, il est à côté du comptoir : son texte passe au-dessus de l'enseigne, comme celui de la boutique)
+    empiler(lignes, M.x, m.etage.planque ? Math.min(M.y - 44, -PLAN.enseigne.haut - enseigne.height - 3) : M.y - 44);
   }
 
   // Comptoir : [A] [E] CHANGER, [touche] ACHETER (ou PAS ASSEZ), le nom de

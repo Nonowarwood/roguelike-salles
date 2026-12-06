@@ -65,14 +65,14 @@ export const PLAN = {
     ['jukebox', 118, 0, 0],
     ['casiersEmpiles', 166, 0, 0],
     ['portemanteau', 296, 14, 0],
-    ['machineASous', 348, 0, 0],
+    ['etabli', 344, 0, 0], // (l'établi, à côté de la boutique : jeu/planque.js, ameliorer)
     ['etagere', 454, 0, 0],
     // (contre le mur du bas : tournés vers le haut de l'écran, on les voit de dos)
     ['arcade', 200, -1, Math.PI],
     ['aquarium', 296, -1, Math.PI],
     // (contre le mur de droite, tourné vers la pièce : le modèle regarde de côté)
     ['fauteuil', 466, 178, Math.PI],
-    ['etabli', 366, -1, Math.PI], // (l'établi : jeu/planque.js, ameliorer)
+    ['machineASous', 366, -1, Math.PI],
     ['carton', 450, 294, 0.3, 6],
     ['carton', 422, 304, -0.35, 1],
     ['carton', 456, 262, 0.5, 3],
