@@ -35,6 +35,7 @@ export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
   return {
     id: nouvelId(),
     sorte,
+    variante: E.variantes ? Math.floor(Math.random() * E.variantes.length) : undefined, // (le soldat : jeu/rendu)
     x,
     y,
     vx: 0,
@@ -152,6 +153,25 @@ export function gabarit(cfg, e) {
   const E = cfg.ennemis[e.sorte];
   const k = e.taille ?? 1;
   return k === 1 ? E : { rayon: E.rayon * k, corps: E.corps.map((v) => v * k) };
+}
+
+// Arme tenue (variantes : le soldat) : le point où il la tient (ses mains,
+// à la taille, un peu du côté où il vise) et le bout du canon quand il vise
+// `angle` (l'arme est retournée quand il vise à gauche).
+export function prise(cfg, e, angle = 0) {
+  const E = cfg.ennemis[e.sorte];
+  const k = e.taille ?? 1;
+  return [e.x + Math.cos(angle) * 3 * k, e.y + E.corps[1] * 0.33 * k];
+}
+export function canon(cfg, e, angle) {
+  const E = cfg.ennemis[e.sorte];
+  const V = E.variantes?.[e.variante ?? 0];
+  if (!V) return [e.x, e.y + E.corps[1] * 0.6 * (e.taille ?? 1)];
+  const [x, y] = prise(cfg, e, angle);
+  const k = e.taille ?? 1;
+  const dx = (V.bouche[0] - V.prise[0]) * k;
+  const dy = (V.bouche[1] - V.prise[1]) * k * (Math.cos(angle) < 0 ? -1 : 1);
+  return [x + Math.cos(angle) * dx - Math.sin(angle) * dy, y + Math.sin(angle) * dx + Math.cos(angle) * dy];
 }
 
 export const ennemiTouchable = (e) => e.etat === 'actif' && !e.cache;
@@ -325,7 +345,7 @@ function majSpecial(m, e, E, dt, j, d, ux, uy) {
   if (L && !m.perdu) {
     const l = e.laser;
     l.t -= dt;
-    const y0 = e.y + gabarit(m.cfg, e).corps[1] * 0.6;
+    const y0 = E.variantes ? prise(m.cfg, e)[1] : e.y + gabarit(m.cfg, e).corps[1] * 0.6;
     if (l.phase === 'marche') {
       if (l.t <= 0 && voit(m, e.x, e.y - 6, j.x, j.y - 6)) {
         l.phase = 'vise';
@@ -340,8 +360,10 @@ function majSpecial(m, e, E, dt, j, d, ux, uy) {
       return [0, 0];
     } else if (l.phase === 'fige') {
       if (l.t <= 0) {
-        bulle(m, e.x, y0, l.angle, L.vitesse, L.rayon);
-        if (e.elite) for (const s of [-0.12, 0.12]) bulle(m, e.x, y0, l.angle + s, L.vitesse, L.rayon);
+        const [bx, by] = canon(m.cfg, e, l.angle);
+        bulle(m, bx, by, l.angle, L.vitesse, L.rayon);
+        if (e.elite) for (const s of [-0.12, 0.12]) bulle(m, bx, by, l.angle + s, L.vitesse, L.rayon);
+        particule(m, { x: bx, y: by, vx: Math.cos(l.angle) * 60, vy: Math.sin(l.angle) * 60, vie: 0.12, couleur: '#ffe08a', taille: 2, frein: 8 });
         m.evenements.push({ type: 'tirEnnemi' });
         m.secousse = Math.max(m.secousse, 1.5);
         l.phase = 'marche';

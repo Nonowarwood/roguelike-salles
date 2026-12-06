@@ -1325,15 +1325,27 @@ export const CONFIG = {
       planches: { marche: { image: '/sprites/golem/marche.png', images: 8, fps: 9 }, repos: { image: '/sprites/golem/repos.png', images: 5, fps: 6 }, frappe: { image: '/sprites/golem/frappe.png', images: 19, leve: 5, apres: 0.9 } },
       eclats: ['#6b3a2e', '#a0583f', '#d9b8a0'],
     },
-    // Tireur d'élite : il garde ses distances, s'arrête, vise (un laser rouge
-    // suit le héros pendant `vise` s, puis se fige `fige` s), et tire une
-    // seule balle très rapide.
+    // Tireur d'élite (soldat) : il garde ses distances, s'arrête, vise (un
+    // laser rouge suit le héros pendant `vise` s, puis se fige `fige` s), et
+    // tire une seule balle très rapide. Trois soldats (`variantes`, tiré au
+    // hasard) : le suffixe de leurs planches et leur arme, tenue à `prise`
+    // [x, y] de son image et tournée vers la cible ; le laser et la balle
+    // partent de `bouche` [x, y] (le bout du canon). Planches :
+    // scripts/extraire-soldats.py ; armes : public/sprites/armes/.
     tireur: {
-      contour: '#ffffff', nom: 'Crapaud', pv: 24, vitesse: 50, contact: 1, rayon: 13, corps: [-30, -52, 60, 52], case: 128, pied: [62, 127], regard: 1, distance: 165,
+      contour: '#ffffff', nom: 'Soldat', pv: 24, vitesse: 50, contact: 1, rayon: 7, corps: [-10, -28, 20, 28], case: 36, pied: [18, 34], regard: 0, distance: 165,
       laser: { recharge: 2.6, vise: 0.85, fige: 0.3, vitesse: 270, rayon: 4 },
-      // tir : il se gonfle pendant qu'il vise (images 0 à 5), crache à la fin (6)
-      planches: { marche: { image: '/sprites/tireur/marche.png', images: 8, fps: 10.7 }, repos: { image: '/sprites/tireur/repos.png', images: 5, fps: 6 }, tir: { image: '/sprites/tireur/tir.png', images: 7 } },
-      eclats: ['#3f8f4f', '#c8b88a', '#9fd8ff'],
+      planches: {
+        repos: { image: '/sprites/tireur/repos1.png', images: 4, fps: 6 }, marche: { image: '/sprites/tireur/marche1.png', images: 4, fps: 8 }, mort: { image: '/sprites/tireur/mort1.png', images: 2, fps: 4 },
+        repos2: { image: '/sprites/tireur/repos2.png', images: 4, fps: 6 }, marche2: { image: '/sprites/tireur/marche2.png', images: 4, fps: 8 }, mort2: { image: '/sprites/tireur/mort2.png', images: 2, fps: 4 },
+        repos3: { image: '/sprites/tireur/repos3.png', images: 4, fps: 6 }, marche3: { image: '/sprites/tireur/marche3.png', images: 4, fps: 8 }, mort3: { image: '/sprites/tireur/mort3.png', images: 2, fps: 4 },
+      },
+      variantes: [
+        { suffixe: '', arme: '/sprites/armes/m16.png', prise: [20, 8], bouche: [47, 6] },
+        { suffixe: '2', arme: '/sprites/armes/fusil.png', prise: [14, 8], bouche: [39, 2] },
+        { suffixe: '3', arme: '/sprites/armes/ak47.png', prise: [21, 9], bouche: [41, 2] },
+      ],
+      eclats: ['#5f7a3a', '#e8b58a', '#ffffff'],
     },
     // Soigneur (soutien) : il n'attaque pas, il reste derrière les autres et, toutes
     // les `cadence` s, soigne celui qui en a le plus besoin (`soin` de ses PV
@@ -1503,7 +1515,7 @@ export const CONFIG = {
       argent: 4,
       // (les sortes qui ont une taille ici peuvent être mini-boss, dès leur étage du bestiaire)
       taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5, garde: 1.6, golem: 1.35, tireur: 1.5 },
-      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', golem: 'COLOSSE', tireur: 'CRAPAUD GEANT' },
+      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', golem: 'COLOSSE', tireur: 'SERGENT' },
       salve: { cadence: 3.4, preavis: 0.6, bulles: 12, parEtage: 2, vitesse: 85, rayon: 5 },
     },
     coffre: { chance: 0.55 },

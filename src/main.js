@@ -186,6 +186,8 @@ async function demarrer() {
       img.ennemis[sorte][nom + 'Flash'] = silhouette(im, '#ffffff');
       img.ennemis[sorte][nom + 'Rouge'] = silhouette(im, CONFIG.ennemis.elite.couleur); // liseré des élites
     }
+    // Armes des variantes (le soldat) : l'image, et sa silhouette blanche (contour)
+    if (E.variantes) img.ennemis[sorte].armes = await Promise.all(E.variantes.map(async (V) => { const im = await charger(V.arme); return { im, blanc: silhouette(im, '#ffffff'), noir: silhouette(im, '#0a070d') }; }));
   }
 
   // Respiration du héros : de combien de pixels sa tête est descendue sur chaque

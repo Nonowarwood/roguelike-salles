@@ -11,7 +11,7 @@ import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
 import { bonusChance } from '../jeu/de.js';
-import { ennemiPrevient, gabarit } from '../jeu/ennemis.js';
+import { ennemiPrevient, gabarit, prise, canon } from '../jeu/ennemis.js';
 import { murEn } from '../jeu/forme.js';
 import { creerRenduPortes, imageBulle } from './portes.js';
 import { dessinerMinimap } from './minimap.js';
@@ -471,6 +471,11 @@ export function creerRendu(toile, cfg, img) {
       for (let d = 20; d < 150; d += 6) if (Math.floor(m.temps * 12 + d / 6) % 2) ctx.fillRect(Math.round(e.x + dir[0] * d), Math.round(e.y - 4 + dir[1] * d), 2, 2);
       ctx.globalAlpha = a0;
     }
+    // Variantes (le soldat) : ses propres planches (suffixe), et son arme
+    const V = E.variantes?.[e.variante ?? 0];
+    if (V?.suffixe && P[nom + V.suffixe]) nom += V.suffixe;
+    const visee = V && e.etat !== 'meurt' ? angleArme(m, e) : null;
+    if (visee != null && Math.sin(visee) < -0.35) dessinerArmeEnnemi(m, e, E, V, visee, blanc, tremble); // (vers le haut : derrière lui)
     const planche = img.ennemis[e.sorte][blanc ? nom + 'Flash' : nom];
     // Mini-boss : dessiné `taille` fois plus grand, depuis ses pieds
     const k = e.taille ?? 1;
@@ -500,6 +505,7 @@ export function creerRendu(toile, cfg, img) {
     ctx.drawImage(planche, f * C, 0, C, C, px, py, C, C);
     if (miroir) ctx.restore();
     if (k !== 1) ctx.restore();
+    if (visee != null && Math.sin(visee) >= -0.35) dessinerArmeEnnemi(m, e, E, V, visee, blanc, tremble);
     ctx.globalAlpha = 1;
     // Préavis de tir : une bulle gonfle au goulot, de plus en plus vite
     if (charge > 0 && e.etat === 'actif') {
@@ -508,6 +514,34 @@ export function creerRendu(toile, cfg, img) {
       ctx.drawImage(b, Math.round(e.x - b.width / 2) + tremble, Math.round(e.y + E.corps[1] - b.height / 2 + 1));
     }
     signesEnHaut(m, e, E);
+  }
+
+  // Où vise un ennemi armé : son laser s'il vise, sinon le héros le plus proche
+  function angleArme(m, e) {
+    const l = e.laser;
+    if (l && (l.phase === 'vise' || l.phase === 'fige' || m.temps - (l.coup ?? -9) < 0.25) && l.angle != null) return l.angle;
+    const [x, y] = prise(cfg, e);
+    let cible = null;
+    for (const P of m.joueurs) if (!P.aTerre && (!cible || Math.hypot(P.joueur.x - e.x, P.joueur.y - e.y) < Math.hypot(cible.x - e.x, cible.y - e.y))) cible = P.joueur;
+    cible ??= m.joueur;
+    return Math.atan2(cible.y - 10 - y, cible.x - x);
+  }
+  // Son arme (le soldat) : tenue à `prise`, tournée vers `angle` (retournée à
+  // gauche), cernée de blanc ; elle recule un instant quand il tire
+  function dessinerArmeEnnemi(m, e, E, V, angle, blanc, tremble) {
+    const A = img.ennemis[e.sorte].armes?.[e.variante ?? 0];
+    if (!A) return;
+    const k = e.taille ?? 1;
+    const [x, y] = prise(cfg, e, angle);
+    const recul = Math.max(0, 1 - (m.temps - (e.laser?.coup ?? -9)) / 0.12) * 3;
+    ctx.save();
+    ctx.translate(Math.round(x) + tremble, Math.round(y));
+    ctx.rotate(angle);
+    ctx.scale(k, Math.cos(angle) < 0 ? -k : k);
+    ctx.translate(-V.prise[0] - Math.round(recul), -V.prise[1]);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(A.blanc, dx, dy);
+    ctx.drawImage(blanc ? A.blanc : A.im, 0, 0);
+    ctx.restore();
   }
 
   // Silhouette d'une image dans une couleur (gardée)
@@ -562,8 +596,7 @@ export function creerRendu(toile, cfg, img) {
     // Tireur : le laser jusqu'au premier mur (il suit, puis se fige et clignote)
     const l = e.laser;
     if (l && (l.phase === 'vise' || l.phase === 'fige')) {
-      const x0 = e.x + Math.cos(l.angle) * 8;
-      const y0 = e.y + G.corps[1] * 0.6 + Math.sin(l.angle) * 8;
+      const [x0, y0] = E.variantes ? canon(cfg, e, l.angle) : [e.x + Math.cos(l.angle) * 8, e.y + G.corps[1] * 0.6 + Math.sin(l.angle) * 8];
       let d = 0;
       const dans = (x, y) => x > 0 && y > 0 && x < m.salle.W && y < m.salle.H; // (pas à travers une porte)
       while (d < 420 && dans(x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d) && !murEn(m, x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d + 8)) d += 3;
