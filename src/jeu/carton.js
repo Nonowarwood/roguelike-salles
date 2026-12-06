@@ -26,7 +26,7 @@ import { libererCases } from './couverture.js';
 export const TAILLES = [[1, 0.5, 1], [1, 0.9375, 1], [1, 0.9375, 1.5], [1, 0.625, 1.375], [0.6875, 2, 0.6875], [0.75, 0.25, 1.25], [1.5, 1.4375, 1.5], [1.25, 0.375, 1.375]];
 
 const BRUN = ['#c39a66', '#a67d58', '#8a6444', '#e8dcc4', '#d9c49e'];
-const GRIS = ['#6f7480', '#575b66', '#43464f', '#9a9ea8', '#7d818c']; // (couvertures)
+const OR = ['#e8a830', '#ffd65c', '#96581a', '#fff6c4', '#c98a2a']; // (cartons à récompense)
 
 // Le carton d'un objet : un grand pour une arme, moyen pour un soin, plat
 // pour le reste (cœur, jauge, extension)
@@ -91,7 +91,7 @@ function eclats(m, K, n, force) {
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
     const v = (40 + Math.random() * 70) * force;
-    particule(m, { x: K.x + (Math.random() - 0.5) * 14, y: K.y - h * Math.random(), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vie: 0.5 + Math.random() * 0.5, couleur: (K.couverture ? GRIS : BRUN)[Math.floor(Math.random() * (K.couverture ? GRIS : BRUN).length)], taille: Math.random() < 0.4 ? 2 : 1, gravite: 300, frein: 1.5 });
+    particule(m, { x: K.x + (Math.random() - 0.5) * 14, y: K.y - h * Math.random(), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vie: 0.5 + Math.random() * 0.5, couleur: (K.couverture ? BRUN : OR)[Math.floor(Math.random() * (K.couverture ? BRUN : OR).length)], taille: Math.random() < 0.4 ? 2 : 1, gravite: 300, frein: 1.5 });
   }
 }
 
@@ -166,7 +166,7 @@ export function majCarton(m, K, dt) {
 export function poseCarton(K) {
   const s = K.secoue;
   const tremble = s > 0 ? Math.sin(K.t * 70) * s : 0;
-  const pose = { gris: !!K.couverture, lacet: K.lacet + tremble * 0.06, ecrase: 1 - s * 0.12, etire: 1 + s * 0.06, penche: -K.sens * s * 0.12, flash: K.flash > 0 ? 1 : 0, echelle: K.echelle ?? 1 };
+  const pose = { dore: !K.couverture, lacet: K.lacet + tremble * 0.06, ecrase: 1 - s * 0.12, etire: 1 + s * 0.06, penche: -K.sens * s * 0.12, flash: K.flash > 0 ? 1 : 0, echelle: K.echelle ?? 1 };
   if (K.etat === 'ferme') return { modele: 'ferme', ...pose };
   if (K.etat === 'casse') {
     // Écrasé au sol : il s'affaisse vite

@@ -56,9 +56,11 @@ function ouvrir(ferme) {
   return [...rabats, ...corps];
 }
 
-// La texture en carton gris ardoise : les couvertures (jeu/couverture.js), qu'on
-// ne confond pas avec les cartons à récompense (bruns)
-function texteGrise(texture) {
+// La texture dorée : les cartons à récompense, qu'on ne confond pas avec les
+// cartons bruns des couvertures (jeu/couverture.js). La clarté du carton
+// devient un dégradé d'or (ombres cuivrées, reflets presque blancs).
+const OR = [[0, [46, 22, 8]], [0.35, [150, 88, 22]], [0.62, [232, 168, 48]], [0.82, [255, 214, 92]], [1, [255, 246, 196]]];
+function texteDoree(texture) {
   const c = document.createElement('canvas');
   c.width = texture.width;
   c.height = texture.height;
@@ -67,10 +69,13 @@ function texteGrise(texture) {
   const d = g.getImageData(0, 0, c.width, c.height);
   const p = d.data;
   for (let i = 0; i < p.length; i += 4) {
-    const l = (0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) * 0.6;
-    p[i] = l * 0.9;
-    p[i + 1] = l * 0.97;
-    p[i + 2] = Math.min(255, l * 1.12);
+    const l = Math.min(1, ((0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255) * 1.12);
+    let k = 1;
+    while (k < OR.length - 1 && OR[k][0] < l) k++;
+    const [t0, c0] = OR[k - 1];
+    const [t1, c1] = OR[k];
+    const u = Math.max(0, Math.min(1, (l - t0) / (t1 - t0)));
+    for (let j = 0; j < 3; j++) p[i + j] = c0[j] + (c1[j] - c0[j]) * u;
   }
   g.putImageData(d, 0, 0);
   return c;
@@ -78,13 +83,13 @@ function texteGrise(texture) {
 
 export function creerRenduCarton(texture, donnees) {
   const moteur = creerModele3D(texture);
-  const moteurGris = creerModele3D(texteGrise(texture));
+  const moteurDore = creerModele3D(texteDoree(texture));
   const modeles = donnees.modeles.map((M, n) => ({
     ferme: M.ferme,
     ouvert: A_OUVRIR.has(n) ? ouvrir(M.ferme) : centrer(donnees.modeles[OUVERT_DE[n]].ouvert),
   }));
   // n : numéro du modèle ; etat : 'ferme' ou 'ouvert' ; pose : voir modele3d.js
-  // (pose.gris : la version grise, des couvertures)
-  const image = (n, etat, pose) => (pose?.gris ? moteurGris : moteur).image(modeles[n][etat], `${n}${etat}`, pose);
+  // (pose.dore : la version dorée, des cartons à récompense)
+  const image = (n, etat, pose) => (pose?.dore ? moteurDore : moteur).image(modeles[n][etat], `${n}${etat}`, pose);
   return { image };
 }
