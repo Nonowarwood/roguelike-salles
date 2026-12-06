@@ -2,8 +2,8 @@
 // est peint ici, sans image :
 // - les murs : un gabarit de la même forme que celui des murs de la ruine
 //   (CONFIG.murs : bandes, côtés, rebord), pour rendu/murs.js — le dessus
-//   des murs beige jaunâtre, la face en papier peint jaune à fines rayures et
-//   petits losanges, auréoles d'humidité, plinthe en bas ;
+//   des murs beige jaunâtre, la face en moquette murale moutarde (grain,
+//   côtes, marbrure), auréoles d'humidité, plinthe de carreaux de terre cuite ;
 // - le sol : des carreaux de moquette moutarde de 64 px qui se raccordent
 //   sans couture (grain, trame), propres, usés, sales, tachés d'une auréole
 //   ou d'une flaque humide — au format des dalles de rendu/bureau.js.
@@ -52,9 +52,11 @@ export function creerDecorBackrooms(cfg) {
   const P = {
     dessus: hex(B.murs.dessus),
     papier: hex(B.murs.papier),
-    motif: hex(B.murs.motif),
+    fibre: hex(B.murs.fibre),
+    clair: hex(B.murs.clair),
     aureole: hex(B.murs.aureole),
-    plinthe: hex(B.murs.plinthe),
+    carreau: hex(B.murs.carreau),
+    joint: hex(B.murs.joint),
     ombre: hex(B.murs.ombre),
   };
 
@@ -67,29 +69,56 @@ export function creerDecorBackrooms(cfg) {
   // Auréoles d'humidité sur le papier peint (loin des bords du motif, qui se répète)
   const aureoles = [];
   for (let k = 0; k < B.murs.aureoles; k++) aureoles.push({ x: 20 + hacher(k, 1, 7) * (periode - 40), l: 6 + hacher(k, 2, 7) * 16, h: 10 + hacher(k, 3, 7) * (face - 20) });
-  // La face : v = rangée depuis le haut de la face visible, xp = colonne dans le motif
+  // Marbrure de la moquette murale : un bruit doux qui se répète sur la
+  // largeur du motif (pas de couture d'un module à l'autre)
+  const ME = 20;
+  const MN = Math.max(1, Math.round(periode / ME));
+  const lisseM = (t) => t * t * (3 - 2 * t);
+  const marbre = (xp, v) => {
+    const fx = xp / (periode / MN);
+    const xi = Math.floor(fx);
+    const yi = Math.floor(v / 12);
+    const u = lisseM(fx - xi);
+    const w = lisseM(v / 12 - yi);
+    const q = (i, j) => hacher(((i % MN) + MN) % MN, j, 31);
+    const a = q(xi, yi);
+    const b = q(xi + 1, yi);
+    return a + (b - a) * u + (q(xi, yi + 1) - a) * w + (a - b - q(xi, yi + 1) + q(xi + 1, yi + 1)) * u * w;
+  };
+  // La face : v = rangée depuis le haut de la face visible, xp = colonne dans
+  // le motif. Une moquette murale moutarde (grain serré, fines côtes
+  // verticales, marbrure, fibres sombres et claires), une plinthe de
+  // carreaux de terre cuite en bas.
   const papier = (xp, v) => {
     const bas = face - B.murs.hautPlinthe;
     if (v < 2) return fois(P.ombre, v === 0 ? 0.8 : 1);
     if (v >= bas) {
-      if (v === bas) return mel(P.plinthe, [255, 245, 200], 0.35);
-      if (v === face - 1) return fois(P.plinthe, 0.6);
-      return fois(P.plinthe, 0.96 + 0.06 * hacher(xp, v, 2));
+      const lc = B.murs.largeurCarreau;
+      const joint = xp % lc === 0;
+      if (v === bas) return fois(P.joint, 0.8); // le joint sous la moquette
+      if (joint || v === face - 1) return P.joint;
+      if (v === bas + 1) return mel(P.carreau, [255, 230, 205], 0.35); // l'arête vernie qui accroche la lumière
+      if (xp % lc === 1) return mel(P.carreau, [255, 230, 205], 0.15);
+      // un carreau un peu plus clair ou plus sombre que l'autre, reflet en biais
+      const k = Math.floor(xp / lc);
+      let c = fois(P.carreau, 0.9 + 0.16 * hacher(k, 5, 6) + 0.03 * hacher(xp, v, 2));
+      if ((xp % lc) - (v - bas) * 2 === 6) c = mel(c, [255, 230, 205], 0.12);
+      return c;
     }
-    let c = P.papier;
-    // fines rayures verticales, petits losanges en quinconce
-    if (xp % 8 === 0) c = mel(c, P.motif, 0.45);
-    const cx = xp % 8;
-    const cy = (v + (Math.floor(xp / 8) % 2) * 5) % 10;
-    if (Math.abs(cx - 4) + Math.abs(cy - 5) === 1) c = mel(c, P.motif, 0.6);
-    // grain, et le papier qui s'assombrit vers le bas (la crasse, l'humidité)
-    c = fois(c, 0.97 + 0.05 * hacher(xp, v, 3) - 0.08 * Math.pow(v / bas, 2));
+    let c = mel(P.papier, P.fibre, 0.32 * marbre(xp, v));
+    // côtes verticales, grain
+    if (xp % 2 === 0) c = fois(c, 0.97);
+    const g = hacher(xp, v, 3);
+    if (g < 0.09) c = mel(c, P.fibre, 0.45);
+    else if (g > 0.95) c = mel(c, P.clair, 0.5);
+    // la moquette qui s'assombrit vers le bas (la crasse, l'humidité)
+    c = fois(c, 0.98 + 0.04 * hacher(xp, v, 8) - 0.07 * Math.pow(v / bas, 2));
     for (const A of aureoles) {
       const dx = Math.abs(xp - A.x) / A.l;
-      const t = v / A.h;
-      if (dx < 1 && t < 1) {
+      const t = (bas - v) / A.h; // les auréoles montent depuis la plinthe
+      if (dx < 1 && t > 0 && t < 1) {
         const f = (1 - dx * dx) * (1 - t * t);
-        const bord = f < 0.12 ? 0.55 : 0.28; // (le liseré plus sombre de l'auréole)
+        const bord = f < 0.12 ? 0.5 : 0.25; // (le liseré plus sombre de l'auréole)
         if (f > 0.04 + 0.05 * hacher(xp, v, 4)) c = mel(c, P.aureole, bord * Math.min(1, f * 3));
       }
     }

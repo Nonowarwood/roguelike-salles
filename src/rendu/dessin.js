@@ -7,6 +7,7 @@
 import { creerSolSalle } from './sol-salle.js';
 import { creerSolRuine } from './sol-ruine.js';
 import { construireMurs } from './murs.js';
+import { hacher } from './sol.js';
 import { neonsBackrooms } from './backrooms.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
@@ -179,9 +180,11 @@ export function creerRendu(toile, cfg, img) {
   let toileSil = null; // ombres portées des sprites (dessiner)
 
   // La porte au scotch (jeu/scotch.js) : le contour d'une porte en ruban
-  // jaune sur le mur du haut (pieds du cadre au pied du mur). Plus un joueur
+  // de masquage bleu sur le mur du haut (pieds du cadre au pied du mur). Plus un joueur
   // s'en approche, plus l'intérieur grésille (neige de télé) et se déchire.
-  function dessinerScotch(m, S, ox, oy) {
+  // `seulRuban` : le ruban seul, redessiné par-dessus la lumière (dans le
+  // jaune des Backrooms, le bleu tournerait au gris)
+  function dessinerScotch(m, S, ox, oy, seulRuban = false) {
     const P = cfg.backrooms.porte;
     const [clair, moyen, sombre] = P.scotch;
     const x0 = Math.round(S.x - S.l / 2);
@@ -189,7 +192,7 @@ export function creerRendu(toile, cfg, img) {
     const y0 = -S.h;
     let pres = 0;
     for (const Pj of m.joueurs) pres = Math.max(pres, 1 - Math.hypot(Pj.joueur.x - S.x, Pj.joueur.y) / P.approche);
-    pres = m.glitch ? 1 : Math.max(0, Math.min(1, pres));
+    pres = seulRuban ? 0 : m.glitch ? 1 : Math.max(0, Math.min(1, pres));
     if (pres > 0) {
       // déchirures : des rangées du mur, dans le cadre, décalées de côté
       for (let k = 0; k < 3; k++) {
@@ -210,26 +213,37 @@ export function creerRendu(toile, cfg, img) {
         }
       ctx.globalAlpha = 1;
     }
-    // Le ruban : 3 px de large, posé en morceaux (un joint tous les ~11 px :
-    // le bout clair du morceau du dessus, son ombre), bouts déchirés
-    const ruban = (xa, ya, long, vertical, graine) => {
-      for (let i = 0; i < long; i++) {
-        const joint = (i + graine * 5) % 11;
-        for (let e = 0; e < 3; e++) {
-          // bouts déchirés : un pixel sur deux manque au bout
-          if ((i === 0 || i === long - 1) && (e + i + graine) % 2) continue;
-          let c = e === 0 ? clair : e === 2 ? sombre : moyen;
-          if (joint === 0) c = clair;
-          else if (joint === 1 && e !== 0) c = sombre;
-          ctx.fillStyle = c;
-          if (vertical) ctx.fillRect(xa + e, ya + i, 1, 1);
-          else ctx.fillRect(xa + i, ya + e, 1, 1);
-        }
+    // Le ruban de masquage bleu, 2 px de large, posé à la main : deux
+    // montants qui descendent jusqu'au sol, une traverse collée par-dessus
+    // qui dépasse des deux côtés (et les montants qui dépassent un peu
+    // au-dessus d'elle) ; un montant fait un petit écart, la traverse
+    // penche d'un pixel ; là où deux morceaux se chevauchent, plus sombre
+    const h = (k) => hacher(Math.round(S.x), k, 41);
+    const pose = new Set();
+    const px = (x, y, c) => {
+      const cle = x * 1000 + y;
+      ctx.fillStyle = pose.has(cle) ? sombre : c;
+      pose.add(cle);
+      ctx.fillRect(x, y, 1, 1);
+    };
+    const montant = (xa, haut, k) => {
+      const ecart = h(k) < 0.6 ? Math.round(-haut * (0.25 + 0.5 * h(k + 1))) : 1;
+      const sens = h(k + 2) < 0.5 ? -1 : 1;
+      for (let y = -haut; y < 0; y++) {
+        const dx = y > ecart && ecart < 0 ? sens : 0;
+        px(xa + dx, y, clair);
+        px(xa + dx + 1, y, moyen);
       }
     };
-    ruban(x0, y0 + 1, S.h - 1, true, 1);
-    ruban(x1 - 3, y0 + 1, S.h - 1, true, 2);
-    ruban(x0 - 2, y0, S.l + 4, false, 3);
+    montant(x0, S.h + 1 + Math.floor(h(5) * 2), 10);
+    montant(x1 - 2, S.h + 1 + Math.floor(h(6) * 3), 20);
+    const D = P.depasse;
+    const penche = Math.floor(h(7) * (S.l + 2 * D));
+    for (let x = x0 - D; x < x1 + D; x++) {
+      const dy = x - (x0 - D) > penche ? (h(8) < 0.5 ? 1 : -1) : 0;
+      px(x, y0 + dy, clair);
+      px(x, y0 + dy + 1, moyen);
+    }
   }
 
   // Le brouillage plein écran du passage (m.glitch) : il monte jusqu'à la
@@ -1062,6 +1076,11 @@ export function creerRendu(toile, cfg, img) {
 
     // Lumière, nuages et post-traitement sur le monde (ce qui suit reste net)
     if (lumiere.pret) eclairer(m, ox, oy);
+    if (lumiere.pret && m.etage.decor === 'backrooms' && m.salle.masque?.scotch) {
+      ctx.globalAlpha = cfg.backrooms.porte.reprise;
+      dessinerScotch(m, m.salle.masque.scotch, ox, oy, true);
+      ctx.globalAlpha = 1;
+    }
     if (m.glitch) brouiller(m);
     ctx.setTransform(1, 0, 0, 1, ox, oy);
 
