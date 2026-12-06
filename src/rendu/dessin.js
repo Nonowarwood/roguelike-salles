@@ -178,7 +178,7 @@ export function creerRendu(toile, cfg, img) {
   // ses murs, selon sa forme (masque de jeu/forme.js) ; la planque est un
   // bureau (rendu/bureau.js : dalles, murs du pack), une salle en ruine une
   // rue (rendu/sol-ruine.js, murs de briques : jeu/ruine.js)
-  function nouvelleSalle(graine, masque, enBureau = false) {
+  function nouvelleSalle(graine, masque, enBureau = false, lesPortes = null) {
     portes.taille(masque.nx * S.tuile, masque.ny * S.tuile);
     const ruine = masque.decor === 'ruine';
     // (un service de la tour de bureaux : ses dalles et ses murs)
@@ -188,7 +188,7 @@ export function creerRendu(toile, cfg, img) {
       murs = construireMurs(cfg, service.murs, masque);
       return;
     }
-    sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond);
+    sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond, lesPortes);
     murs = enBureau ? bureau.murs(masque) : construireMurs(cfg, ruine ? img.ruine.murs : img.murs, masque);
   }
 

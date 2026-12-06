@@ -10,6 +10,58 @@ import { creerSol, hacher } from './sol.js';
 import { creerVent } from './vent.js';
 import { creerPrairie } from './prairie.js';
 import { dehors } from '../jeu/forme.js';
+import { creerDalles } from './dalles.js';
+
+const lisse = (t) => t * t * (3 - 2 * t);
+function bruit(x, y, sel) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = lisse(x - xi);
+  const fy = lisse(y - yi);
+  const a = hacher(xi, yi, sel);
+  const b = hacher(xi + 1, yi, sel);
+  const c = hacher(xi, yi + 1, sel);
+  const d = hacher(xi + 1, yi + 1, sel);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+// Où l'herbe laisse les dalles à nu (CONFIG.sol.dalles.degage) : le long des
+// murs, un chemin de chaque porte vers le milieu, une place au milieu s'il y a
+// au moins deux portes. Les bords ondulent (bruit). (x, y) : px de la salle.
+function zonesDegagees(G, masque, portes, T, sel) {
+  const { nx, ny } = masque;
+  const W = nx * T;
+  const H = ny * T;
+  const mx = W / 2;
+  const my = H / 2;
+  const bouts = (portes ?? []).map((p) => (p.cote === 'haut' ? [p.pos, 0] : p.cote === 'bas' ? [p.pos, H] : p.cote === 'gauche' ? [0, p.pos] : [W, p.pos]));
+  const sol = (c, r) => c >= 0 && r >= 0 && c < nx && r < ny && masque.sol[r * nx + c] >= 1;
+  const versSegment = (x, y, [ax, ay]) => {
+    const dx = mx - ax;
+    const dy = my - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+  };
+  return (x, y) => {
+    const ond = 1 + (bruit(x / G.echelle, y / G.echelle, sel) - 0.5) * 2 * G.bruit;
+    // le mur le plus proche (cases de mur ou de dehors autour)
+    const R = Math.ceil((G.mur * 1.6) / T);
+    const c0 = Math.floor(x / T);
+    const r0 = Math.floor(y / T);
+    let dm = Infinity;
+    for (let r = r0 - R; r <= r0 + R; r++) {
+      for (let c = c0 - R; c <= c0 + R; c++) {
+        if (sol(c, r)) continue;
+        const qx = Math.max(c * T, Math.min(x, (c + 1) * T));
+        const qy = Math.max(r * T, Math.min(y, (r + 1) * T));
+        dm = Math.min(dm, Math.hypot(x - qx, y - qy));
+      }
+    }
+    if (dm < G.mur * ond) return true;
+    if (bouts.length >= 2 && Math.hypot(x - mx, y - my) < G.place * ond) return true;
+    return bouts.some((b) => versSegment(x, y, b) < G.chemin * ond);
+  };
+}
 
 // Atlas des touffes : chaque touffe dans toutes ses penchées (−M à +M pixels),
 // à l'endroit et en miroir, normale et « au soleil » (pointes éclaircies).
@@ -77,9 +129,15 @@ function preparerTouffes(s, planche) {
   return { atlas, sortes, L, N, M, T, niveaux };
 }
 
-export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCouleur = '#0f0c12') {
+export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCouleur = '#0f0c12', portes = null) {
   const T = s.taille;
-  const sol = creerSol(s);
+  // (la ruine : de vieilles dalles sous l'herbe, dégagées par endroits)
+  const D = masque && s.dalles;
+  const degage = D ? zonesDegagees(D.degage, masque, portes, T, 90 + ((graine.x * 31 + graine.y) & 255)) : null;
+  const sol = creerSol(s, null, degage ? (x, y) => degage(x - graine.x * T, y - graine.y * T) : null);
+  const dalles = D ? creerDalles(D, nx * T, ny * T, graine) : null;
+  const [tx, ty, tn] = s.terre.texture;
+  const terre = (col, lig) => col >= tx && col < tx + tn && lig >= ty && lig < ty + tn;
   const vent = creerVent(s.vent);
   const touffes = preparerTouffes(s, planche);
   const gi = graine.x;
@@ -106,7 +164,10 @@ export function creerSolSalle(s, planche, nx, ny, graine, masque = null, fondCou
       g.fillRect(i * T, j * T, T, T);
       continue;
     }
-    for (const [col, lig] of couches) g.drawImage(planche, col * T, lig * T, T, T, i * T, j * T, T, T);
+    couches.forEach(([col, lig], q) => {
+      g.drawImage(planche, col * T, lig * T, T, T, i * T, j * T, T, T);
+      if (q === 0 && dalles && terre(col, lig)) g.drawImage(dalles, i * T, j * T, T, T, i * T, j * T, T, T);
+    });
     // Touffe semée sur l'herbe unie (pas trop près des murs : elle déborderait dessus).
     const niv = sol.niveauPlein(couches);
     if (!niv || j === 0 || (masque && masque.sol[(j - 1) * nx + i] === 0)) continue;

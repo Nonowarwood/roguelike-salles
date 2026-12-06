@@ -281,7 +281,7 @@ async function demarrer() {
   // Nouvelle salle à l'écran ; sa graine (herbe, décor) part aussi en ligne
   const salleRendu = () => {
     monde.graine = graineAuHasard();
-    rendu.nouvelleSalle(monde.graine, monde.salle.masque, monde.etage.planque);
+    rendu.nouvelleSalle(monde.graine, monde.salle.masque, monde.etage.planque, monde.salle.portes);
   };
   salleRendu();
   const cam = { x: monde.joueur.x, y: monde.joueur.y - 30 };
@@ -573,7 +573,7 @@ async function demarrer() {
     const change = cleSalle() !== avant;
     etatRecu(inv, monde, change);
     if (change) {
-      rendu.nouvelleSalle(monde.graine, monde.salle.masque, monde.etage.planque);
+      rendu.nouvelleSalle(monde.graine, monde.salle.masque, monde.etage.planque, monde.salle.portes);
       cam.x = monde.joueur.x;
       cam.y = monde.joueur.y - 12;
       transition = { t: 0.22, porte: null, faite: true }; // (le fondu de l'arrivée)

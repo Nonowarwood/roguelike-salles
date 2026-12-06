@@ -1643,6 +1643,25 @@ export const CONFIG = {
       ecarter: 3.6,
       penchee: 3,
     },
+    // Dalles de la ruine (rendu/dalles.js) : le vieux sol de pierre sous
+    // l'herbe, visible là où il n'y a pas d'herbe. `degage` : où l'herbe
+    // laisse la pierre à nu (le long des murs, les chemins entre les portes,
+    // une place au milieu) ; `bruit` rend les bords irréguliers.
+    dalles: {
+      pierres: ['#a08c72', '#958169', '#a8977a', '#9a8a74'],
+      clair: '#c8b994',
+      sombre: '#6b584a',
+      joint: '#4a3a35',
+      vert: '#5a7b50',
+      vertClair: '#768f5d',
+      hauteurs: [14, 16, 16, 18],
+      largeurs: [16, 20, 24, 28, 32],
+      fissures: 0.3,
+      trous: 0.05,
+      mousse: 0.34,
+      mousseEchelle: 22,
+      degage: { mur: 22, chemin: 15, place: 38, bruit: 0.65, echelle: 60 },
+    },
     // Brins « shader » (rendu/prairie.js) : petits traits de 2-3 px semés sur
     // l'herbe, un ton plus clair que le sol, penchés par le vent ci-dessus.
     brins: {
