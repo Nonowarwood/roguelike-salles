@@ -157,7 +157,14 @@ export function gabarit(cfg, e) {
 
 // Arme tenue (variantes : le soldat) : le point où il la tient (ses mains,
 // à la taille, un peu du côté où il vise) et le bout du canon quand il vise
-// `angle` (l'arme est retournée quand il vise à gauche).
+// `angle` (l'arme est retournée quand il vise à gauche). Le chef tient une
+// arme du héros (armeChef), à l'échelle 1.
+export function armeTenue(cfg, e) {
+  const E = cfg.ennemis[e.sorte];
+  if (e.chef && E.armeChef) return { ...E.armeChef, echelle: 1 };
+  const V = E.variantes?.[e.variante ?? 0];
+  return V ? { ...V, echelle: e.taille ?? 1 } : null;
+}
 export function prise(cfg, e, angle = 0) {
   const E = cfg.ennemis[e.sorte];
   const k = e.taille ?? 1;
@@ -165,10 +172,10 @@ export function prise(cfg, e, angle = 0) {
 }
 export function canon(cfg, e, angle) {
   const E = cfg.ennemis[e.sorte];
-  const V = E.variantes?.[e.variante ?? 0];
+  const V = armeTenue(cfg, e);
   if (!V) return [e.x, e.y + E.corps[1] * 0.6 * (e.taille ?? 1)];
   const [x, y] = prise(cfg, e, angle);
-  const k = e.taille ?? 1;
+  const k = V.echelle;
   const dx = (V.bouche[0] - V.prise[0]) * k;
   const dy = (V.bouche[1] - V.prise[1]) * k * (Math.cos(angle) < 0 ? -1 : 1);
   return [x + Math.cos(angle) * dx - Math.sin(angle) * dy, y + Math.sin(angle) * dx + Math.cos(angle) * dy];

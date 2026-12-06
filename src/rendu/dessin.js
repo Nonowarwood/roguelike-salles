@@ -11,7 +11,7 @@ import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
 import { bonusChance } from '../jeu/de.js';
-import { ennemiPrevient, gabarit, prise, canon } from '../jeu/ennemis.js';
+import { ennemiPrevient, gabarit, prise, canon, armeTenue } from '../jeu/ennemis.js';
 import { murEn } from '../jeu/forme.js';
 import { creerRenduPortes, imageBulle } from './portes.js';
 import { dessinerMinimap } from './minimap.js';
@@ -101,7 +101,7 @@ export function creerRendu(toile, cfg, img) {
     for (const f of m.eclairs) ajouter(f.x + Math.cos(f.angle) * 5, f.y + Math.sin(f.angle) * 5, Lc.eclair.rayon, Lc.eclair.couleur, Lc.eclair.force * Math.max(0, 1 - f.t / 0.07));
     for (const en of m.ennemis) {
       if (en.etat !== 'actif') continue;
-      if (en.elite) ajouter(en.x, en.y - 12, Lc.elite.rayon, Lc.elite.couleur, Lc.elite.force);
+      if (en.elite) ajouter(en.x, en.y - 12, Lc.elite.rayon, en.affixe ? rvb(couleurElite(en)) : Lc.elite.couleur, Lc.elite.force); // (halo de la couleur de l'affixe)
       if (en.sorte === 'boss') ajouter(en.x, en.y - 26, Lc.boss.rayon, Lc.boss.couleur, Lc.boss.force * (en.b?.colere > 0 ? 1.6 : 1));
     }
     for (const o of m.objets) if (o.sorte !== 'soin' && o.sorte !== 'accessoire') ajouter(o.x, o.y - 6, Lc.objet.rayon, hex01(o.sorte === 'coeur' ? '#ff7aa2' : o.sorte === 'arme' ? '#e9fff2' : o.sorte === 'soin' || o.sorte === 'extension' ? cfg.interface.vert : '#f4d58d'), Lc.objet.force);
@@ -388,7 +388,7 @@ export function creerRendu(toile, cfg, img) {
       if (e.t < 0) return;
       const u = e.t / cfg.apparition;
       const r = Math.round(3 + E.rayon * 1.4 * u);
-      ctx.fillStyle = e.elite ? cfg.ennemis.elite.couleur : '#b48ee0';
+      ctx.fillStyle = e.elite ? couleurElite(e) : '#b48ee0';
       ctx.globalAlpha = 0.9;
       for (let i = 0; i < 24; i++) {
         const a = (i / 24) * Math.PI * 2 + u * 3;
@@ -408,7 +408,7 @@ export function creerRendu(toile, cfg, img) {
       const x = Math.round(e.x - R.ox) + tremble;
       const y = Math.round(e.y - R.oy);
       if (e.elite) {
-        const rouge = silhouetteCouleur(R.image, cfg.ennemis.elite.couleur);
+        const rouge = silhouetteCouleur(R.image, couleurElite(e));
         const a = ctx.globalAlpha;
         ctx.globalAlpha = a * (0.75 + 0.25 * Math.sin(m.temps * 8));
         for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(rouge, x + dx, y + dy);
@@ -475,7 +475,6 @@ export function creerRendu(toile, cfg, img) {
     const V = E.variantes?.[e.variante ?? 0];
     if (V?.suffixe && P[nom + V.suffixe]) nom += V.suffixe;
     const visee = V && e.etat !== 'meurt' ? angleArme(m, e) : null;
-    if (visee != null && Math.sin(visee) < -0.35) dessinerArmeEnnemi(m, e, E, V, visee, blanc, tremble); // (vers le haut : derrière lui)
     const planche = img.ennemis[e.sorte][blanc ? nom + 'Flash' : nom];
     // Mini-boss : dessiné `taille` fois plus grand, depuis ses pieds
     const k = e.taille ?? 1;
@@ -494,9 +493,10 @@ export function creerRendu(toile, cfg, img) {
       ctx.translate(Math.round(e.x) * 2 + tremble * 2, 0);
       ctx.scale(-1, 1);
     }
-    // Élite : liseré rouge d'un pixel (qui palpite un peu)
+    // Élite : liseré d'un pixel (qui palpite un peu), rouge, ou de la couleur
+    // de son affixe
     if (e.elite) {
-      const rouge = img.ennemis[e.sorte][nom + 'Rouge'];
+      const rouge = e.affixe ? silhouetteCouleur(img.ennemis[e.sorte][nom], couleurElite(e)) : img.ennemis[e.sorte][nom + 'Rouge'];
       const a = ctx.globalAlpha;
       ctx.globalAlpha = a * (0.75 + 0.25 * Math.sin(m.temps * 8));
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.drawImage(rouge, f * C, 0, C, C, px + dx, py + dy, C, C);
@@ -505,7 +505,7 @@ export function creerRendu(toile, cfg, img) {
     ctx.drawImage(planche, f * C, 0, C, C, px, py, C, C);
     if (miroir) ctx.restore();
     if (k !== 1) ctx.restore();
-    if (visee != null && Math.sin(visee) >= -0.35) dessinerArmeEnnemi(m, e, E, V, visee, blanc, tremble);
+    if (visee != null) dessinerArmeEnnemi(m, e, visee, blanc, tremble); // (toujours devant lui)
     ctx.globalAlpha = 1;
     // Préavis de tir : une bulle gonfle au goulot, de plus en plus vite
     if (charge > 0 && e.etat === 'actif') {
@@ -527,20 +527,28 @@ export function creerRendu(toile, cfg, img) {
     return Math.atan2(cible.y - 10 - y, cible.x - x);
   }
   // Son arme (le soldat) : tenue à `prise`, tournée vers `angle` (retournée à
-  // gauche), cernée de blanc ; elle recule un instant quand il tire
-  function dessinerArmeEnnemi(m, e, E, V, angle, blanc, tremble) {
-    const A = img.ennemis[e.sorte].armes?.[e.variante ?? 0];
-    if (!A) return;
-    const k = e.taille ?? 1;
+  // gauche), cernée de blanc ; elle recule un instant quand il tire. Le chef
+  // tient une arme du héros (son icône, déjà cernée, décalée d'un pixel).
+  function dessinerArmeEnnemi(m, e, angle, blanc, tremble) {
+    const V = armeTenue(cfg, e);
+    let im;
+    let bord = 0;
+    if (e.chef && cfg.ennemis[e.sorte].armeChef) {
+      im = img.icones[cfg.armes.findIndex((A) => A.nom === V.nom)];
+      bord = 1;
+    } else im = img.ennemis[e.sorte].armes?.[e.variante ?? 0]?.im;
+    if (!V || !im) return;
+    const k = V.echelle;
     const [x, y] = prise(cfg, e, angle);
     const recul = Math.max(0, 1 - (m.temps - (e.laser?.coup ?? -9)) / 0.12) * 3;
     ctx.save();
     ctx.translate(Math.round(x) + tremble, Math.round(y));
     ctx.rotate(angle);
     ctx.scale(k, Math.cos(angle) < 0 ? -k : k);
-    ctx.translate(-V.prise[0] - Math.round(recul), -V.prise[1]);
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(A.blanc, dx, dy);
-    ctx.drawImage(blanc ? A.blanc : A.im, 0, 0);
+    ctx.translate(-V.prise[0] - bord - Math.round(recul), -V.prise[1] - bord);
+    const b = silhouetteCouleur(im, '#ffffff');
+    if (!bord) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(b, dx, dy);
+    ctx.drawImage(blanc ? b : im, 0, 0);
     ctx.restore();
   }
 
@@ -589,14 +597,14 @@ export function creerRendu(toile, cfg, img) {
   }
 
   // Au-dessus de l'ennemi : laser du tireur, lien du soigneur, bouclier du
-  // garde, bulle et nom de l'affixe d'une élite
+  // garde, bulle d'une élite
   function signesEnHaut(m, e, E) {
     if (e.etat !== 'actif') return;
     const G = gabarit(cfg, e);
     // Tireur : le laser jusqu'au premier mur (il suit, puis se fige et clignote)
     const l = e.laser;
     if (l && (l.phase === 'vise' || l.phase === 'fige')) {
-      const [x0, y0] = E.variantes ? canon(cfg, e, l.angle) : [e.x + Math.cos(l.angle) * 8, e.y + G.corps[1] * 0.6 + Math.sin(l.angle) * 8];
+      const [x0, y0] = armeTenue(cfg, e) ? canon(cfg, e, l.angle) : [e.x + Math.cos(l.angle) * 8, e.y + G.corps[1] * 0.6 + Math.sin(l.angle) * 8];
       let d = 0;
       const dans = (x, y) => x > 0 && y > 0 && x < m.salle.W && y < m.salle.H; // (pas à travers une porte)
       while (d < 420 && dans(x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d) && !murEn(m, x0 + Math.cos(l.angle) * d, y0 + Math.sin(l.angle) * d + 8)) d += 3;
@@ -634,7 +642,7 @@ export function creerRendu(toile, cfg, img) {
       }
       ctx.globalAlpha = 1;
     }
-    // Élite : bulle du bouclier, nom de l'affixe
+    // Élite : bulle du bouclier
     if (e.bulle > 0) {
       const r = Math.max(G.corps[2], -G.corps[1]) * 0.62;
       const cy = e.y + G.corps[1] / 2;
@@ -648,13 +656,15 @@ export function creerRendu(toile, cfg, img) {
       }
       ctx.globalAlpha = 1;
     }
-    if (e.affixe && !e.chef) {
-      const Af = cfg.ennemis.elite.affixes[e.affixe];
-      const t = texteNet(Af.nom, Af.couleur ?? '#ff6b75', '#0a070d', 'hud');
-      ctx.globalAlpha = 0.85;
-      ctx.drawImage(t, Math.round(e.x - t.width / 2), Math.round(e.y + G.corps[1] - t.height - 4));
-      ctx.globalAlpha = 1;
-    }
+  }
+
+  // Couleur du liseré d'une élite : celle de son affixe, sinon le rouge des élites
+  function couleurElite(e) {
+    return cfg.ennemis.elite.affixes[e.affixe]?.couleur ?? cfg.ennemis.elite.couleur;
+  }
+  // '#rrggbb' → [r, g, b] de 0 à 1 (lumières)
+  function rvb(h) {
+    return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   }
 
   // Flaques toxiques des élites (au sol)

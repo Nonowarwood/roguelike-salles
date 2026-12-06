@@ -1237,7 +1237,7 @@ export const CONFIG = {
     elite: {
       chance: 0.08, parEtage: 0.04, max: 0.35, pv: 2.5, vitesse: 1.3, tir: 0.75, couleur: '#ff2e4c',
       // Affixes (jeu/ennemis.js) : à partir de l'étage `etage`, une élite en
-      // porte un au hasard (son nom flotte au-dessus d'elle).
+      // porte un au hasard : son liseré prend alors la `couleur` de l'affixe.
       // - bouclier : une bulle qui encaisse `part` de ses PV avant elle ;
       // - scission : morte, elle se coupe en `nombre` petites copies (`pv` ×, `taille` ×) ;
       // - toxique : elle laisse des flaques (`cadence` s, `rayon` px, `duree` s) qui blessent ;
@@ -1246,10 +1246,10 @@ export const CONFIG = {
       affixes: {
         etage: 2,
         bouclier: { nom: 'BOUCLIER', part: 0.6, couleur: '#6fd3ff' },
-        scission: { nom: 'SCISSION', nombre: 2, pv: 0.35, taille: 0.75 },
+        scission: { nom: 'SCISSION', couleur: '#c98bff', nombre: 2, pv: 0.35, taille: 0.75 },
         toxique: { nom: 'TOXIQUE', cadence: 0.45, rayon: 13, duree: 3.2, couleur: '#9be35a' },
-        rage: { nom: 'RAGE', seuil: 0.5, vitesse: 1.45, tir: 0.55 },
-        martyre: { nom: 'MARTYRE', bulles: 10, vitesse: 80 },
+        rage: { nom: 'RAGE', couleur: '#ff9a3c', seuil: 0.5, vitesse: 1.45, tir: 0.55 },
+        martyre: { nom: 'MARTYRE', couleur: '#ffe066', bulles: 10, vitesse: 80 },
       },
     },
     jeton: {
@@ -1345,6 +1345,10 @@ export const CONFIG = {
         { suffixe: '2', arme: '/sprites/armes/fusil.png', prise: [14, 8], bouche: [39, 2] },
         { suffixe: '3', arme: '/sprites/armes/ak47.png', prise: [21, 9], bouche: [41, 2] },
       ],
+      // Le sergent (mini-boss) tient une arme du héros (CONFIG.armes, son
+      // icône sans les mains, à la taille du héros) ; prise et bouche en
+      // pixels de l'icône
+      armeChef: { nom: 'AR', prise: [22, 11], bouche: [45, 6] },
       eclats: ['#5f7a3a', '#e8b58a', '#ffffff'],
     },
     // Soigneur (soutien) : il n'attaque pas, il reste derrière les autres et, toutes
