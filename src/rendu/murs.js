@@ -11,8 +11,38 @@
 // rapport au coin haut-gauche du sol.
 
 import { dehors } from '../jeu/forme.js';
+import { hacher } from './sol.js';
 
-export function construireMurs(cfg, gabarit, masque) {
+// Brèches des murs du haut et de gauche (CONFIG.murs.breches) : là où la
+// ruine s'est effondrée, le soleil entre (les rayons de rendu/lumiere.js
+// partent de là). [{ cote: 'haut' | 'gauche', a, b, phase }] : a, b en px le
+// long du mur, depuis le coin haut-gauche du sol. Fixées par la graine de la
+// salle (la même chez tous les joueurs d'une partie en ligne), jamais devant
+// une porte.
+export function choisirBreches(cfg, masque, portes, graine) {
+  const B = cfg.murs.breches;
+  const T = cfg.salle.tuile;
+  const { nx, ny } = masque;
+  const sol = (c, r) => c >= 0 && r >= 0 && c < nx && r < ny && masque.sol[r * nx + c] >= 1;
+  const g = (graine.x * 7919 + graine.y * 104729) | 0;
+  const res = [];
+  const libre = (cote, a, b) => !(portes ?? []).some((p) => p.cote === cote && b > p.pos - B.porte && a < p.pos + B.porte);
+  const longer = (cote, sel, L, ok) => {
+    let x = B.marge + hacher(g, 1, sel) * B.ecart * 0.6;
+    for (let i = 0; x < L - B.marge; i++) {
+      const w = B.largeur[0] + hacher(g, i, sel + 1) * (B.largeur[1] - B.largeur[0]);
+      const a = Math.round(x);
+      const b = Math.round(x + w);
+      if (b < L - B.marge && hacher(g, i, sel + 2) < B.part && libre(cote, a, b) && ok(a) && ok(b)) res.push({ cote, a, b, phase: hacher(g, i, sel + 3), prof: B.profondeur[0] + hacher(g, i, sel + 4) * (B.profondeur[1] - B.profondeur[0]) });
+      x += w + B.ecart * (0.5 + hacher(g, i, sel + 5));
+    }
+  };
+  longer('haut', 10, nx * T, (x) => sol(Math.floor(x / T), 0));
+  longer('gauche', 20, ny * T, (y) => sol(0, Math.floor(y / T)));
+  return res.slice(0, 16);
+}
+
+export function construireMurs(cfg, gabarit, masque, breches = []) {
   const M = cfg.murs;
   const T = cfg.salle.tuile;
   const { nx, ny } = masque;
@@ -113,5 +143,118 @@ export function construireMurs(cfg, gabarit, masque) {
         y += sb - sa;
       }
     }
-  return { toile: c, x: -cg, y: -haut };
+  const lumiere = breches.length ? ouvrirBreches(cfg, g, c.width, c.height, breches, X, Y, haut, cg) : null;
+  return { toile: c, x: -cg, y: -haut, lumiere };
+}
+
+// Les brèches dans la toile des murs : une entaille déchiquetée depuis le
+// haut du mur (rangées de briques arrachées), bords assombris ; le trou est
+// rendu transparent et noté dans une seconde toile (`lumiere`, blanche :
+// dessin.js la teinte de la couleur des rayons de l'étage). Au pied, sur le
+// sol, quelques gravats tombés du mur.
+function ouvrirBreches(cfg, g, L, Hc, breches, X, Y, haut, cg) {
+  const B = cfg.murs.breches;
+  const im = g.getImageData(0, 0, L, Hc);
+  const px = im.data;
+  const lum = document.createElement('canvas');
+  lum.width = L;
+  lum.height = Hc;
+  const gl = lum.getContext('2d');
+  const li = gl.createImageData(L, Hc);
+  const lp = li.data;
+  const trou = new Uint8Array(L * Hc);
+  const dehorsC = [1, 3, 5].map((i) => parseInt(B.dehors.slice(i, i + 2), 16));
+  const percer = (x, y, a) => {
+    if (x < 0 || y < 0 || x >= L || y >= Hc) return;
+    const k = y * L + x;
+    trou[k] = 1;
+    // (le dehors : opaque, sinon le shader y verrait le vide et sa lisière)
+    px[k * 4] = dehorsC[0];
+    px[k * 4 + 1] = dehorsC[1];
+    px[k * 4 + 2] = dehorsC[2];
+    px[k * 4 + 3] = 255;
+    lp[k * 4] = lp[k * 4 + 1] = lp[k * 4 + 2] = 255;
+    lp[k * 4 + 3] = Math.round(255 * a);
+  };
+  breches.forEach((Br, n) => {
+    const w = Br.b - Br.a;
+    if (Br.cote === 'haut') {
+      // de haut en bas : un pan effondré, large presque jusqu'en bas puis
+      // qui se referme ; bords en marches de briques (pas de `brique` px)
+      const dep = Math.round(haut * Br.prof);
+      const mid = Math.round(X(Br.a + w / 2));
+      const pas = B.brique;
+      for (let y = 0; y < dep; y++) {
+        const u = y / dep;
+        const marche = Math.floor(y / pas[1]);
+        const base = (w / 2 + 1) * (1 - Math.pow(u, 6)) + B.evasement * (w / 2 + 3) * Math.pow(1 - u, 1.3);
+        const dg = Math.round((base + (hacher(n, marche, 3) - 0.5) * pas[0]) / (pas[0] / 2)) * (pas[0] / 2);
+        const dd = Math.round((base + (hacher(n, marche, 4) - 0.5) * pas[0]) / (pas[0] / 2)) * (pas[0] / 2);
+        // (le dehors, sombre, en haut ; le jour qui entre, en bas)
+        for (let x = mid - dg; x < mid + dd; x++) percer(x, y, B.lueur[0] + (B.lueur[1] - B.lueur[0]) * Math.pow(u, 1.4));
+      }
+    } else {
+      // le côté de gauche : une coupure franche dans le montant, bouts irréguliers
+      for (let x = 0; x < cg; x++) {
+        const y0 = Math.round(Y(Br.a)) + Math.round((hacher(n, x >> 2, 5) - 0.5) * 6);
+        const y1 = Math.round(Y(Br.b)) + Math.round((hacher(n, x >> 2, 6) - 0.5) * 6);
+        for (let y = y0; y < y1; y++) percer(x, y, B.lueur[0] + (B.lueur[1] - B.lueur[0]) * (x / cg));
+      }
+    }
+  });
+  // L'épaisseur du mur : sous chaque colonne du trou, le dessus de ce qui
+  // reste du mur (une corniche claire de `corniche` px, arête vive en haut,
+  // ombre en dessous)
+  const hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [cC, cV, cO] = [hx(B.cornicheTons[0]), hx(B.cornicheTons[1]), hx(B.cornicheTons[2])];
+  const peindre = (x, y, c) => {
+    const k = y * L + x;
+    if (y >= Hc || trou[k] || !px[k * 4 + 3]) return;
+    px[k * 4] = c[0];
+    px[k * 4 + 1] = c[1];
+    px[k * 4 + 2] = c[2];
+  };
+  for (let x = 0; x < L; x++) {
+    for (let y = Hc - 2; y >= 0; y--) {
+      if (!trou[y * L + x] || trou[(y + 1) * L + x] || x < cg) continue;
+      for (let e = 1; e <= B.corniche; e++) peindre(x, y + e, e === 1 ? cV : cC);
+      peindre(x, y + B.corniche + 1, cO);
+      break;
+    }
+  }
+  // Bords cassés : les pixels de mur qui touchent un trou, assombris
+  for (let y = 0; y < Hc; y++) {
+    for (let x = 0; x < L; x++) {
+      const k = y * L + x;
+      if (trou[k] || !px[k * 4 + 3]) continue;
+      const voisin = (x > 0 && trou[k - 1]) || (x < L - 1 && trou[k + 1]) || (y > 0 && trou[k - L]) || (y < Hc - 1 && trou[k + L]);
+      if (!voisin) continue;
+      const f = y > 0 && trou[k - L] ? 0.55 : 0.7;
+      px[k * 4] *= f;
+      px[k * 4 + 1] *= f;
+      px[k * 4 + 2] *= f;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  gl.putImageData(li, 0, 0);
+  // Gravats au pied de chaque brèche
+  const tons = B.gravats.tons;
+  breches.forEach((Br, n) => {
+    const nb = B.gravats.nombre + Math.floor((Br.b - Br.a) / 6);
+    for (let i = 0; i < nb; i++) {
+      const le = 2 + Math.floor(hacher(n, i, 11) * 3);
+      const he = 2 + Math.floor(hacher(n, i, 12) * 2);
+      const long = Br.a - 4 + hacher(n, i, 13) * (Br.b - Br.a + 8);
+      const prof = 1 + Math.pow(hacher(n, i, 14), 1.5) * B.gravats.portee;
+      const x = Math.round(X(Br.cote === 'haut' ? long : prof));
+      const y = Math.round(Y(Br.cote === 'haut' ? prof : long));
+      g.fillStyle = 'rgba(20,12,18,0.45)';
+      g.fillRect(x + 1, y + 1, le, he);
+      g.fillStyle = tons[Math.floor(hacher(n, i, 15) * tons.length)];
+      g.fillRect(x, y, le, he);
+      g.fillStyle = 'rgba(255,248,220,0.35)';
+      g.fillRect(x, y, le, 1);
+    }
+  });
+  return lum;
 }

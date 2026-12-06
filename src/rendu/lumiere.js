@@ -66,7 +66,7 @@ uniform vec2 uBrumeVit;        // vitesse des nappes (pixels par seconde)
 uniform float uRayons;         // force des rayons (0 = aucun)
 uniform vec3 uRayonsCoul;
 uniform vec2 uRayonsDir;       // sens des rayons (vecteur unité, y vers le bas)
-uniform float uRayonsLarg;     // écart moyen entre deux brèches (pixels)
+uniform vec4 uBreches[16];     // brèches des murs (rendu/murs.js) : côté (0 haut, 1 gauche, -1 aucune), début, fin (px le long du mur), phase
 uniform float uRayonsVit;      // vitesse de leur respiration
 uniform float uBrumeMur;       // brume en plus le long des murs (0 à 1)
 uniform float uAssombrir;      // la salle plus sombre hors des rayons et des lumières (0 à 1)
@@ -182,15 +182,13 @@ void main() {
     r = mix(r, uBrumeCoul * uAmbiante, b);
   }
 
-  // Rayons de lumière : le soleil (sens uRayonsDir) passe par des brèches
-  // dans les murs (ceux du haut et de gauche, de son côté). Pour un pixel,
-  // on remonte vers le soleil jusqu'au premier mur : s'il est au bord de la
-  // salle et que ce rayon-là passe par une brèche, il est éclairé. Les
-  // brèches se rangent le long de la coordonnée en travers du faisceau (s) :
-  // une case de uRayonsLarg px sur deux ou trois en a une, plus ou moins
-  // large. Le faisceau part net du mur, s'élargit en pénombre et s'estompe
-  // en avançant ; un mur intérieur (pilier, bloc) le coupe : son ombre. Tous
-  // respirent ensemble, lentement (un nuage passe devant le soleil).
+  // Rayons de lumière : le soleil (sens uRayonsDir) passe par les brèches
+  // des murs du haut et de gauche (uBreches, celles que rendu/murs.js
+  // dessine). Pour un pixel, on remonte vers le soleil jusqu'au premier mur :
+  // s'il est au bord de la salle et que le point d'entrée tombe dans une
+  // brèche, il est éclairé. Le faisceau part net du mur, s'élargit en
+  // pénombre et s'estompe en avançant ; un mur intérieur (pilier, bloc) le
+  // coupe : son ombre. Chacun respire un peu, lentement (un nuage passe).
   float ray = 0.0;
   if (uRayons > 0.0) {
     vec2 d = uRayonsDir;
@@ -208,21 +206,22 @@ void main() {
         if (solVide(wp - d * tm) < 0.5) t = tm; else t0 = tm;
       }
       vec2 entree = wp - d * t;
-      // (entré par un mur du bord, côté soleil : sinon, l'ombre d'un mur intérieur)
-      float bord = max(step(entree.y, uTuile * 0.6) * step(0.0, d.y), step(entree.x, uTuile * 0.6) * step(0.0, d.x));
-      bord = max(bord, max(step(uSalleTaille.y - uTuile * 0.6, entree.y) * step(d.y, 0.0), step(uSalleTaille.x - uTuile * 0.6, entree.x) * step(d.x, 0.0)));
-      float sv = dot(wp, vec2(-d.y, d.x));
-      float cel = floor(sv / uRayonsLarg);
-      float h1 = hasard(vec2(cel, 7.1) + uSalleTaille * 0.013);
-      if (bord > 0.5 && h1 < 0.55) {
-        float h2 = hasard(vec2(cel, 3.7));
-        float h3 = hasard(vec2(cel, 9.3));
-        float milieu = (cel + 0.25 + 0.5 * h2) * uRayonsLarg;
-        float demi = uRayonsLarg * (0.12 + 0.2 * h3);
-        float flou = 1.5 + t * 0.06;
-        ray = 1.0 - smoothstep(demi - flou, demi + flou, abs(sv - milieu));
-        ray *= exp(-t / 220.0) * smoothstep(0.0, 10.0, t) * (1.0 - smoothstep(200.0, 370.0, t));
-        ray *= 0.85 + 0.15 * sin(uTemps * 0.35 * uRayonsVit + h2 * 6.0);
+      // (entré par le mur du haut ou de gauche : sinon, l'ombre d'un mur intérieur)
+      float parHaut = step(entree.y, uTuile * 0.6) * step(0.001, d.y);
+      float parGauche = step(entree.x, uTuile * 0.6) * step(0.001, d.x);
+      if (parHaut + parGauche > 0.5) {
+        float cote = parHaut > 0.5 && (parGauche < 0.5 || entree.y <= entree.x) ? 0.0 : 1.0;
+        float s = cote < 0.5 ? entree.x : entree.y;
+        float k = cote < 0.5 ? abs(d.y) : abs(d.x); // (le long du mur → en travers du faisceau)
+        float flou = 1.0 + t * 0.06;
+        for (int i = 0; i < 16; i++) {
+          vec4 B = uBreches[i];
+          if (abs(B.x - cote) > 0.5) continue;
+          float dist = max(B.y - s, s - B.z) * k;
+          float f = 1.0 - smoothstep(-flou, flou, dist);
+          ray = max(ray, f * (0.85 + 0.15 * sin(uTemps * 0.35 * uRayonsVit + B.w * 6.28)));
+        }
+        ray *= exp(-t / 220.0) * smoothstep(0.0, 6.0, t) * (1.0 - smoothstep(200.0, 370.0, t));
       }
     }
     ray *= uRayons;
@@ -401,7 +400,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uBreches', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -434,6 +433,7 @@ export function creerLumiere() {
   const texMasque = nouvelleTexture(gl.LINEAR);
   gl.uniform1i(u.uMasque, 2);
   let masqueCharge = null;
+  let brechesChargees;
   function chargerMasque(M) {
     if (!M || M === masqueCharge) return;
     masqueCharge = M;
@@ -596,8 +596,13 @@ export function creerLumiere() {
       gl.uniform3fv(u.uRayonsCoul, R.couleur);
       const a = (R.angle * Math.PI) / 180;
       gl.uniform2f(u.uRayonsDir, Math.cos(a), Math.sin(a));
-      gl.uniform1f(u.uRayonsLarg, R.ecart);
       gl.uniform1f(u.uRayonsVit, R.vitesse);
+    }
+    if (ciel.breches !== brechesChargees) {
+      brechesChargees = ciel.breches;
+      const tab = new Float32Array(64).fill(-1);
+      (ciel.breches ?? []).slice(0, 16).forEach((B, i) => tab.set([B.cote === 'haut' ? 0 : 1, B.a, B.b, B.phase], i * 4));
+      gl.uniform4fv(u.uBreches, tab);
     }
     gl.uniform1f(u.uAssombrir, R?.assombrir ?? 0);
     gl.uniform2fv(u.uSalleTaille, V?.salle ?? [0, 0]);

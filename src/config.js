@@ -1717,9 +1717,9 @@ export const CONFIG = {
   },
   // Ambiance de chaque étage (rendu/lumiere.js ; le dernier vaut ensuite ;
   // pas dans la planque) :
-  // - `rayons` : le soleil entre par des brèches dans les murs (ceux de son
-  //   côté) : `angle` (degrés : sens de la lumière, 90 = tout droit vers le
-  //   bas), `ecart` px moyen entre deux brèches, `vitesse` de leur
+  // - `rayons` : le soleil entre par les brèches des murs du haut et de
+  //   gauche (CONFIG.murs.breches) : `angle` (degrés : sens de la lumière,
+  //   90 = tout droit vers le bas), `vitesse` de leur
   //   respiration ; ils s'estompent en avançant, un mur intérieur les coupe ;
   //   `assombrir` : la salle plus sombre hors des rayons et des lumières ;
   // - `nuages` : force des ombres de nuages (× lumiere.nuages.force) ;
@@ -1734,7 +1734,7 @@ export const CONFIG = {
   ambiance: {
     etages: [
       {
-        rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, ecart: 90, vitesse: 1, assombrir: 0.32 },
+        rayons: { force: 0.38, couleur: [1, 0.9, 0.6], angle: 58, vitesse: 1, assombrir: 0.32 },
         nuages: 0.35,
         brume: { force: 0.16, couleur: [0.86, 0.84, 0.6], echelle: 130, vitesse: [5, 2], mur: 1 },
         poussieres: { densite: 0.38, couleur: [1, 0.95, 0.72] },
@@ -1743,7 +1743,7 @@ export const CONFIG = {
         flouBord: 0.7,
       },
       {
-        rayons: { force: 0.4, couleur: [1, 0.76, 0.48], angle: 50, ecart: 94, vitesse: 1, assombrir: 0.36 },
+        rayons: { force: 0.4, couleur: [1, 0.76, 0.48], angle: 50, vitesse: 1, assombrir: 0.36 },
         nuages: 0.3,
         brume: { force: 0.2, couleur: [0.9, 0.66, 0.44], echelle: 130, vitesse: [5, 2], mur: 1 },
         poussieres: { densite: 0.4, couleur: [1, 0.84, 0.6] },
@@ -1752,7 +1752,7 @@ export const CONFIG = {
         flouBord: 0.7,
       },
       {
-        rayons: { force: 0.6, couleur: [0.6, 1, 0.82], angle: 64, ecart: 86, vitesse: 1.2, assombrir: 0.4 },
+        rayons: { force: 0.6, couleur: [0.6, 1, 0.82], angle: 64, vitesse: 1.2, assombrir: 0.4 },
         nuages: 0.25,
         brume: { force: 0.24, couleur: [0.42, 0.8, 0.66], echelle: 120, vitesse: [6, 2.5], mur: 1 },
         poussieres: { densite: 0.42, couleur: [0.72, 1, 0.86] },
@@ -1761,7 +1761,7 @@ export const CONFIG = {
         flouBord: 0.7,
       },
       {
-        rayons: { force: 0.6, couleur: [0.66, 0.74, 1], angle: 70, ecart: 82, vitesse: 1.4, assombrir: 0.42 },
+        rayons: { force: 0.6, couleur: [0.66, 0.74, 1], angle: 70, vitesse: 1.4, assombrir: 0.42 },
         nuages: 0.2,
         brume: { force: 0.26, couleur: [0.44, 0.5, 0.86], echelle: 110, vitesse: [7, 3], mur: 1 },
         poussieres: { densite: 0.42, couleur: [0.78, 0.84, 1] },
@@ -1798,5 +1798,26 @@ export const CONFIG = {
     dessus: 16,
     longCote: [48, 128],
     bas: [129, 147],
+    // Brèches des murs du haut et de gauche (rendu/murs.js) : le soleil entre
+    // par là (CONFIG.ambiance : couleur et angle des rayons). `ecart` : px
+    // entre deux places de brèche ; `part` : celles qui en ont une ;
+    // `profondeur` : part de la hauteur du mur effondrée ; `porte` : pas de
+    // brèche à moins de tant de px d'une porte.
+    breches: {
+      ecart: 58,
+      part: 0.75,
+      largeur: [10, 24],
+      profondeur: [0.5, 0.9],
+      dehors: '#2c2622', // ce qu'on voit par le trou, au-dessus du jour
+      corniche: 3, // épaisseur visible du mur au fond du trou (px)
+      cornicheTons: ['#c4b78f', '#ddd2ab', '#6b584a'], // dessus, arête, ombre dessous
+      evasement: 1.1, // le pan effondré s'élargit vers le haut du mur (× la demi-largeur)
+      brique: [8, 4], // marches des bords cassés (px)
+      lueur: [0.3, 0.92], // opacité du jour dans le trou, en haut → en bas (sinon : le dehors sombre)
+      porte: 30,
+      marge: 14,
+      gravats: { nombre: 3, portee: 10, tons: ['#bdb18a', '#b49f7d', '#9d8770', '#856555'] },
+      lumiere: 0.55, // la couleur des rayons, mêlée de tant de blanc, dans le trou
+    },
   },
 };
