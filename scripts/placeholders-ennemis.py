@@ -120,8 +120,7 @@ def bombe(g, i):
     g.point((16, 4 + h - (i % 2)), fill=(255, 120, 60, 255))
 
 
-planche('rat', 24, rat)
-planche('garde', 36, garde)
+# (rat et garde : de vrais sprites, scripts/extraire-garde-rat.py)
 planche('golem', 56, golem)
 planche('tireur', 40, tireur)
 planche('soigneur', 28, soigneur)

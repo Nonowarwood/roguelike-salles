@@ -1290,24 +1290,25 @@ export const CONFIG = {
       planches: { marche: { image: '/sprites/fantome/marche.png', images: 6, fps: 12.5 } },
       eclats: ['#cbdbfc', '#8f9fd8', '#ffffff'],
     },
-    // Nouveaux venus de décembre 2026. Leurs planches sont des placeholders
+    // Nouveaux venus de décembre 2026. Garde et rat : packs de Phewcumber
+    // (scripts/extraire-garde-rat.py) ; les autres planches sont des placeholders
     // dessinés par scripts/placeholders-ennemis.py, en attendant de vrais sprites.
     // Rat (essaim) : il arrive en bande de `bande` (+1 tous les 2 étages),
     // fonce en zigzag ; fragile mais nombreux.
     rat: {
-      contour: '#ffffff', nom: 'Rat', pv: 7, vitesse: 96, contact: 1, rayon: 5, corps: [-10, -10, 20, 10], case: 24, pied: [12, 19], regard: -1,
+      contour: '#ffffff', nom: 'Rat', pv: 7, vitesse: 96, contact: 1, rayon: 6, corps: [-14, -15, 28, 15], case: 64, pied: [31, 47], regard: -1,
       bande: 4, zigzag: 0.55,
-      planches: { marche: { image: '/sprites/rat/marche.png', images: 4, fps: 14 } },
-      eclats: ['#8a4b3c', '#c98a74', '#ffffff'],
+      planches: { marche: { image: '/sprites/rat/marche.png', images: 6, fps: 16 }, mort: { image: '/sprites/rat/mort.png', images: 6, fps: 12 } },
+      eclats: ['#8b8f99', '#c7c9cf', '#ffffff'],
     },
-    // Garde (chevalier écarlate) : son bouclier arrête les balles qui
+    // Garde (squelette au bouclier) : son bouclier arrête les balles qui
     // arrivent de face (dans `arc` rad de part et d'autre) ; il se tourne
     // vers le héros à `tourne` rad/s seulement : on le contourne (roulade).
     garde: {
-      contour: '#ffffff', nom: 'Garde', pv: 30, vitesse: 42, contact: 1, rayon: 7, corps: [-6, -30, 13, 30], case: 36, pied: [19, 35], regard: 1,
+      contour: '#ffffff', nom: 'Garde', pv: 30, vitesse: 42, contact: 1, rayon: 7, corps: [-9, -36, 18, 36], case: 64, pied: [33, 48], regard: -1,
       bouclier: { arc: 0.95, tourne: 1.05 }, // (arc : demi-angle couvert ; tourne : rad/s, assez lent pour le contourner)
-      planches: { marche: { image: '/sprites/garde/marche.png', images: 4, fps: 7 } },
-      eclats: ['#c23a2c', '#f0c060', '#ffffff'],
+      planches: { marche: { image: '/sprites/garde/marche.png', images: 6, fps: 8 }, repos: { image: '/sprites/garde/repos.png', images: 6, fps: 6 } },
+      eclats: ['#e6dfcf', '#a89f8c', '#ffffff'],
     },
     // Golem (costaud) : lent et très solide, à peine repoussé. Près du héros
     // il s'arrête, un cercle rouge grandit au sol (`preavis` s), puis il
@@ -1496,7 +1497,7 @@ export const CONFIG = {
       argent: 4,
       // (les sortes qui ont une taille ici peuvent être mini-boss, dès leur étage du bestiaire)
       taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5, garde: 1.6, golem: 1.35, tireur: 1.5 },
-      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE ECARLATE', golem: 'COLOSSE', tireur: 'CHASSEUR DE PRIMES' },
+      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', golem: 'COLOSSE', tireur: 'CHASSEUR DE PRIMES' },
       salve: { cadence: 3.4, preavis: 0.6, bulles: 12, parEtage: 2, vitesse: 85, rayon: 5 },
     },
     coffre: { chance: 0.55 },
