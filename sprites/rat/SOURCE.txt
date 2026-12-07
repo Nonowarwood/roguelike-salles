@@ -1,0 +1,4 @@
+Rat : « Free Rat Pack » de Phewcumber (https://phewcumber.itch.io/rat-pack), version grise (1_Gray).
+Copié par scripts/extraire-garde-rat.py. Planches de 6 images de 64 × 64, tourné vers la gauche.
+marche.png = Rat_Gray_Run (la course) ; mort.png = Rat_Gray_Dead.
+Licence : la même que le Skeleton Pack (usage commercial permis, pas de redistribution des fichiers).

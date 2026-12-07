@@ -1,0 +1,21 @@
+Modèles 3D de Sketchfab, convertis pour le jeu (scripts/extraire-bureau3d.py :
+textures réduites à 64 px, éclaircies, 24 couleurs). À créditer (CC BY 4.0) :
+
+- « Cabinets » par lagesnpiet (CC BY 4.0) : https://sketchfab.com/3d-models/0510bb5872b54e53a4204d1728e1db07
+- « Old Filing Cabinet » par mikelkel2 (CC BY 4.0) : https://sketchfab.com/3d-models/89729ff6718840d6a10e5ea20d6904ce
+- « psx old metal shelf » par BrainsickGames (CC BY 4.0) : https://sketchfab.com/3d-models/f07241b5d17641bfbb88b91d7c578a97
+- « Low-Poly Metal Shelf » par Ronstu (CC BY 4.0) : https://sketchfab.com/3d-models/d9f0169a2a254d5a8668d4cf598c743e
+- « Paper Stack » par SketchyB0t_3D_Fabrication (Sketchfab Standard) : https://sketchfab.com/3d-models/1196e5db893e4f7c89d7927ab943e99a
+- « Dirty Locker (256x256 Retro) » par xylvnking (CC BY 4.0) : https://sketchfab.com/3d-models/1a7f6eb46ebc452a9b6d33ffc05f5bca
+- « Old Metal Table (Low Poly) » par berkgedik (CC BY 4.0) : https://sketchfab.com/3d-models/92a14c8d231b4812bc7b97d03da6ddd9
+- « Office Table » par juliantannic (CC BY 4.0) : https://sketchfab.com/3d-models/6378e0c1ca9a4a4aa2ed638419eb6fde
+- « PSX Office Chair » par emnix (CC BY 4.0) : https://sketchfab.com/3d-models/715256fa219e46ef9e793f2a06f04904
+- « Retro Monitor & PC Tower | PSX Style » par 410prod (CC BY 4.0) : https://sketchfab.com/3d-models/36b9d8a6018c493282916df39e149365
+- « PSX Retro Computer » par Tomitos_ (CC BY 4.0) : https://sketchfab.com/3d-models/7e7f8a9dfa1f4b34abde94bb02b9f46c
+- « Office Plants pack LOWPOLY » par evan4129 (CC BY 4.0) : https://sketchfab.com/3d-models/7e55084ba28e49adaa8c22a817863475
+- « 90s Retro Vending Machine » par MadeByYeshe (CC BY 4.0) : https://sketchfab.com/3d-models/dfd9838c7475422099d8d435d08102fe
+- « Vending Machine - PS1 Low Poly » par wersaus33 (CC BY 4.0) : https://sketchfab.com/3d-models/1dd16274855e4da7b6dc332a30bf438c
+- « Sofa » par MaX3Dd (Sketchfab Standard) : https://sketchfab.com/3d-models/8a89fc765c5f406f87b7ee93ba253f67
+- « Printer » par igor-tkachenko (CC BY 4.0) : https://sketchfab.com/3d-models/235b537091e54281ada1ba3692816e0b
+- « Old Computer Tower-01 » par SketchyB0t_3D_Fabrication (CC BY 4.0) : https://sketchfab.com/3d-models/e274624ab21b4e63a65709ed30e387b2
+- « desk and pc » par linus1178 (CC BY 4.0) : https://sketchfab.com/3d-models/76f7abaa49014cc8a9e2aab39cabf628

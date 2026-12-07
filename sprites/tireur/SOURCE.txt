@@ -1,0 +1,4 @@
+Tireur (soldat) : planches « vietnam_war1/2/3.png » du dossier ~/Desktop/evil geargeon (les mêmes que les
+armes de scripts/extraire-armes.py), découpées par scripts/extraire-soldats.py en cases de 36 × 36, vues de face.
+repos{n}.png (4), marche{n}.png (4), mort{n}.png (2 : touché, couché) ; n = 1 (M16), 2 (fusil), 3 (AK-47).
+L'arme est dessinée par le jeu à part (public/sprites/armes/), tournée vers sa cible.
