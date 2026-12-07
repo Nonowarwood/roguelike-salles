@@ -191,6 +191,17 @@ async function demarrer() {
       img.ennemis[sorte][nom + 'Flash'] = silhouette(im, '#ffffff');
       img.ennemis[sorte][nom + 'Rouge'] = silhouette(im, CONFIG.ennemis.elite.couleur); // liseré des élites
     }
+    // Bouclier du garde : à part, cerné de blanc comme lui (une marge d'un pixel autour)
+    if (E.bouclier?.image) {
+      const b = await charger(E.bouclier.image);
+      const c = document.createElement('canvas');
+      c.width = b.width + 2;
+      c.height = b.height + 2;
+      c.getContext('2d').drawImage(b, 1, 1);
+      const im = E.contour ? cerner(c, c.width, E.contour) : c;
+      img.ennemis[sorte].bouclier = im;
+      img.ennemis[sorte].bouclierFlash = silhouette(im, '#ffffff');
+    }
     // Armes des variantes (le soldat) : l'image, et sa silhouette blanche (contour)
     if (E.variantes) img.ennemis[sorte].armes = await Promise.all(E.variantes.map(async (V) => { const im = await charger(V.arme); return { im, blanc: silhouette(im, '#ffffff'), noir: silhouette(im, '#0a070d') }; }));
   }
@@ -250,7 +261,7 @@ async function demarrer() {
     // (les Backrooms : peintes à la volée, rendu/backrooms.js)
     img.bureau3d.services.backrooms = creerDecorBackrooms(CONFIG);
     // (le casino : le tapis et le mur du pack de Mr. Dice, rendu/casino.js)
-    img.bureau3d.services.casino = creerDecorCasino(CONFIG, await charger('/sprites/casino/Tilesheet_Environment/Tilesheet.png'));
+    img.bureau3d.services.casino = creerDecorCasino(CONFIG, await charger('/sprites/casino/Tilesheet_Environment/Tilesheet.png'), await Promise.all(CONFIG.casino.salon.tables.images.map(charger)));
   }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de
@@ -591,7 +602,7 @@ async function demarrer() {
       rendu.nouvelleSalle(monde.graine, monde.salle.masque, monde.etage.planque, monde.salle.portes);
       cam.x = monde.joueur.x;
       cam.y = monde.joueur.y - 12;
-      transition = { t: 0.22, porte: null, faite: true }; // (le fondu de l'arrivée)
+      transition = { t: CONFIG.transition.sortie, porte: null, faite: true }; // (le fondu de l'arrivée)
     }
     for (const e of r.evenements) {
       son[(e.type === 'tir' && e.son) || SONS[e.type]]?.(e);
@@ -641,7 +652,7 @@ async function demarrer() {
       if (monde.voyage && !transition) transition = { t: 0, porte: null, voyage: monde.voyage, faite: false };
       if (transition) {
         transition.t += dt;
-        if (!transition.faite && transition.t >= 0.22) {
+        if (!transition.faite && transition.t >= CONFIG.transition.sortie) {
           const p = transition.porte;
           if (p) entrerSalle(monde, p.vers, OPPOSE[p.cote]);
           else if (transition.voyage) {
@@ -1250,22 +1261,34 @@ async function demarrer() {
     if (options.message && (options.message.t -= dt) <= 0) options.message = null;
     options.cleMallette = monde.aPortee || monde.interactif || monde.salle.mise?.etat === 'offerte' ? cleMallette() : null;
     options.clesPresentoir = defilant(monde.interactif) ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
+    options.zoom = zoomTransition();
     rendu.dessiner(monde, vue, s, options);
     renduMallette.hud(monde, dt, rendu.placeHud());
     renduDestin.dessiner(etatDestin, monde, dt, null);
     renduDe.dessiner(etatDe, monde, dt, cleDe());
     if (transition) {
       const t = transition.t;
-      const noir = t < 0.22 ? t / 0.22 : Math.max(0, 1 - (t - 0.22) / 0.3);
+      const Tr = CONFIG.transition;
+      const noir = t < Tr.sortie ? (t / Tr.sortie) ** 1.5 : Math.max(0, 1 - (t - Tr.sortie) / Tr.entree) ** 2;
       const g = toile.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = noir;
       g.fillStyle = '#0a070d';
       g.fillRect(0, 0, toile.width, toile.height);
       g.globalAlpha = 1;
-      if (t >= 0.52) transition = null;
+      if (t >= Tr.sortie + Tr.entree) transition = null;
     }
     requestAnimationFrame(boucle);
+  }
+  // Le zoom du passage d'une salle à l'autre (CONFIG.transition) : on
+  // s'approche du héros en sortant (de plus en plus vite), et l'on recule
+  // en douceur dans la salle d'arrivée ; null hors des passages
+  function zoomTransition() {
+    if (!transition) return null;
+    const Tr = CONFIG.transition;
+    const t = transition.t;
+    const e = t < Tr.sortie ? (t / Tr.sortie) ** 2 : (1 - Math.min(1, (t - Tr.sortie) / Tr.entree)) ** 3;
+    return { k: 1 + (Tr.zoom - 1) * e, x: monde.joueur.x, y: monde.joueur.y - 14 };
   }
   // Pour les tests (mode développement seulement)
   if (import.meta.env.DEV) Object.assign(window, { __pause: pause, __ecranTouches: ecranTouches, __jeu: () => ({ monde, etatDe, etatDestin, carte }), __mallette: () => mallette, __reseau: () => ({ reseau, idLocal, distants, tailleEnvoi, inv, heberger: hebergerPartie, rejoindre: rejoindrePartie, quitter: () => quitterReseau(null) }) });

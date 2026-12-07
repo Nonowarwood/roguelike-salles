@@ -27,8 +27,8 @@ export function placerScotch(cfg, s) {
 
 // Une porte par étage au plus, dans une salle de combat au hasard
 export function poserScotchEtage(cfg, E) {
-  if (E.decor || Math.random() >= cfg.backrooms.porte.chance) return;
-  const salles = [...E.salles.values()].filter((s) => s.type === 'combat' && s.masque && !s.masque.decor);
+  if (E.decor === 'backrooms' || Math.random() >= cfg.backrooms.porte.chance) return;
+  const salles = [...E.salles.values()].filter((s) => s.type === 'combat' && s.masque && s.masque.decor !== 'backrooms');
   for (let essai = 0; essai < 6 && salles.length; essai++) {
     const s = salles.splice(Math.floor(Math.random() * salles.length), 1)[0];
     const S = placerScotch(cfg, s);
@@ -55,7 +55,7 @@ export function majScotch(m, dt) {
     return;
   }
   const S = m.salle.masque?.scotch;
-  if (!S || m.etage.decor || m.changerEtage) return;
+  if (!S || m.etage.decor === 'backrooms' || m.changerEtage) return;
   for (const Pj of m.joueurs) {
     const j = Pj.joueur;
     if (Math.abs(j.x - S.x) < S.l / 2 - 3 && j.y < P.seuil) {

@@ -124,6 +124,7 @@ function soinAuHasard(cfg) {
 
 // `decor` (facultatif) : tout l'étage dans ce décor (les Backrooms)
 export function creerEtage(cfg, numero, decor = null) {
+  decor ??= cfg.etage.decor ?? null; // (le casino, d'habitude)
   const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
   depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
   depart.masque.numero = numero; // (le casino change de tapis d'un étage à l'autre)
@@ -651,7 +652,7 @@ export function entrerSalle(m, cle, entree, teleporte = false) {
     j.tour = 0;
   });
   const titres = TITRES(m.cfg, d);
-  const nom = m.cfg[m.etage.decor]?.nom ?? `ÉTAGE ${m.etage.numero}`; // (les Backrooms, le casino)
+  const nom = m.etage.decor && m.etage.decor !== m.cfg.etage.decor ? m.cfg[m.etage.decor]?.nom : `ÉTAGE ${m.etage.numero}`; // (les Backrooms : NIVEAU 0)
   if (d.type === 'planque') m.banniere = { titre: m.cfg.planque.nom, sous: m.cfg.planque.nom, t: 0 };
   else if (teleporte) m.banniere = { titre: nom, sous: d.type !== 'combat' ? titres[d.type] : null, t: 0 };
   else m.banniere = { titre: nom, sous: d.videe ? null : entree ? titres[d.type] : nom, t: 0 };

@@ -1238,6 +1238,10 @@ export const CONFIG = {
   // l'écart joueur → viseur), comme dans les twin-sticks. `lissage` : plus
   // c'est haut, plus elle colle.
   camera: { visee: 0.3, lissage: 9 },
+  // Passage d'une salle à l'autre (porte, trappe, voyage) : `sortie` s pour
+  // s'approcher du héros en fondant au noir (jusqu'à `zoom` ×), puis `entree`
+  // s pour reculer en douceur dans la salle d'arrivée
+  transition: { sortie: 0.28, entree: 0.5, zoom: 1.35 },
   // Hitstop : le monde se fige un instant (s) sur un coup reçu, un ennemi
   // tué, un boss tué. Coupé (affreux en duo, à retravailler) : actif: true
   // pour le remettre.
@@ -1335,9 +1339,11 @@ export const CONFIG = {
     // Garde (squelette au bouclier) : son bouclier arrête les balles qui
     // arrivent de face (dans `arc` rad de part et d'autre) ; il se tourne
     // vers le héros à `tourne` rad/s seulement : on le contourne (roulade).
+    // Le bouclier (`image`, à part du squelette) est tenu du côté où il pare,
+    // à `ecart` [x, y] px du milieu du corps ; il flashe quand il pare.
     garde: {
       contour: '#ffffff', nom: 'Garde', pv: 30, vitesse: 42, contact: 1, rayon: 7, corps: [-9, -36, 18, 36], case: 64, pied: [33, 48], regard: -1,
-      bouclier: { arc: 0.95, tourne: 1.05 }, // (arc : demi-angle couvert ; tourne : rad/s, assez lent pour le contourner)
+      bouclier: { arc: 0.95, tourne: 1.05, image: '/sprites/garde/bouclier.png', ecart: [9, 5] }, // (arc : demi-angle couvert ; tourne : rad/s, assez lent pour le contourner)
       planches: { marche: { image: '/sprites/garde/marche.png', images: 6, fps: 8 }, repos: { image: '/sprites/garde/repos.png', images: 6, fps: 6 } },
       eclats: ['#e6dfcf', '#a89f8c', '#ffffff'],
     },
@@ -1438,6 +1444,9 @@ export const CONFIG = {
   // est tiré au sort à partir d'elles. Le boss est dans la salle la plus
   // éloignée ; le vaincre mène à l'étage suivant.
   etage: {
+    // Le décor de tous les étages (CONFIG[decor] : 'casino', 'backrooms'… ;
+    // null : la tour de bureaux et la ruine d'avant)
+    decor: 'casino',
     salles: 8, // salles de l'étage 1 (départ et boss compris) ; +1 par étage
     sallesMax: 12,
     ennemis: 3, // ennemis d'un combat à 1 salle du départ ; +1 par salle d'écart, +2 par étage
@@ -1525,7 +1534,7 @@ export const CONFIG = {
       perforant: { nom: 'PERFORANT', desc: 'Tes balles traversent un ennemi', max: 2, couleur: '#b48ee0', carte: 37 },
       explosif: { nom: 'MORT EXPLOSIVE', desc: 'Les ennemis explosent en mourant', max: 2, couleur: '#ffb347', carte: 'joker' },
       derniere: { nom: 'DERNIERE BALLE', desc: 'La derniere balle du chargeur fait x3', max: 1, couleur: '#ff4d5e', carte: 38 },
-      roulade: { nom: 'ROULADE ARMEE', desc: 'Une roulade recharge ton arme', max: 1, couleur: '#3dff7f', carte: 11 },
+      roulade: { nom: 'ROULADE ARMEE', desc: 'Une roulade recharge ton arme (toutes les 6 s)', max: 1, couleur: '#3dff7f', carte: 11, attente: 6 }, // (attente : s entre deux recharges offertes)
       critique: { nom: 'COUP CRITIQUE', desc: '15 % de chance de faire x2,5 degats', max: 3, couleur: '#ffd23f', carte: 27 },
       sangsue: { nom: 'SANGSUE', desc: 'Un ennemi tue sur 30 lache un coeur (20 au niveau 2)', max: 2, couleur: '#ff7aa2', carte: 14, tous: [30, 20] },
       gachette: { nom: 'GACHETTE', desc: '+20 % de cadence de tir', max: 3, couleur: '#f1e6cf', carte: 7 },
@@ -1781,7 +1790,7 @@ export const CONFIG = {
     // `depasse` : px dont le ruban du haut dépasse du cadre ; `reprise` : dans
     // les Backrooms, part du ruban repeinte sur la lumière jaune ; `approche` :
     // distance (px) où ça grésille
-    porte: { chance: 0.35, largeur: 26, hauteur: 50, seuil: 10, loinDesPortes: 50, brouillage: 0.75, apres: 1.1, approche: 90, scotch: ['#6cb2ff', '#2f78f0', '#1c4fc0'], depasse: 3, reprise: 0.6 },
+    porte: { chance: 0, /* (mises de côté : 0.35 pour les rouvrir) */ largeur: 26, hauteur: 50, seuil: 10, loinDesPortes: 50, brouillage: 0.75, apres: 1.1, approche: 90, scotch: ['#6cb2ff', '#2f78f0', '#1c4fc0'], depasse: 3, reprise: 0.6 },
     neons: { ecart: [112, 96], rayon: 84, couleur: [1, 0.98, 0.86], force: 0.75, eteints: 0.08, gresillent: 0.12 },
   },
   // Palette imposée (rendu/lumiere.js, passe finale) : toute la scène
@@ -1843,6 +1852,22 @@ export const CONFIG = {
       lustre: { ecart: [288, 240], rayon: 120, couleur: [1, 0.88, 0.66], force: 0.75 },
     },
     ciel: [0.5, 0.46, 0.56, 0],
+    // Le salon (rendu/casino.js) : le dehors d'une salle (le coin qui manque
+    // d'un L, ceux d'une croix…) n'est plus du vide : la salle reste un
+    // rectangle entre ses murs, et ce coin un salon où l'on n'entre pas,
+    // derrière des poteaux dorés et un cordon de velours (`poteaux` : un
+    // tous les `ecart` px, `hauteur` px, le cordon qui pend de `affaisse`
+    // px). Son tapis : un treillis prune de `losange` px. Des tables de
+    // jeu du pack (`tables`) tous les `ecart` [x, y] px là où elles tiennent,
+    // à `marge` px du bord ; une nappe de lumière sur chacune.
+    salon: {
+      actif: true,
+      losange: 32,
+      sol: { clair: '#4a2a55', sombre: '#3e2347', trait: '#2e1a36', point: '#a5664f' },
+      poteaux: { ecart: 32, hauteur: 10, or: ['#fff1c1', '#f4d58d', '#b07a2c', '#5a3a14'], cordon: ['#e0566c', '#b3263a', '#5e1020'], affaisse: 3 },
+      tables: { images: ['/sprites/casino/Tilesheet_Environment/Poker_Table.png', '/sprites/casino/Tilesheet_Environment/Craps_Table.png'], ecart: [92, 84], marge: 18 },
+      lumiere: { rayon: 70, couleur: [1, 0.86, 0.62], force: 1.15 },
+    },
   },
   // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de
   // rendu/lumiere.js) : la silhouette couchée au sol dans le sens de la

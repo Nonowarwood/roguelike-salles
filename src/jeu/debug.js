@@ -301,7 +301,7 @@ export function lignes(m, onglet) {
           texte: 'PORTE AU SCOTCH ICI',
           info: m.salle.masque?.scotch ? 'POSEE' : '',
           agir(m) {
-            if (m.etage.planque || m.etage.decor) return ['PAS ICI', JAUNE];
+            if (m.etage.planque || m.etage.decor === 'backrooms') return ['PAS ICI', JAUNE];
             const S = placerScotch(cfg, m.salle);
             if (!S) return ['PAS DE PLACE SUR LE MUR DU HAUT', ROUGE];
             m.salle.masque.scotch = S;

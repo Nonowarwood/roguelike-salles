@@ -1,5 +1,6 @@
 Garde : « FREE Skeleton Pack » de Phewcumber (https://phewcumber.itch.io/skeleton-pack), version Default,
-épée + bouclier. Copié par scripts/extraire-garde-rat.py. Planches de 6 images de 64 × 64, tourné vers la gauche.
-marche.png = MP_Skeleton_Default_Walk_Sword+Shield ; repos.png = Skeleton_Default_Idle_Sword+Shield.
+épée seule ; le bouclier à part (bouclier.png : la différence avec la version épée + bouclier).
+Copié par scripts/extraire-garde-rat.py. Planches de 6 images de 64 × 64, tourné vers la gauche.
+marche.png = MP_Skeleton_Default_Walk_Sword ; repos.png = Skeleton_Default_Idle_Sword.
 Licence : usage commercial ou non, modifications permises, crédit non requis ; pas de revente ni de
 redistribution des fichiers, pas d'entraînement d'IA.

@@ -11,7 +11,10 @@
 //   cimaise dorée, lambris de bois à panneaux ; des halos de lumière dessus ;
 // - la lumière : une salle tamisée, des nappes chaudes sous les lustres et
 //   autour des appliques (lumieresCasino) ;
-// - le tapis vert, puis le rouge à l'étage suivant (CONFIG.casino.tapis).
+// - le tapis vert, puis le rouge à l'étage suivant (CONFIG.casino.tapis) ;
+// - le salon (CONFIG.casino.salon) : le dehors d'une salle (coin d'un L…) ;
+//   les murs vont autour du rectangle entier (masqueVu), et ce coin est un
+//   salon derrière des poteaux et un cordon, avec des tables de jeu.
 
 import { dehors } from '../jeu/forme.js';
 import { hacher } from './sol.js';
@@ -38,8 +41,57 @@ function toile(l, h, peindre) {
   return c;
 }
 
-export function creerDecorCasino(cfg, planche) {
+// Une image recadrée au plus juste (sans ses bords transparents)
+function recadrer(im) {
+  const c = document.createElement('canvas');
+  c.width = im.width;
+  c.height = im.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(im, 0, 0);
+  const d = g.getImageData(0, 0, im.width, im.height).data;
+  let [x0, y0, x1, y1] = [im.width, im.height, -1, -1];
+  for (let y = 0; y < im.height; y++)
+    for (let x = 0; x < im.width; x++)
+      if (d[(y * im.width + x) * 4 + 3] > 0) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  const r = document.createElement('canvas');
+  r.width = x1 - x0 + 1;
+  r.height = y1 - y0 + 1;
+  r.getContext('2d').drawImage(im, -x0, -y0);
+  return r;
+}
+
+// L'ombre tramée d'une image (un pixel sur deux de sa silhouette)
+function ombreTramee(im, couleur) {
+  const c = document.createElement('canvas');
+  c.width = im.width;
+  c.height = im.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(im, 0, 0);
+  const D = g.getImageData(0, 0, im.width, im.height);
+  const [r, v, b] = hex(couleur);
+  for (let y = 0; y < im.height; y++)
+    for (let x = 0; x < im.width; x++) {
+      const o = (y * im.width + x) * 4;
+      const plein = D.data[o + 3] > 0 && (x + y) % 2 === 0;
+      D.data[o] = r;
+      D.data[o + 1] = v;
+      D.data[o + 2] = b;
+      D.data[o + 3] = plein ? 255 : 0;
+    }
+  g.putImageData(D, 0, 0);
+  return c;
+}
+
+export function creerDecorCasino(cfg, planche, imagesTables = []) {
   const C = cfg.casino;
+  const Sa = C.salon;
+  const tablesIm = imagesTables.map(recadrer);
+  const tablesOmbre = tablesIm.map((im) => ombreTramee(im, cfg.ecran.fond));
   const M = cfg.murs;
   const [cg, cd] = M.cotes;
   const [i0, i1] = M.interieur;
@@ -142,8 +194,175 @@ export function creerDecorCasino(cfg, planche) {
     return f;
   });
 
-  // Le sol d'une salle : { fond, dessinerHerbe (le reflet), prairie: null }
-  // comme rendu/bureau.js
+  // Le masque vu par les murs : le dehors y devient du sol (les murs font le
+  // tour du rectangle entier ; le dehors est le salon) ; les collisions
+  // gardent le vrai masque
+  const vus = new WeakMap();
+  function masqueVu(masque) {
+    if (!Sa?.actif) return masque;
+    let v = vus.get(masque);
+    if (v) return v;
+    const d = dehors(masque);
+    v = d.some(Boolean) ? { ...masque, sol: Uint8Array.from(masque.sol, (k, i) => (d[i] ? 1 : k)) } : masque;
+    vus.set(masque, v);
+    return v;
+  }
+
+  // Le salon : son tapis (un treillis prune, un point doré aux croisements)
+  const Cs = Sa ? Object.fromEntries(Object.entries(Sa.sol).map(([k, v]) => [k, hex(v)])) : null;
+  const pixelSalon = (x, y) => {
+    const s2 = Sa.losange;
+    const u = (((x + y) % s2) + s2) % s2;
+    const w = (((x - y) % s2) + s2) % s2;
+    if (u === 0 && w === 0) return Cs.point;
+    if (u === 0 || w === 0) return Cs.trait;
+    return (Math.floor((x + y) / s2) + Math.floor((x - y) / s2)) & 1 ? Cs.sombre : Cs.clair;
+  };
+  // Ses tables : en grille dans chaque morceau de dehors, là où elles tiennent
+  function placerTables(masque, horsSalle, T, sel) {
+    const { nx, ny } = masque;
+    const vu = new Uint8Array(nx * ny);
+    const liste = [];
+    const [ex, ey] = Sa.tables.ecart;
+    const mg = Sa.tables.marge;
+    for (let i0 = 0; i0 < nx * ny; i0++) {
+      if (!horsSalle[i0] || vu[i0]) continue;
+      // un morceau de dehors (ses cases, son cadre)
+      const cases = new Set();
+      const pile = [i0];
+      vu[i0] = 1;
+      let [c0, r0, c1, r1] = [nx, ny, -1, -1];
+      while (pile.length) {
+        const i = pile.pop();
+        cases.add(i);
+        const c = i % nx;
+        const r = (i - c) / nx;
+        [c0, r0, c1, r1] = [Math.min(c0, c), Math.min(r0, r), Math.max(c1, c), Math.max(r1, r)];
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const a = c + dc;
+          const b = r + dr;
+          const j = b * nx + a;
+          if (a >= 0 && b >= 0 && a < nx && b < ny && horsSalle[j] && !vu[j]) {
+            vu[j] = 1;
+            pile.push(j);
+          }
+        }
+      }
+      const x0 = c0 * T + mg;
+      const y0 = r0 * T + mg;
+      const w = (c1 + 1) * T - mg - x0;
+      const h = (r1 + 1) * T - mg - y0;
+      const n = Math.floor(w / ex);
+      const m = Math.floor(h / ey);
+      for (let j = 0; j < m; j++)
+        for (let i = 0; i < n; i++) {
+          const k = Math.floor(hacher(i + c0, j + r0, sel + 7) * tablesIm.length);
+          const im = tablesIm[k];
+          const x = Math.round(x0 + ((i + 0.5) * w) / n);
+          const y = Math.round(y0 + ((j + 0.5) * h) / m);
+          const [a0, b0] = [Math.floor((x - im.width / 2 - 4) / T), Math.floor((y - im.height / 2 - 4) / T)];
+          const [a1, b1] = [Math.floor((x + im.width / 2 + 4) / T), Math.floor((y + im.height / 2 + 4) / T)];
+          let tient = true;
+          for (let b = b0; b <= b1 && tient; b++) for (let a = a0; a <= a1 && tient; a++) tient = a >= 0 && b >= 0 && a < nx && b < ny && cases.has(b * nx + a);
+          if (tient) liste.push({ x, y, k });
+        }
+    }
+    return liste;
+  }
+  // Un poteau doré posé en (x, y) (son pied)
+  const P = Sa?.poteaux;
+  const or = P ? P.or : null;
+  function poteau(g, x, y) {
+    const h = P.hauteur;
+    g.fillStyle = or[3];
+    g.fillRect(x - 2, y - 1, 5, 2);
+    g.fillRect(x - 2, y - h - 3, 4, 4);
+    g.fillStyle = or[2];
+    g.fillRect(x - 1, y - 2, 3, 1);
+    g.fillRect(x, y - h, 1, h - 2);
+    g.fillStyle = or[1];
+    g.fillRect(x - 1, y - h, 1, h - 2);
+    g.fillRect(x - 1, y - h - 2, 2, 2);
+    g.fillStyle = or[0];
+    g.fillRect(x - 1, y - h - 2, 1, 1);
+  }
+  // Le cordon de velours entre deux poteaux (au haut de leur fût)
+  function cordon(g, xa, ya, xb, yb) {
+    const h = P.hauteur;
+    if (ya === yb) {
+      for (let x = xa + 1; x < xb; x++) {
+        const u = (x - xa) / (xb - xa);
+        const y = ya - h + Math.round(P.affaisse * 4 * u * (1 - u));
+        g.fillStyle = P.cordon[1];
+        g.fillRect(x, y, 1, 1);
+        g.fillStyle = P.cordon[2];
+        g.fillRect(x, y + 1, 1, 1);
+        if (Math.abs(u - 0.5) < 0.2) {
+          g.fillStyle = P.cordon[0];
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    } else {
+      g.fillStyle = P.cordon[1];
+      g.fillRect(xa - 1, ya - h, 1, yb - ya);
+      g.fillStyle = P.cordon[2];
+      g.fillRect(xa, ya - h, 1, yb - ya);
+    }
+  }
+  // Les tables, puis la barrière tout le long du bord entre le sol et le salon
+  function meublerSalon(g, masque, horsSalle, T, tables) {
+    const { nx, ny } = masque;
+    for (const t of [...tables].sort((a, b) => a.y - b.y)) {
+      const im = tablesIm[t.k];
+      const x = Math.round(t.x - im.width / 2);
+      const y = Math.round(t.y - im.height / 2);
+      g.drawImage(tablesOmbre[t.k], x + 3, y + 4);
+      g.drawImage(im, x, y);
+    }
+    const solEn = (c, r) => c >= 0 && r >= 0 && c < nx && r < ny && masque.sol[r * nx + c] >= 1;
+    const salonEn = (c, r) => c >= 0 && r >= 0 && c < nx && r < ny && horsSalle[r * nx + c] === 1;
+    const traits = [];
+    // bords horizontaux : le salon au sud (dr = 1) ou au nord (dr = -1) du sol
+    for (const dr of [1, -1])
+      for (let r = 0; r < ny; r++) {
+        let a = -1;
+        for (let c = 0; c <= nx; c++) {
+          const ok = c < nx && solEn(c, r) && salonEn(c, r + dr);
+          if (ok && a < 0) a = c;
+          if (!ok && a >= 0) {
+            const y = dr > 0 ? (r + 1) * T + 1 : r * T - 1;
+            traits.push({ y, xa: a * T + 2, xb: c * T - 2 });
+            a = -1;
+          }
+        }
+      }
+    // bords verticaux : le salon à l'est ou à l'ouest du sol
+    for (const dc of [1, -1])
+      for (let c = 0; c < nx; c++) {
+        let a = -1;
+        for (let r = 0; r <= ny; r++) {
+          const ok = r < ny && solEn(c, r) && salonEn(c + dc, r);
+          if (ok && a < 0) a = r;
+          if (!ok && a >= 0) {
+            const x = dc > 0 ? (c + 1) * T + 1 : c * T - 1;
+            traits.push({ x, ya: a * T + P.hauteur, yb: r * T });
+            a = -1;
+          }
+        }
+      }
+    const poses = []; // (un seul poteau là où deux bords se rejoignent)
+    for (const t of traits) {
+      const long = t.y != null ? t.xb - t.xa : t.yb - t.ya;
+      const n = Math.max(1, Math.round(long / P.ecart));
+      const pts = [...Array(n + 1).keys()].map((i) => (t.y != null ? [Math.round(t.xa + (i * long) / n), t.y] : [t.x, Math.round(t.ya + (i * long) / n)]));
+      for (let i = 0; i < n; i++) cordon(g, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+      for (const p of pts) if (!poses.some((q) => Math.abs(q[0] - p[0]) < 8 && Math.abs(q[1] - p[1]) < 14)) poses.push(p);
+    }
+    for (const [x, y] of poses.sort((a, b) => a[1] - b[1])) poteau(g, x, y);
+  }
+
+  // Le sol d'une salle : { fond, dessinerHerbe (le reflet), prairie: null,
+  // tables (du salon) } comme rendu/bureau.js
   function sol(masque, graine, T) {
     const { nx, ny } = masque;
     const W = nx * T;
@@ -192,14 +411,18 @@ export function creerDecorCasino(cfg, planche) {
       return p === 0 ? Ct.sombre : p === 1 ? Ct.trait : vif ? Ct.figureVif : Ct.figure;
     };
     const horsSalle = dehors(masque);
+    const salon = !!Sa?.actif && horsSalle.some(Boolean);
     const peindre = (vif) =>
       toile(W, Hh, (x, y) => {
         const k = Math.floor(y / T) * nx + Math.floor(x / T);
         if (masque.sol[k] >= 1) return pixel(x, y, vif);
-        return horsSalle[k] ? null : hex(cfg.ecran.fond); // (bloc de mur à l'intérieur)
+        if (horsSalle[k]) return salon ? pixelSalon(x, y) : null; // (le salon : sans reflet)
+        return hex(cfg.ecran.fond); // (bloc de mur à l'intérieur)
       });
     const fond = peindre(false);
     const vif = peindre(true);
+    const tables = salon ? placerTables(masque, horsSalle, T, sel) : [];
+    if (salon) for (const c of [fond, vif]) meublerSalon(c.getContext('2d'), masque, horsSalle, T, tables);
     // Le reflet : des bandes en diagonale (x + y constant) qui avancent,
     // en trois paliers d'intensité
     const R = C.reflet;
@@ -225,9 +448,9 @@ export function creerDecorCasino(cfg, planche) {
       }
       ctx.restore();
     }
-    return { fond, dessinerHerbe, prairie: null };
+    return { fond, dessinerHerbe, prairie: null, tables };
   }
-  return { murs, dalles: null, sol, poserAppliques };
+  return { murs, dalles: null, sol, poserAppliques, masqueVu };
 }
 
 // Les lumières du casino : les appliques des murs (murs.appliques), et de
@@ -241,4 +464,7 @@ export function lumieresCasino(cfg, m, murs, ajouter) {
   const nx = Math.max(1, Math.round(W / Lu.lustre.ecart[0]));
   const ny = Math.max(1, Math.round(H / Lu.lustre.ecart[1]));
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ajouter(((i + 0.5) * W) / nx, ((j + 0.5) * H) / ny, Lu.lustre.rayon, Lu.lustre.couleur, Lu.lustre.force);
+  // (une nappe sur chaque table du salon)
+  const Ls = cfg.casino.salon?.lumiere;
+  if (Ls) for (const t of murs?.tables ?? []) ajouter(t.x, t.y, Ls.rayon, Ls.couleur, Ls.force);
 }

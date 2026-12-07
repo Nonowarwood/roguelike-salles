@@ -43,6 +43,7 @@ export function majJoueur(m, j, dt, c) {
   const C = m.cfg.joueur;
   const R = C.roulade;
   j.recup = Math.max(0, j.recup - dt);
+  if (j.rouladeArmee > 0) j.rouladeArmee = Math.max(0, j.rouladeArmee - dt);
   j.tampon = Math.max(0, j.tampon - dt);
   // Seringue : la marche accélérée, le temps qu'elle dure
   if (j.piqure && (j.piqure.t -= dt) <= 0) j.piqure = null;
@@ -64,14 +65,16 @@ export function majJoueur(m, j, dt, c) {
     j.roulade = { t: 0, dx, dy };
     j.tampon = 0;
     m.evenements.push({ type: 'roulade' });
-    // Roulade armée (atout) : l'arme en main se recharge d'un coup
+    // Roulade armée (atout) : l'arme en main se recharge d'un coup, au plus
+    // une fois toutes les `attente` s (j.rouladeArmee : le temps qui reste)
     const a = m.arme;
-    if (niveauAtout(m, 'roulade') && a && m.essai == null) {
+    if (niveauAtout(m, 'roulade') && a && m.essai == null && !(j.rouladeArmee > 0)) {
       const A = statsArme(m, a.choix);
       if (a.chargeurs[a.choix] < A.chargeur) {
         a.chargeurs[a.choix] = A.chargeur;
         a.recharge = 0;
         a.etat = 'repos';
+        j.rouladeArmee = m.cfg.atouts.liste.roulade.attente ?? 0;
         m.evenements.push({ type: 'pret' });
       }
     }

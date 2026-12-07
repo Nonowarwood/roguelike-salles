@@ -10,7 +10,7 @@ import { construireMurs } from './murs.js';
 import { hacher } from './sol.js';
 import { neonsBackrooms } from './backrooms.js';
 import { lumieresCasino } from './casino.js';
-import { mainEquipe, mainPoker, bonusMain } from '../jeu/atouts.js';
+import { mainEquipe, mainPoker, bonusMain, niveauAtout } from '../jeu/atouts.js';
 import { texteDefi } from '../jeu/mise.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
@@ -367,8 +367,11 @@ export function creerRendu(toile, cfg, img) {
     if (service) {
       // (le casino peint son sol lui-même : rendu/casino.js)
       sol = service.sol ? service.sol(masque, graine, S.tuile) : bureau.sol(masque.nx, masque.ny, S.tuile, graine, service.dalles, masque);
-      murs = construireMurs(cfg, service.murs, masque);
-      service.poserAppliques?.(murs, masque, S.tuile, lesPortes); // (le casino)
+      // (le casino : les murs autour du rectangle entier, le dehors étant son salon)
+      const vu = service.masqueVu ? service.masqueVu(masque) : masque;
+      murs = construireMurs(cfg, service.murs, vu);
+      service.poserAppliques?.(murs, vu, S.tuile, lesPortes); // (le casino)
+      murs.tables = sol.tables ?? []; // (les tables du salon : leurs lumières)
       return;
     }
     sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond, lesPortes);
@@ -696,6 +699,10 @@ export function creerRendu(toile, cfg, img) {
     }
     const px = Math.round(e.x - E.pied[0]) + tremble;
     const py = Math.round(e.y - E.pied[1]);
+    // Garde : son bouclier, derrière lui quand il pare vers le haut
+    const bouclier = e.garde != null && e.etat !== 'meurt' && img.ennemis[e.sorte].bouclier;
+    const derriere = bouclier && Math.sin(e.garde) < -0.4;
+    if (derriere) dessinerBouclier(m, e, E, blanc, tremble);
     // Retourné quand il marche à l'opposé du sens de son sprite
     const miroir = E.regard && e.face !== E.regard;
     if (miroir) {
@@ -714,6 +721,7 @@ export function creerRendu(toile, cfg, img) {
     }
     ctx.drawImage(planche, f * C, 0, C, C, px, py, C, C);
     if (miroir) ctx.restore();
+    if (bouclier && !derriere) dessinerBouclier(m, e, E, blanc, tremble);
     if (k !== 1) ctx.restore();
     if (visee != null) dessinerArmeEnnemi(m, e, visee, blanc, tremble); // (toujours devant lui)
     ctx.globalAlpha = 1;
@@ -724,6 +732,44 @@ export function creerRendu(toile, cfg, img) {
       ctx.drawImage(b, Math.round(e.x - b.width / 2) + tremble, Math.round(e.y + E.corps[1] - b.height / 2 + 1));
     }
     signesEnHaut(m, e, E);
+  }
+
+  // Le monde déjà dessiné, agrandi `k` fois autour de (x, y) (coordonnées du
+  // monde) : recopié à part, puis reposé en plus grand, pixels nets
+  let toileZoom = null;
+  function zoomer(Z, ox, oy, L, Hh) {
+    if (!toileZoom || toileZoom.width !== L || toileZoom.height !== Hh) {
+      toileZoom = document.createElement('canvas');
+      toileZoom.width = L;
+      toileZoom.height = Hh;
+    }
+    const g = toileZoom.getContext('2d');
+    g.clearRect(0, 0, L, Hh);
+    g.drawImage(toile, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (vide) ctx.clearRect(0, 0, L, Hh);
+    else {
+      ctx.fillStyle = cfg.ecran.fond;
+      ctx.fillRect(0, 0, L, Hh);
+    }
+    const fx = Z.x + ox;
+    const fy = Z.y + oy;
+    ctx.setTransform(Z.k, 0, 0, Z.k, fx - fx * Z.k, fy - fy * Z.k);
+    ctx.drawImage(toileZoom, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // Le bouclier du garde, tenu du côté où il pare (e.garde) : devant son
+  // corps, décalé de `ecart` ; il recule d'un pixel et flashe quand il pare
+  function dessinerBouclier(m, e, E, blanc, tremble) {
+    const I = img.ennemis[e.sorte];
+    const choc = m.temps - (e.pare ?? -9) < 0.09;
+    const b = blanc || choc ? I.bouclierFlash : I.bouclier;
+    const [ex, ey] = E.bouclier.ecart;
+    const r = choc ? 1 : 0;
+    const cx = e.x + Math.cos(e.garde) * (ex - r);
+    const cy = e.y + E.corps[1] * 0.42 + Math.sin(e.garde) * (ey - r);
+    ctx.drawImage(b, Math.round(cx - b.width / 2) + tremble, Math.round(cy - b.height / 2));
   }
 
   // Où vise un ennemi armé : son laser s'il vise, sinon le héros le plus proche
@@ -806,8 +852,8 @@ export function creerRendu(toile, cfg, img) {
     }
   }
 
-  // Au-dessus de l'ennemi : laser du tireur, lien du soigneur, bouclier du
-  // garde, bulle d'une élite
+  // Au-dessus de l'ennemi : laser du tireur, lien du soigneur, bulle d'une
+  // élite (le bouclier du garde : dessinerBouclier)
   function signesEnHaut(m, e, E) {
     if (e.etat !== 'actif') return;
     const G = gabarit(cfg, e);
@@ -840,17 +886,6 @@ export function creerRendu(toile, cfg, img) {
         }
         ctx.globalAlpha = 1;
       }
-    }
-    // Garde : l'arc doré de son bouclier, du côté où il regarde
-    if (e.garde != null) {
-      ctx.fillStyle = '#f4d58d';
-      ctx.globalAlpha = 0.85;
-      const cy = e.y + G.corps[1] * 0.45;
-      for (let i = -5; i <= 5; i++) {
-        const a = e.garde + (i / 5) * E.bouclier.arc * 0.7;
-        ctx.fillRect(Math.round(e.x + Math.cos(a) * 13), Math.round(cy + Math.sin(a) * 9), 1, 2);
-      }
-      ctx.globalAlpha = 1;
     }
     // Élite : bulle du bouclier
     if (e.bulle > 0) {
@@ -1224,6 +1259,9 @@ export function creerRendu(toile, cfg, img) {
     if (options.debug) dessinerBoites(m);
     if (m.aPortee && !m.perdu) dessinerInvite(m, m.aPortee, options.cleMallette);
     if (m.interactif && !m.perdu) planque.dessinerInvite(m, m.interactif, { action: options.cleMallette, ...options.clesPresentoir }, HUD);
+
+    // Passage d'une salle à l'autre : le monde zoomé autour du héros
+    if (options.zoom && options.zoom.k > 1.001) zoomer(options.zoom, ox, oy, L, Hh);
 
     // Interface (coordonnées d'écran)
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1816,6 +1854,22 @@ export function creerRendu(toile, cfg, img) {
       ctx.fillRect(cx + 1, y - 7, 2, 3);
     }
 
+    // Roulade armée (atout) : prête (vert), ou la jauge qui se remplit
+    if (niveauAtout(m, 'roulade')) {
+      const att = cfg.atouts.liste.roulade.attente || 1;
+      const reste = m.joueur.rouladeArmee ?? 0;
+      const t = texteNet('ROULADE ARMEE', reste > 0 ? HUD.terne : HUD.vert, HUD.ombre, 'hud');
+      const ty = y - 4 - t.height - (reste > 0 ? 2 : 0);
+      ctx.drawImage(t, x, ty);
+      if (reste > 0) {
+        ctx.fillStyle = HUD.ombre;
+        ctx.fillRect(x, ty + t.height, t.width, 3);
+        ctx.fillStyle = HUD.vide;
+        ctx.fillRect(x + 1, ty + t.height + 1, t.width - 2, 1);
+        ctx.fillStyle = HUD.vert;
+        ctx.fillRect(x + 1, ty + t.height + 1, Math.round((t.width - 2) * (1 - reste / att)), 1);
+      }
+    }
     cadre(x, y, l, h, H.glisse > 0 && Math.floor(H.glisse * 8) % 2 ? '#ffffff' : HUD.vert); // tour vert ; il flashe en changeant d'arme
     // Ligne du haut : numéro, nom, RELOAD
     ctx.drawImage(num, x + 4, y + 4);

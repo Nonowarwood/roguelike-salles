@@ -240,6 +240,7 @@ export function toucherEnnemi(m, e, degats, vx, vy, o = {}) {
     const by = e.y + E.corps[1] / 2;
     for (let i = 0; i < 5; i++) particule(m, { x: bx, y: by, vx: Math.cos(e.garde) * 60 + (Math.random() - 0.5) * 70, vy: (Math.random() - 0.5) * 70, vie: 0.15 + Math.random() * 0.1, couleur: i % 2 ? '#ffe08a' : '#ffffff', frein: 6 });
     e.garde += (Math.random() - 0.5) * 0.08; // (il encaisse)
+    e.pare = m.temps; // (le bouclier flashe : rendu/dessin.js)
     m.evenements.push({ type: 'mur' });
     return false;
   }
