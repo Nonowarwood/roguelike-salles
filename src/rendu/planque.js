@@ -60,6 +60,61 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(v, x + dx, y + dy);
     }
     ctx.drawImage(R.image, x, y);
+    if (P.dore && K.etat !== 'casse') eclatOr(K, R.image, x, y);
+  }
+
+  // L'or d'un carton à récompense, vivant : de temps en temps un éclat
+  // blanc le balaie en diagonale (sur sa silhouette seulement), et deux
+  // étincelles en croix s'allument et s'éteignent à sa surface ; chaque
+  // carton à son rythme (décalé par sa place)
+  const toileEclat = document.createElement('canvas');
+  function eclatOr(K, im, x, y) {
+    const t = performance.now() / 1000 + ((K.x * 0.37 + K.y * 0.11) % 7);
+    const W = im.width;
+    const H = im.height;
+    // L'éclat : 0,45 s toutes les 3,2 s
+    const u = (t % 3.2) / 0.45;
+    if (u < 1) {
+      if (toileEclat.width < W || toileEclat.height < H) {
+        toileEclat.width = Math.max(toileEclat.width, W);
+        toileEclat.height = Math.max(toileEclat.height, H);
+      }
+      const g = toileEclat.getContext('2d');
+      g.globalCompositeOperation = 'source-over';
+      g.clearRect(0, 0, toileEclat.width, toileEclat.height);
+      g.fillStyle = '#fffbe0';
+      const x0 = -H + u * (W + H + 8);
+      for (let yy = 0; yy < H; yy++) {
+        const xs = Math.round(x0 + (H - yy) * 0.6);
+        g.fillRect(xs, yy, 4, 1);
+        g.fillRect(xs + 6, yy, 1, 1);
+      }
+      // (la bande seulement là où il y a le carton, contour sombre compris)
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(im, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(toileEclat, 0, 0, W, H, x, y, W, H);
+      ctx.globalAlpha = 1;
+    }
+    // Les étincelles : une croix de 5 px (le cœur blanc), qui grandit puis s'éteint
+    for (let k = 0; k < 2; k++) {
+      const v = ((t * 0.9 + k * 0.5) % 1.6) / 0.5;
+      if (v >= 1) continue;
+      const n = Math.floor((t * 0.9 + k * 0.5) / 1.6) * 7 + k * 3; // (une nouvelle place à chaque fois)
+      const hx = ((Math.sin(n * 12.9898 + K.x) * 43758.5453) % 1 + 1) % 1;
+      const hy = ((Math.sin(n * 78.233 + K.y) * 12345.678) % 1 + 1) % 1;
+      const sx = Math.round(x + W * (0.25 + 0.5 * hx));
+      const sy = Math.round(y + H * (0.2 + 0.45 * hy));
+      const bras = v < 0.5 ? (v < 0.2 ? 1 : 2) : v < 0.8 ? 1 : 0;
+      ctx.fillStyle = '#ffeb94';
+      if (bras) {
+        ctx.fillRect(sx - bras, sy, bras * 2 + 1, 1);
+        ctx.fillRect(sx, sy - bras, 1, bras * 2 + 1);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, sy, 1, 1);
+    }
   }
   // Silhouette verte d'une image (contour de ce qui est à portée)
   const verts = new WeakMap();

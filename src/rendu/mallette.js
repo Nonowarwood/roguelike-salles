@@ -304,7 +304,7 @@ export function avecPieces(im, acc) {
 }
 
 export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
-  const ctx = ecran.getContext('2d');
+  let ctx = ecran.getContext('2d'); // (la ligne du HUD se dessine parfois ailleurs : hud)
   const C = cfg.mallette.case;
   const vert = cfg.interface.vert;
   const icone = (o) => {
@@ -924,7 +924,19 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
   // Ligne CASE du bloc en haut à gauche, sur la grille de LIFE (Q =
   // rendu.placeHud() : x des étiquettes, x et largeur des barres, haut de la
   // barre LIFE, haut de cette ligne).
-  function hud(m, dt, Q) {
+  // `cible` : le contexte où la dessiner (le bloc incliné de rendu/dessin.js,
+  // hudCible), sinon l'écran
+  function hud(m, dt, Q, cible = null) {
+    if (!cible) return hudSur(m, dt, Q);
+    const garde = ctx;
+    ctx = cible;
+    try {
+      hudSur(m, dt, Q);
+    } finally {
+      ctx = garde;
+    }
+  }
+  function hudSur(m, dt, Q) {
     if (visible() || m.perdu) return; // la grande est à l'écran, ou c'est perdu
     const H = hudM;
     const R = cfg.mallette.hud;

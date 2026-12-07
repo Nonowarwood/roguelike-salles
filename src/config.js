@@ -1175,14 +1175,63 @@ export const CONFIG = {
   // façon écran projeté (rendu/projection.js) — opacité du fond, lignes de
   // balayage (opacité), bande claire qui descend (opacité, période en s).
   interface: {
-    // Le panneau de l'arme (en bas à droite), incliné vers le joueur
-    // (rendu/dessin.js, dessinerMunitionsInclinees ; en 3D par le
-    // navigateur) : il tourne d'`angle` rad autour du bord droit de l'écran
-    // (perspective : `focale` pixels du jeu), penche en arrière de `pente`
-    // rad, se balance de ± `balance` rad, et de `recul` rad à chaque tir ;
-    // `axe` : pixels du jeu du bas de l'écran à sa ligne fixe ; `toile` : sa
-    // place ; `ombre` : [dx, dy, opacité]. null : à plat, dans le jeu.
-    incline: { angle: 0.42, focale: 300, pente: 0.12, balance: 0.02, recul: 0.06, axe: 27, toile: [260, 110], ombre: [-3, 3, 0.55] },
+    // Les panneaux de l'interface, inclinés vers le joueur comme sur la
+    // visière d'un casque (rendu/dessin.js, « Panneaux inclinés » ; en 3D
+    // par le navigateur) : `arme` en bas à droite, `bloc` en haut à gauche
+    // (nom, LIFE, mallette, argent, atouts), en miroir.
+    // Chacun est un petit objet : une plaque (son cadre), `epaisseur` copies
+    // sombres empilées derrière (sa tranche, `pas` px du jeu chacune), et,
+    // décollé de `relief` px devant elle, ce qui est écrit dessus.
+    // `focale` : la perspective (px du jeu). Par panneau : `angle` rad autour
+    // de son bord d'écran, `pente` rad en arrière, `axe` px du jeu de son
+    // bord (bas ou haut) à sa ligne fixe, `toile` sa place, `ombre` [dx, dy,
+    // opacité] ; `cadre` (bloc) : une plaque derrière le texte.
+    // `ressort` : les deux bougent ensemble, retenus par un ressort
+    // (`raideur`, `amorti`) que poussent les pas du héros (à pleine vitesse :
+    // `pas` rad, `decal` px de retard) et la visée (`visee` : rad/s par px
+    // de souris), bornés à ± `max` rad ; `souffle` : un lent balancement en
+    // plus ; `recul` : l'à-coup du panneau de l'arme à chaque tir (rad), qui
+    // fait aussi hocher la visière (`hoche` rad/s).
+    // `reflet` : un reflet passe sur les plaques toutes les `periode` s (et
+    // en changeant d'arme, en finissant de recharger) : `largeur` px, `force`.
+    // `compte` : le nombre de balles grossit de ce facteur à chaque tir ;
+    // `tremble` : px du jeu dont le panneau de l'arme tremble quand il reste
+    // peu de balles (le double à vide).
+    // null : à plat, dans le jeu.
+    // (calmé après essai : ça bougeait trop, et trop tourné vers le joueur,
+    // certains angles se lisaient mal)
+    incline: {
+      focale: 420,
+      epaisseur: 3,
+      pas: 1,
+      relief: 3,
+      recul: 0.04,
+      hoche: 0.2,
+      souffle: 0.006,
+      ressort: { raideur: 70, amorti: 12, pas: 0.025, decal: 1.5, visee: 0.01, max: 0.07 },
+      reflet: { periode: 5.5, duree: 0.55, largeur: 12, force: 0.3 },
+      compte: 0.35,
+      tremble: 0.5,
+      arme: { angle: 0.26, pente: 0.08, axe: 27, toile: [260, 110], ombre: [-3, 3, 0.55] },
+      bloc: { angle: 0.18, pente: 0.06, axe: 20, toile: [300, 160], ombre: [3, 3, 0.55], cadre: true },
+    },
+    // Les coups de texte (rendu/coups.js) : `entree` s (de `depart` × sa
+    // taille et `tour` rad de plus, avec un dépassement), `sortie` s (il
+    // file en se penchant) ; par endroit : `place` [x, y] (fraction de
+    // l'écran, son milieu), `echelle` des lettres, `duree` s, `angle` rad.
+    // `salle` : un coup à chaque salle vidée. `actif` false : coupés (pas
+    // aimés à l'essai, police et plaque hors du ton ; les annonces
+    // reprennent leur ancien affichage).
+    coups: {
+      actif: false,
+      entree: 0.18,
+      sortie: 0.22,
+      depart: 2.2,
+      tour: -0.5,
+      salle: true,
+      centre: { place: [0.5, 0.3], echelle: 3, duree: 1.5, angle: -0.1 },
+      arme: { place: [0.8, 0.68], echelle: 2, duree: 0.8, angle: 0.12 },
+    },
     police: 'codec',
     vert: '#3dff7f',
     vertSombre: '#0f4f2a',

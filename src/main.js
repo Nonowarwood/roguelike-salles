@@ -1060,7 +1060,7 @@ async function demarrer() {
       sourisPause.x = s.x;
       sourisPause.y = s.y;
       rendu.dessiner(monde, vue, { ...s, dansFenetre: s.dansFenetre && !pause.etat.ouverte }, options);
-      renduMallette.hud(monde, 0, rendu.placeHud());
+      renduMallette.hud(monde, 0, rendu.placeHud(), rendu.hudCible());
       renduDestin.dessiner(etatDestin, monde, 0, null);
       renduDe.dessiner(etatDe, monde, 0, cleDe());
       pause.dessiner(libellesPause(), dt, T.ouvert ? (f) => ecranTouches.dessiner(f, dt, touches.liaisons, disposition, (c) => entrees.enfoncee(c)) : null);
@@ -1085,7 +1085,7 @@ async function demarrer() {
       if (reseau) avancer(dt, null);
       else majParticules(monde, dt); // (les étincelles des objets posés)
       rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
-      renduMallette.hud(monde, dt, rendu.placeHud());
+      renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
       renduDestin.dessiner(etatDestin, monde, 0, null);
       renduDe.dessiner(etatDe, monde, 0, cleDe());
       lignesDebug = renduDebug.dessiner(monde, debug, dt);
@@ -1100,7 +1100,7 @@ async function demarrer() {
       if (reseau) avancer(dt, null);
       entrees.molette();
       rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
-      renduMallette.hud(monde, 0, rendu.placeHud());
+      renduMallette.hud(monde, 0, rendu.placeHud(), rendu.hudCible());
       const g = toile.getContext('2d');
       const survol = dessinerCarte(g, monde, toile.width, toile.height, s.dansFenetre ? s : null, CONFIG.interface.vert);
       if (survol !== carte.survol && survol && peutVoyager(monde, survol)) son.menu();
@@ -1265,7 +1265,7 @@ async function demarrer() {
     options.clesPresentoir = defilant(monde.interactif) ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
     options.zoom = zoomTransition();
     rendu.dessiner(monde, vue, s, options);
-    renduMallette.hud(monde, dt, rendu.placeHud());
+    renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
     renduDestin.dessiner(etatDestin, monde, dt, null);
     renduDe.dessiner(etatDe, monde, dt, cleDe());
     if (transition) {

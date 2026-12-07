@@ -24,6 +24,7 @@ import { creerLumiere, MAX_LUMIERES } from './lumiere.js';
 import { armesDe, fiche, accessoiresArme, statsArme, niveauArme } from '../jeu/mallette.js';
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
 import { cadreProjete } from './projection.js';
+import { creerCoups, biais } from './coups.js';
 import { creerEtatVide } from './vide.js';
 import { plancheAvecPieces, ALLONGE_SILENCIEUX } from './pieces-arme.js';
 import { avecPieces } from './mallette.js';
@@ -61,7 +62,7 @@ const VISEUR = motif(
 );
 
 export function creerRendu(toile, cfg, img) {
-  let ctx = toile.getContext('2d'); // (le panneau de l'arme se dessine un instant ailleurs : dessinerMunitionsInclinees)
+  let ctx = toile.getContext('2d'); // (les panneaux inclinés se dessinent un instant ailleurs : dans)
   const S = cfg.salle;
   const portes = creerRenduPortes(ctx, img.cle);
   const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
@@ -963,7 +964,7 @@ export function creerRendu(toile, cfg, img) {
   }
 
   function dessiner(m, cam, souris, options) {
-    panneauVu = false; // (le panneau de l'arme : redessiné plus bas, avec le HUD)
+    if (panneaux) for (const p of Object.values(panneaux)) p.vu = false; // (redessinés plus bas, avec le HUD)
     const L = toile.width;
     const Hh = toile.height;
     ctx.imageSmoothingEnabled = false;
@@ -1268,14 +1269,11 @@ export function creerRendu(toile, cfg, img) {
     // Interface (coordonnées d'écran)
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     dessinerReperes(m, ox, oy, L, Hh);
-    dessinerMunitionsInclinees(m, a, L, Hh);
-    dessinerVie(m);
-    dessinerArgent(m);
-    dessinerAtoutsHud(m);
+    dessinerHud(m, a, L, Hh, souris); // (l'arme, la vie, l'argent, les atouts : inclinés ou à plat)
     if (!m.etage.planque) dessinerMinimap(ctx, m, L, 22, m.temps);
     dessinerSalle(m, L, Hh);
     dessinerMise(m, L, options.cleMallette);
-    dessinerAnnonce(m, L, Hh);
+    if (!cfg.interface.coups.actif) dessinerAnnonce(m, L, Hh); // (sinon : un coup de texte, declencherCoups)
     if (options.fps) texte(`${options.fps} i/s`, L - 24, 10, '#9a90a8');
     // Partie en ligne : son code et le nombre de joueurs, en bas
     if (options.reseau) texte(options.reseau, L / 2, Hh - 10, cfg.interface.vert);
@@ -1362,6 +1360,8 @@ export function creerRendu(toile, cfg, img) {
     const cran = 14;
     const l = j.pvMax * (cran + 1) - 1;
     Object.assign(V.place, { x, bx, l, yVie: by, y: by + 9 });
+    etendre(x + nom.width, 5 + nom.height);
+    etendre(bx + l + 1, by + 6);
     const dernier = j.pv === 1 && Math.floor(m.temps * 4) % 2 === 0;
     ctx.fillStyle = HUD.ombre;
     ctx.fillRect(bx - 1, by - 1, l + 2, 7);
@@ -1404,13 +1404,16 @@ export function creerRendu(toile, cfg, img) {
     const y = Q.y + 21 - Math.round(Math.sin(A.saut * Math.PI) * 2);
     const n = texteNet(String(m.argent ?? 0), A.saut > 0.5 ? '#ffffff' : cfg.interface.vert, HUD.ombre, 'hud');
     ctx.drawImage(n, Q.bx, y);
+    etendre(Q.bx + n.width, Q.y + 30);
     // Les clés de l'équipe (salle au coffre : jeu/etage.js), à droite
     const cles = m.etage?.cles ?? 0;
     if (cles > 0 && portes.cle) {
       const x = Q.bx + n.width + 10;
       // (centrée sur la ligne de l'argent, sous le texte de la mallette)
       ctx.drawImage(portes.cle, x, Math.max(Q.y + 16, y + Math.round((n.height - portes.cle.height) / 2)));
-      if (cles > 1) ctx.drawImage(texteNet(`X${cles}`, cfg.interface.vert, HUD.ombre, 'hud'), x + portes.cle.width + 1, y);
+      const fois = cles > 1 ? texteNet(`X${cles}`, cfg.interface.vert, HUD.ombre, 'hud') : null;
+      if (fois) ctx.drawImage(fois, x + portes.cle.width + 1, y);
+      etendre(x + portes.cle.width + (fois ? fois.width + 1 : 0), Q.y + 30);
     }
   }
 
@@ -1687,6 +1690,7 @@ export function creerRendu(toile, cfg, img) {
         const t = texteNet(`X${n}`, cfg.interface.vert, HUD.ombre, 'hud');
         ctx.drawImage(t, x + im.width - t.width + 1, y + im.height - t.height + 2);
       }
+      etendre(x + im.width + 1, y + im.height + 2);
       x += im.width + 3;
     }
     if (main) {
@@ -1694,6 +1698,7 @@ export function creerRendu(toile, cfg, img) {
       ctx.drawImage(t, Q.x, y + 34);
       const b = texteNet(bonusMain(main), HUD.terne, HUD.ombre, 'hud');
       ctx.drawImage(b, Q.x, y + 34 + t.height + 1);
+      etendre(Q.x + Math.max(t.width, b.width), y + 34 + t.height + 1 + b.height);
     }
   }
 
@@ -1742,7 +1747,10 @@ export function creerRendu(toile, cfg, img) {
     }
   }
 
-  // Une annonce en grand au milieu : une main de poker, une mise gagnée ou perdue
+
+
+  // Une annonce en grand au milieu : une main de poker, une mise gagnée ou
+  // perdue (quand les coups de texte sont coupés : CONFIG.interface.coups.actif)
   function dessinerAnnonce(m, L, Hh) {
     const A = m.annonce;
     if (!A) return;
@@ -1790,7 +1798,7 @@ export function creerRendu(toile, cfg, img) {
     icones.set(i, r);
     return r;
   }
-  const hudArme = { choix: -1, glisse: 0, balles: 0, recul: 0, avant: 0, douilles: [] };
+  const hudArme = { choix: -1, glisse: 0, balles: 0, recul: 0, avant: 0, douilles: [], pop: 0, pret: 0, recharge: false, tremble: 0, reflet: false, boite: null };
   // Couleurs de l'interface « agent secret » (polices MGS1, voir texte.js)
   const HUD = { texte: '#e9eef0', terne: '#7f8b90', cadre: '#c5ced1', ombre: '#0a070d', fond: 'rgba(8, 11, 13, 0.78)', plein: cfg.interface.vert, vide: '#2c3438', rouge: '#ff4d5e', or: '#f4d58d', vert: cfg.interface.vert };
   const deux = (n) => String(Math.max(0, n)).padStart(2, '0');
@@ -1799,69 +1807,269 @@ export function creerRendu(toile, cfg, img) {
   // d'un pixel, coins coupés, cerné de noir (rendu/projection.js)
   const cadre = (x, y, l, h, bord) => cadreProjete(ctx, x, y, l, h, bord, cfg.interface.projection);
 
-  // Panneau de l'arme, en bas à droite, façon boîte d'objet de Metal Gear :
-  // numéro (sa touche) et nom en haut, l'arme en main (recul à chaque tir,
-  // glisse en changeant d'arme), le compte en gros chiffres « 08/08 » (rouge
-  // quand il reste peu, INF aux munitions infinies), le chargeur en jauge à
-  // crans, RELOAD qui clignote pendant la recharge. Au-dessus : une case par
-  // arme de la mallette, celle en main allumée. Le tour est vert néon.
-  // Le panneau de l'arme, incliné vers le joueur (CONFIG.interface.incline) :
-  // dessiné à plat dans sa propre toile (son coin bas droit comme celui de
-  // l'écran), une toile posée par-dessus le jeu au même endroit et tournée
-  // en 3D par le navigateur (perspective, rotateY autour du bord droit de
-  // l'écran) : chaque pixel du jeu y devient un petit trapèze, à la
-  // résolution de l'écran ; le texte reste net. Une ombre portée, un léger
-  // balancement, un à-coup à chaque tir. main.js règle son opacité
-  // (panneauOpacite : caché sous la pause, la carte, la mallette, le fondu).
-  let panneauEl = null;
-  let panneauVu = false;
-  let panneauStyle = '';
-  function dessinerMunitionsInclinees(m, a, L, Hh) {
-    const I = cfg.interface.incline;
-    if (!I) return dessinerMunitions(m, a, L, Hh);
-    const [W0, H0] = I.toile;
-    if (!panneauEl) {
-      panneauEl = document.createElement('canvas');
-      panneauEl.width = W0;
-      panneauEl.height = H0;
-      Object.assign(panneauEl.style, { position: 'fixed', imageRendering: 'pixelated', pointerEvents: 'none' });
-      const menu = document.getElementById('menu');
-      (menu?.parentNode ?? document.body).insertBefore(panneauEl, menu);
+  // ----- Panneaux inclinés (CONFIG.interface.incline) -----
+  // Chaque panneau est dessiné à plat dans ses propres toiles (en pixels du
+  // jeu, son coin comme celui de l'écran), posées par-dessus le jeu au même
+  // endroit et tournées en 3D par le navigateur : chaque pixel du jeu y
+  // devient un petit trapèze, à la résolution de l'écran ; le texte reste
+  // net. Trois plans dans un même espace 3D (preserve-3d) : la tranche (des
+  // copies sombres de la plaque, empilées derrière elle), la plaque (le
+  // cadre ; un reflet passe dessus) et ce qui est écrit dessus, décollé
+  // devant : quand le panneau tourne, ces plans glissent l'un sur l'autre.
+  // Les deux panneaux tiennent sur une même visière, retenue par un ressort
+  // (majVisiere). main.js règle leur opacité (panneauOpacite : cachés sous
+  // la pause, la carte, la mallette, le fondu des passages).
+  const INC = cfg.interface.incline;
+  const visiere = { t: null, dt: 0, yaw: 0, vyaw: 0, pitch: 0, vpitch: 0, dx: 0, vdx: 0, dy: 0, vdy: 0, sx: null, sy: null };
+  function creerPanneau(P, cote) {
+    const [W0, H0] = P.toile;
+    const nouvelle = () => {
+      const c = document.createElement('canvas');
+      c.width = W0;
+      c.height = H0;
+      c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;opacity:0';
+      return c;
+    };
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform-style:preserve-3d';
+    const tranches = Array.from({ length: INC.epaisseur }, nouvelle);
+    const fond = nouvelle();
+    const devant = nouvelle();
+    const couches = [...tranches, fond, devant];
+    for (const c of couches) el.appendChild(c);
+    const menu = document.getElementById('menu');
+    (menu?.parentNode ?? document.body).insertBefore(el, menu);
+    return { P, droite: cote === 'droite', W0, H0, el, tranches, fond, devant, couches, vu: false, style: '', echelle: 0, reflet: 0, boite: null };
+  }
+  const panneaux = INC ? { arme: creerPanneau(INC.arme, 'droite'), bloc: creerPanneau(INC.bloc, 'gauche') } : null;
+  let fondCourant = null; // (la plaque du panneau en cours : surFond)
+
+  // Les coups de texte (rendu/coups.js) : lancés par ce qui se passe —
+  // une annonce du jeu (m.annonce : mise, main de poker…), une salle vidée,
+  // un boss abattu ; « VIDE ! » vient de dessinerMunitions
+  const coups = creerCoups(toile, cfg);
+  const suiviCoups = { annonce: '', t: 0, salle: null, etat: null };
+  function declencherCoups(m) {
+    if (!cfg.interface.coups.actif) return;
+    const S = suiviCoups;
+    const A = m.annonce;
+    const cle = A ? `${A.titre}|${A.sous ?? ''}` : '';
+    // (en ligne, l'annonce arrive recopiée à chaque état : on la reconnaît à son texte et à son âge)
+    const nouvelle = A && (cle !== S.annonce || A.t < S.t);
+    S.annonce = cle;
+    S.t = A?.t ?? 0;
+    const videe = m.salle === S.salle && S.etat === 'combat' && m.salle.etat === 'videe' && !m.etage?.planque;
+    S.salle = m.salle;
+    S.etat = m.salle.etat;
+    if (videe && !nouvelle && cfg.interface.coups.salle) {
+      const boss = m.salle.descr?.type === 'boss';
+      coups.lancer({ texte: boss ? 'BOSS ABATTU' : 'SALLE VIDÉE', couleur: boss ? HUD.or : HUD.vert });
     }
-    const g = panneauEl.getContext('2d');
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, W0, H0);
-    g.imageSmoothingEnabled = false;
+    if (nouvelle) coups.lancer({ texte: A.titre, sous: A.sous, couleur: A.couleur });
+  }
+
+  // Dessine f() dans la toile `c` à la place de l'écran
+  function dans(c, f) {
     const garde = ctx;
-    ctx = g;
+    ctx = c.getContext('2d');
     try {
-      dessinerMunitions(m, a, W0, H0);
+      f();
     } finally {
       ctx = garde;
     }
-    panneauVu = true;
-    // Sa place (px CSS par pixel du jeu), et son inclinaison du moment
-    const px = toile.getBoundingClientRect().width / L;
-    const th = I.angle + I.balance * Math.sin(m.temps * 0.9) + hudArme.recul * I.recul;
-    const style = [
-      `left:${((L - W0) * px).toFixed(2)}px`,
-      `top:${((Hh - H0) * px).toFixed(2)}px`,
-      `width:${(W0 * px).toFixed(2)}px`,
-      `height:${(H0 * px).toFixed(2)}px`,
-      `transform-origin:100% ${(((H0 - I.axe) / H0) * 100).toFixed(1)}%`,
-      `transform:perspective(${(I.focale * px).toFixed(1)}px) rotateY(${(-th).toFixed(4)}rad) rotateX(${I.pente.toFixed(4)}rad)`,
-      `filter:drop-shadow(${(I.ombre[0] * px).toFixed(1)}px ${(I.ombre[1] * px).toFixed(1)}px 0 rgba(10,7,13,${I.ombre[2]}))`,
-    ].join(';');
-    if (style !== panneauStyle) {
-      panneauStyle = style;
-      panneauEl.style.cssText = `position:fixed;image-rendering:pixelated;pointer-events:none;${style};opacity:${panneauEl.style.opacity || 1}`;
-    }
   }
-  // (main.js) L'opacité du panneau incliné : 0 sous un menu, le fondu des passages
-  function panneauOpacite(o) {
-    if (panneauEl) panneauEl.style.opacity = panneauVu ? String(Math.max(0, Math.min(1, o))) : '0';
+  // Ce qui fait la plaque du panneau (son cadre) : dans sa toile à elle s'il y en a une
+  const surFond = (f) => (fondCourant ? dans(fondCourant, f) : f());
+
+  function commencerPanneau(p) {
+    for (const c of [p.fond, p.devant]) {
+      const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, p.W0, p.H0);
+      g.imageSmoothingEnabled = false;
+    }
+    p.boite = null;
+    p.vu = true;
   }
 
+  // La visière : un ressort que poussent les pas du héros et la visée ;
+  // les panneaux traînent un peu derrière, puis reviennent
+  function majVisiere(m, souris) {
+    const V = visiere;
+    const dt = V.t == null ? 0 : Math.min(1 / 20, Math.max(0, m.temps - V.t));
+    V.t = m.temps;
+    V.dt = dt;
+    if (!INC || dt <= 0) return;
+    const R = INC.ressort;
+    const j = m.joueur;
+    const vmax = cfg.joueur.vitesse;
+    const borne = (v, b) => Math.max(-b, Math.min(b, v));
+    const ux = borne((j.vx || 0) / vmax, 1.5);
+    const uy = borne((j.vy || 0) / vmax, 1.5);
+    if (V.sx != null && souris.dansFenetre) {
+      V.vyaw += borne(souris.x - V.sx, 60) * R.visee;
+      V.vpitch -= borne(souris.y - V.sy, 60) * R.visee * 0.6;
+    }
+    V.sx = souris.x;
+    V.sy = souris.y;
+    const ressort = (x, v, cible) => {
+      const nv = v + (R.raideur * (cible - x) - R.amorti * v) * dt;
+      return [x + nv * dt, nv];
+    };
+    [V.yaw, V.vyaw] = ressort(V.yaw, V.vyaw, -ux * R.pas);
+    [V.pitch, V.vpitch] = ressort(V.pitch, V.vpitch, uy * R.pas * 0.6);
+    [V.dx, V.vdx] = ressort(V.dx, V.vdx, -ux * R.decal);
+    [V.dy, V.vdy] = ressort(V.dy, V.vdy, -uy * R.decal);
+    V.yaw = borne(V.yaw, R.max);
+    V.pitch = borne(V.pitch, R.max);
+  }
+
+  // La tranche (copies sombres de la plaque), le reflet qui passe sur la
+  // plaque, puis la place et l'inclinaison du panneau (angle : autour de son
+  // bord d'écran ; decal : px du jeu en plus)
+  function finirPanneau(p, m, L, Hh, angle, decal = [0, 0]) {
+    const E = p.tranches.length;
+    p.tranches.forEach((c, k) => {
+      const g = c.getContext('2d');
+      g.globalCompositeOperation = 'source-over';
+      g.clearRect(0, 0, p.W0, p.H0);
+      g.drawImage(p.fond, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = k === E - 1 ? '#1b3a28' : k === 0 ? '#05080a' : '#0c1912'; // (la plus proche de la plaque, un peu éclairée)
+      g.fillRect(0, 0, p.W0, p.H0);
+      g.globalCompositeOperation = 'source-over';
+    });
+    // Le reflet : deux bandes penchées, en marches d'un pixel, qui traversent la plaque
+    const R = INC.reflet;
+    p.reflet += visiere.dt;
+    if (p.reflet > R.periode) p.reflet = 0;
+    const u = p.reflet / R.duree;
+    if (u < 1 && p.boite) {
+      const [bx, by, bl, bh] = p.boite;
+      const g = p.fond.getContext('2d');
+      g.save();
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = '#ffffff';
+      const x0 = bx - R.largeur - bh + u * (bl + R.largeur * 2 + bh);
+      for (let y = 0; y < bh; y++) {
+        const xs = Math.round(x0 + (bh - y) * 0.7);
+        g.globalAlpha = R.force;
+        g.fillRect(xs, by + y, R.largeur, 1);
+        g.globalAlpha = R.force * 0.6;
+        g.fillRect(xs + R.largeur + 3, by + y, 2, 1);
+      }
+      g.restore();
+    }
+    // Place et inclinaison
+    const P = p.P;
+    const r = toile.getBoundingClientRect();
+    const px = r.width / L;
+    const V = visiere;
+    const souffle = INC.souffle;
+    const yaw = V.yaw + souffle * Math.sin(m.temps * 0.9);
+    const pitch = V.pitch + souffle * 0.6 * Math.sin(m.temps * 0.7 + 1);
+    const left = r.left + ((p.droite ? L - p.W0 : 0) + V.dx + decal[0]) * px;
+    const top = r.top + ((p.droite ? Hh - p.H0 : 0) + V.dy + decal[1]) * px;
+    const ry = (p.droite ? -angle : angle) + yaw;
+    const rx = (p.droite ? P.pente : -P.pente) + pitch;
+    const origine = p.droite ? `100% ${(((p.H0 - P.axe) / p.H0) * 100).toFixed(1)}%` : `0% ${((P.axe / p.H0) * 100).toFixed(1)}%`;
+    const style = [
+      'position:fixed;left:0;top:0;pointer-events:none;transform-style:preserve-3d',
+      `width:${(p.W0 * px).toFixed(2)}px`,
+      `height:${(p.H0 * px).toFixed(2)}px`,
+      `transform-origin:${origine}`,
+      // (le déplacement d'abord, en px d'écran : l'origine reste au bord du panneau)
+      `transform:translate(${left.toFixed(2)}px,${top.toFixed(2)}px) perspective(${(INC.focale * px).toFixed(1)}px) rotateY(${ry.toFixed(4)}rad) rotateX(${rx.toFixed(4)}rad)`,
+    ].join(';');
+    if (style !== p.style) {
+      p.style = style;
+      p.el.style.cssText = style;
+    }
+    // Les plans en profondeur, et l'ombre portée sous le plus profond (à chaque changement de zoom)
+    if (px !== p.echelle) {
+      p.echelle = px;
+      p.tranches.forEach((c, k) => (c.style.transform = `translateZ(${(-(E - k) * INC.pas * px).toFixed(2)}px)`));
+      p.devant.style.transform = `translateZ(${(INC.relief * px).toFixed(2)}px)`;
+      const O = P.ombre;
+      p.couches[0].style.filter = `drop-shadow(${(O[0] * px).toFixed(1)}px ${(O[1] * px).toFixed(1)}px 0 rgba(10,7,13,${O[2]}))`;
+    }
+  }
+
+  // Le bloc en haut à gauche (nom, LIFE, argent, atouts ; la ligne de la
+  // mallette vient ensuite de rendu/mallette.js, dans hudCible) : jusqu'où
+  // il va, pour sa plaque
+  const etendue = { x: 0, y: 0 };
+  const etendre = (x, y) => {
+    etendue.x = Math.max(etendue.x, x);
+    etendue.y = Math.max(etendue.y, y);
+  };
+  function dessinerHud(m, a, L, Hh, souris) {
+    majVisiere(m, souris);
+    declencherCoups(m);
+    coups.maj(visiere.dt, L, Hh);
+    if (!panneaux) {
+      dessinerMunitions(m, a, L, Hh);
+      dessinerVie(m);
+      dessinerArgent(m);
+      dessinerAtoutsHud(m);
+      return;
+    }
+    // L'arme, en bas à droite
+    const pa = panneaux.arme;
+    commencerPanneau(pa);
+    fondCourant = pa.fond;
+    try {
+      dans(pa.devant, () => dessinerMunitions(m, a, pa.W0, pa.H0));
+    } finally {
+      fondCourant = null;
+    }
+    pa.boite = hudArme.boite;
+    if (hudArme.reflet) {
+      hudArme.reflet = false;
+      pa.reflet = 0;
+    }
+    const tr = hudArme.tremble * INC.tremble;
+    finirPanneau(pa, m, L, Hh, INC.arme.angle + hudArme.recul * INC.recul, [tr * Math.sin(m.temps * 47), tr * Math.cos(m.temps * 41)]);
+    // Le bloc, en haut à gauche
+    const pb = panneaux.bloc;
+    commencerPanneau(pb);
+    etendue.x = etendue.y = 0;
+    dans(pb.devant, () => {
+      dessinerVie(m);
+      dessinerArgent(m);
+      dessinerAtoutsHud(m);
+    });
+    if (INC.bloc.cadre) {
+      const Q = vieHud.place;
+      const boite = [Q.x - 4, 2, etendue.x + 5 - (Q.x - 4), etendue.y + 4 - 2];
+      dans(pb.fond, () => cadre(...boite, HUD.vert));
+      pb.boite = boite;
+    }
+    finirPanneau(pb, m, L, Hh, INC.bloc.angle);
+  }
+  // (main.js) L'opacité des panneaux inclinés : 0 sous un menu, le fondu des passages
+  function panneauOpacite(o) {
+    coups.opacite(Math.max(0, Math.min(1, o)));
+    if (!panneaux) return;
+    for (const p of Object.values(panneaux)) {
+      const v = p.vu ? String(Math.max(0, Math.min(1, o))) : '0';
+      for (const c of p.couches) if (c.style.opacity !== v) c.style.opacity = v;
+    }
+  }
+  // (main.js → rendu/mallette.js) Où dessiner la ligne de la mallette : dans le bloc incliné
+  const hudCible = () => (panneaux ? panneaux.bloc.devant.getContext('2d') : null);
+
+  // La carte de l'arme, en bas à droite : une plaque noire en biais (son
+  // ombre de couleur décalée derrière, un filet vert autour), le nom sur un
+  // ruban vert à cheval sur son bord haut (la touche de l'arme dans une case
+  // noire), l'arme en grand qui déborde par le haut (recul à chaque tir), le
+  // compte en gros chiffres penchés qui débordent par le bas, « /08 » à
+  // côté, les balles en crans en bas de la carte. Au-dessus à droite : une case
+  // par arme de la mallette, celle en main allumée. En changeant d'arme, la
+  // carte arrive de la droite (son tour flashe) ; à chaque tir le compte
+  // grossit ; quand il reste peu, l'ombre et le compte rougissent (à vide :
+  // un coup « VIDE ! ») ; pendant la recharge, une bande à rayures RELOAD
+  // barre la carte. INF aux munitions infinies.
   function dessinerMunitions(m, a, L, Hh) {
     const portees = armesDe(m);
     const n = portees.length;
@@ -1872,119 +2080,188 @@ export function creerRendu(toile, cfg, img) {
     const dt = Math.min(0.1, Math.max(0, m.temps - H.avant));
     H.avant = m.temps;
     if (H.choix !== a.choix) {
-      if (H.choix >= 0) H.glisse = 1;
+      if (H.choix >= 0) {
+        H.glisse = 1;
+        H.reflet = true; // (un reflet passe sur le panneau incliné)
+      }
       H.choix = a.choix;
       H.balles = balles;
     }
     if (balles < H.balles) {
       H.recul = 1;
+      H.pop = 1;
       H.douilles.push({ x: 0, y: 0, vx: 20 + Math.random() * 25, vy: -60 - Math.random() * 30, t: 0 });
+      if (INC) visiere.vpitch += INC.hoche; // (la visière hoche)
+      if (balles <= 0 && !infini && cfg.interface.coups.actif) coups.lancer({ texte: 'VIDE !', couleur: HUD.rouge, ou: 'arme' });
     }
     H.balles = balles;
     H.glisse = Math.max(0, H.glisse - dt * 5);
     H.recul = Math.max(0, H.recul - dt * 12);
+    H.pop = Math.max(0, H.pop - dt * 7);
+    H.pret = Math.max(0, H.pret - dt * 3);
 
     const enRecharge = a.recharge > 0;
+    // Recharge finie : le tour flashe, un reflet passe
+    if (H.recharge && !enRecharge) {
+      H.pret = 1;
+      H.reflet = true;
+    }
+    H.recharge = enRecharge;
     const prog = enRecharge ? 1 - a.recharge / (a.rechargeTotale || 1) : 1;
     const peu = !infini && !enRecharge && balles <= Math.max(1, Math.floor(A.chargeur * 0.25));
+    const vide = !infini && !enRecharge && balles <= 0;
     const clign = Math.floor(m.temps * 5) % 2 === 0;
+    H.tremble = vide ? 2 : peu ? 1 : 0; // (le panneau incliné tremble : dessinerHud)
+    const V = HUD.vert;
+    const N = HUD.ombre;
+    const accent = peu ? HUD.rouge : V;
 
     // Textes
-    const num = m.essai === a.choix ? texteNet('ESSAI', HUD.or, HUD.ombre, 'hud') : texteNet(String(portees.indexOf(a.choix) + 1), HUD.vert, HUD.ombre, 'hud'); // (arme d'un présentoir de la planque)
-    const niv = niveauArme(m, a.choix); // (l'établi : NIV 2, 3…)
-    const nom = texteNet(niv > 1 ? `${A.nom} +${niv - 1}` : A.nom, niv > 1 ? HUD.or : HUD.texte, HUD.ombre, 'hud');
-    const rel = texteNet('RELOAD', HUD.vert, HUD.ombre, 'hud');
+    const niv = niveauArme(m, a.choix); // (l'établi : +1, +2…)
+    const essai = m.essai === a.choix; // (arme d'un présentoir de la planque)
+    const couleurRuban = essai || niv > 1 ? HUD.or : V;
+    const nom = texteNet(essai ? 'ESSAI' : niv > 1 ? `${A.nom} +${niv - 1}` : A.nom, N, couleurRuban, 'hud');
+    const num = texteNet(String(portees.indexOf(a.choix) + 1), V, N, 'hud');
     const vu = enRecharge ? Math.floor(prog * A.chargeur) : balles;
-    const gros = infini ? texteNet('INF', HUD.or, HUD.ombre, 'codec') : texteNet(deux(vu), peu ? (clign ? HUD.rouge : '#c23746') : enRecharge ? HUD.terne : HUD.texte, HUD.ombre, 'munitions');
-    const max = texteNet('/' + deux(A.chargeur), HUD.terne, HUD.ombre, 'munitions');
+    const chiffres = infini ? 'INF' : deux(vu);
+    const police = infini ? 'codec' : 'munitions';
+    const couleurCompte = H.pop > 0.6 ? '#ffffff' : infini ? HUD.or : peu && clign ? HUD.rouge : enRecharge ? HUD.terne : '#ffffff';
+    const gros = texteNet(chiffres, couleurCompte, N, police);
+    const ombreCompte = texteNet(chiffres, accent, accent, police);
+    const max = texteNet('/' + deux(A.chargeur), HUD.terne, N, 'hud');
     const ic = cfg.maniement.piecesEnMain ? avecPieces(iconeArme(a.choix), accessoiresArme(m, a.choix)) : iconeArme(a.choix); // (avec ses accessoires)
-    const k = Math.max(1, Math.min(Math.floor(48 / ic.width), Math.floor(22 / ic.height)));
-    const kg = 2; // gros chiffres doublés
-    const largCompte = gros.width * kg + 1 + max.width;
-    const crans = A.chargeur <= 40;
-    const largJauge = crans ? A.chargeur * 3 - 1 : 60;
+    const k = Math.max(1, Math.min(Math.floor(56 / ic.width), Math.floor(24 / ic.height)));
+    const kg = 3; // gros chiffres triplés
 
-    // Dimensions
-    const zoneIc = Math.max(40, ic.width * k + 6);
-    const l = Math.max(104, 4 + num.width + 3 + nom.width + 8 + rel.width + 4, 6 + zoneIc + 6 + largCompte + 6, largJauge + 12);
-    const h = 40;
-    const x = L - 7 - l;
-    const y = Hh - 7 - h;
+    // La carte : l × h, son haut décalé de `dec` px vers la droite
+    const pente = 0.25;
+    const h = 30;
+    const dec = Math.round((h - 1) * pente);
+    const zoneIc = Math.max(44, ic.width * k + 8);
+    const largCompte = gros.width * kg + 4 + max.width;
+    const l = Math.max(122, zoneIc + largCompte + 20, num.width + nom.width + 34);
+    const gl = Math.round(H.glisse * H.glisse * 40); // (arrive de la droite)
+    const x = L - 10 - dec - l + gl;
+    const y = Hh - 12 - h;
+    const flash = (H.glisse > 0 && Math.floor(H.glisse * 8) % 2) || (H.pret > 0 && Math.floor(H.pret * 6) % 2);
 
-    // Cases des armes, au-dessus
+    // La plaque (son ombre de couleur, le noir rayé de lignes, le filet)
+    surFond(() => {
+      biais(ctx, x + 4, y + 4, l, h, pente, accent);
+      biais(ctx, x, y, l, h, pente, N);
+      for (let r = 1; r < h - 1; r += 2) {
+        ctx.fillStyle = '#10171a';
+        ctx.fillRect(Math.round(x + (h - 1 - r) * pente) + 1, y + r, l - 2, 1);
+      }
+      const filet = flash ? '#ffffff' : V;
+      ctx.fillStyle = filet;
+      ctx.fillRect(x + dec, y, l, 1);
+      ctx.fillRect(x, y + h - 1, l, 1);
+      for (let r = 0; r < h; r++) {
+        const rx = Math.round(x + (h - 1 - r) * pente);
+        ctx.fillRect(rx, y + r, 1, 1);
+        ctx.fillRect(rx + l - 1, y + r, 1, 1);
+      }
+    });
+    H.boite = [x, y, l + dec, h];
+
+    // Le ruban du nom, à cheval sur le bord haut, la touche dans une case noire
+    const rl = num.width + nom.width + 14;
+    const ry = y - 6;
+    biais(ctx, x + dec - 4, ry, rl, nom.height + 3, 0.6, couleurRuban);
+    ctx.fillStyle = N;
+    ctx.fillRect(x + dec, ry + 1, num.width + 4, nom.height + 1);
+    ctx.drawImage(num, x + dec + 2, ry + 2);
+    ctx.drawImage(nom, x + dec + num.width + 8, ry + 2);
+
+    // Les cases des armes, à droite au-dessus de la carte
     for (let i = 0; i < n; i++) {
-      const cx = L - 7 - (n - i) * 5;
-      const ici = portees[i] === a.choix;
-      ctx.fillStyle = HUD.ombre;
-      ctx.fillRect(cx, y - 8, 4, 5);
-      ctx.fillStyle = ici ? HUD.vert : HUD.vide;
-      ctx.fillRect(cx + 1, y - 7, 2, 3);
+      const cx = x + dec + l - 4 - (n - i) * 7;
+      biais(ctx, cx, ry, 5, 5, 0.4, N);
+      biais(ctx, cx + 1, ry + 1, 3, 3, 0.4, portees[i] === a.choix ? V : HUD.vide);
     }
 
     // Roulade armée (atout) : prête (vert), ou la jauge qui se remplit
     if (niveauAtout(m, 'roulade')) {
       const att = cfg.atouts.liste.roulade.attente || 1;
       const reste = m.joueur.rouladeArmee ?? 0;
-      const t = texteNet('ROULADE ARMEE', reste > 0 ? HUD.terne : HUD.vert, HUD.ombre, 'hud');
-      const ty = y - 4 - t.height - (reste > 0 ? 2 : 0);
-      ctx.drawImage(t, x, ty);
+      const t = texteNet('ROULADE ARMEE', reste > 0 ? HUD.terne : V, N, 'hud');
+      const ty = ry - 3 - t.height - (reste > 0 ? 2 : 0);
+      ctx.drawImage(t, x + dec, ty);
       if (reste > 0) {
-        ctx.fillStyle = HUD.ombre;
-        ctx.fillRect(x, ty + t.height, t.width, 3);
+        ctx.fillStyle = N;
+        ctx.fillRect(x + dec, ty + t.height, t.width, 3);
         ctx.fillStyle = HUD.vide;
-        ctx.fillRect(x + 1, ty + t.height + 1, t.width - 2, 1);
-        ctx.fillStyle = HUD.vert;
-        ctx.fillRect(x + 1, ty + t.height + 1, Math.round((t.width - 2) * (1 - reste / att)), 1);
+        ctx.fillRect(x + dec + 1, ty + t.height + 1, t.width - 2, 1);
+        ctx.fillStyle = V;
+        ctx.fillRect(x + dec + 1, ty + t.height + 1, Math.round((t.width - 2) * (1 - reste / att)), 1);
       }
     }
-    cadre(x, y, l, h, H.glisse > 0 && Math.floor(H.glisse * 8) % 2 ? '#ffffff' : HUD.vert); // tour vert ; il flashe en changeant d'arme
-    // Ligne du haut : numéro, nom, RELOAD
-    ctx.drawImage(num, x + 4, y + 4);
-    ctx.drawImage(nom, x + 4 + num.width + 3, y + 4);
-    if (enRecharge && clign) ctx.drawImage(rel, x + l - 4 - rel.width, y + 4);
-    ctx.fillStyle = '#3a4448';
-    ctx.fillRect(x + 4, y + 4 + nom.height + 2, l - 8, 1);
 
-    // L'arme : glisse depuis la droite en changeant, recule à chaque tir
-    const bandeY = y + 4 + nom.height + 4;
-    const bandeH = h - (bandeY - y) - 8;
-    const gl = Math.round(H.glisse * H.glisse * 14);
-    const rc = Math.round(H.recul * 2);
-    const ix = Math.round(x + 6 + (zoneIc - ic.width * k) / 2) + gl - rc;
-    const iy = Math.round(bandeY + bandeH / 2 - (ic.height * k) / 2) - Math.round(H.recul);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x + 2, bandeY, zoneIc + 6, bandeH + 1);
-    ctx.clip();
+    // L'arme, en grand : elle déborde par le haut, recule à chaque tir
+    const icw = ic.width * k;
+    const ich = ic.height * k;
+    const rc = Math.round(H.recul * 3);
+    const ix = Math.round(x + Math.round((h / 2) * pente) + 6 + (zoneIc - icw) / 2) - rc;
+    const iy = Math.round(y + h / 2 - ich / 2 - 3) - Math.round(H.recul * 2);
     ctx.globalAlpha = 1 - H.glisse * 0.6;
-    ctx.drawImage(ic, ix, iy, ic.width * k, ic.height * k);
+    ctx.drawImage(ic, ix, iy, icw, ich);
+    ctx.globalAlpha = 1;
+
+    // Le compte : gros chiffres penchés (son ombre de couleur décalée), qui
+    // débordent par le bas ; il grossit à chaque tir (son coin bas droit ne
+    // bouge pas) ; « /08 » à sa droite
+    const bx = x + l - 6 - max.width - 3;
+    const by = y + h + 2;
+    const kp = kg * (1 + (INC?.compte ?? 0.35) * H.pop);
+    const gw = Math.round(gros.width * kp);
+    const gh = Math.round(gros.height * kp);
+    ctx.save();
+    ctx.setTransform(1, 0, -0.2, 1, 0.2 * by, 0); // (italique : le bas reste en place)
+    ctx.drawImage(ombreCompte, bx - gw + 2, by - gh + 2, gw, gh);
+    ctx.drawImage(gros, bx - gw, by - gh, gw, gh);
     ctx.restore();
+    ctx.drawImage(max, bx + 3, by - max.height - 3);
 
-    // Le compte, en bas à droite de la bande
-    const cy = bandeY + bandeH - gros.height * kg;
-    const cx = x + l - 5 - largCompte;
-    ctx.drawImage(gros, cx, cy, gros.width * kg, gros.height * kg);
-    ctx.drawImage(max, cx + gros.width * kg + 1, cy + gros.height * kg - max.height);
-
-    // Chargeur : jauge à crans (ou continue pour les gros chargeurs)
-    const jx = x + l - 5 - largJauge;
+    // Les balles, en crans penchés en bas de la carte, sous l'arme (ou une
+    // barre pour les gros chargeurs)
+    const jx = x + 5;
     const jy = y + h - 6;
     const pleins = enRecharge ? Math.floor(prog * A.chargeur) : infini ? A.chargeur : balles;
-    if (crans) {
+    const place = l - largCompte - 16;
+    if (A.chargeur * 3 - 1 <= place) {
       for (let i = 0; i < A.chargeur; i++) {
-        ctx.fillStyle = i < pleins ? (peu && clign ? HUD.rouge : enRecharge && i === pleins - 1 ? '#ffffff' : infini ? HUD.or : HUD.plein) : HUD.vide;
-        ctx.fillRect(jx + i * 3, jy, 2, 3);
+        const c = i < pleins ? (peu && clign ? HUD.rouge : enRecharge && i === pleins - 1 ? '#ffffff' : infini ? HUD.or : V) : HUD.vide;
+        biais(ctx, jx + i * 3, jy, 2, 4, 0.5, c);
       }
     } else {
-      ctx.fillStyle = HUD.vide;
-      ctx.fillRect(jx, jy, largJauge, 3);
-      ctx.fillStyle = peu && clign ? HUD.rouge : infini ? HUD.or : HUD.plein;
-      ctx.fillRect(jx, jy, Math.round((largJauge * pleins) / A.chargeur), 3);
+      const lj = Math.max(20, place);
+      biais(ctx, jx, jy, lj, 3, 0.5, HUD.vide);
+      biais(ctx, jx, jy, Math.round((lj * pleins) / A.chargeur), 3, 0.5, peu && clign ? HUD.rouge : infini ? HUD.or : V);
+    }
+
+    // Recharge : une bande à rayures qui défilent barre la carte, RELOAD au milieu
+    if (enRecharge) {
+      const bh = 9;
+      const by0 = Math.round(y + h / 2 - bh / 2);
+      const decal = Math.floor(m.temps * 24);
+      for (let r = 0; r < bh; r++) {
+        const rx = Math.round(x + (h - 1 - (by0 - y + r)) * pente);
+        for (let c = 0; c < l; c++) {
+          ctx.fillStyle = Math.floor((c + r + decal) / 4) % 2 ? V : N;
+          ctx.fillRect(rx + c, by0 + r, 1, 1);
+        }
+      }
+      const t = texteNet('RELOAD', N, V, 'hud');
+      const tx = Math.round(x + dec / 2 + l / 2 - t.width / 2);
+      ctx.fillStyle = V;
+      ctx.fillRect(tx - 3, by0, t.width + 6, bh);
+      ctx.drawImage(t, tx, by0 + Math.round((bh - t.height) / 2));
     }
 
     // Douilles éjectées à chaque tir (sautent hors de l'arme, puis tombent)
-    const ox = x + 6 + zoneIc / 2;
-    const oy = bandeY + bandeH / 2 - 3;
+    const ox = ix + icw / 2;
+    const oy = iy + ich / 2 - 2;
     H.douilles = H.douilles.filter((d) => (d.t += dt) < 0.5);
     for (const d of H.douilles) {
       d.vy += 260 * dt;
@@ -2021,5 +2298,5 @@ export function creerRendu(toile, cfg, img) {
     texte(j.invincible ? 'invincible' : j.roulade ? 'roulade' : '', j.x, j.y + 12, '#4dd2ff');
   }
 
-  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite };
+  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite, hudCible };
 }

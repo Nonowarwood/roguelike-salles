@@ -56,34 +56,16 @@ function ouvrir(ferme) {
   return [...rabats, ...corps];
 }
 
-// La texture dorée : les cartons à récompense, qu'on ne confond pas avec les
-// cartons bruns des couvertures (jeu/couverture.js). La clarté du carton
-// devient un dégradé d'or (ombres cuivrées, reflets presque blancs).
-const OR = [[0, [46, 22, 8]], [0.35, [150, 88, 22]], [0.62, [232, 168, 48]], [0.82, [255, 214, 92]], [1, [255, 246, 196]]];
-function texteDoree(texture) {
-  const c = document.createElement('canvas');
-  c.width = texture.width;
-  c.height = texture.height;
-  const g = c.getContext('2d');
-  g.drawImage(texture, 0, 0);
-  const d = g.getImageData(0, 0, c.width, c.height);
-  const p = d.data;
-  for (let i = 0; i < p.length; i += 4) {
-    const l = Math.min(1, ((0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255) * 1.12);
-    let k = 1;
-    while (k < OR.length - 1 && OR[k][0] < l) k++;
-    const [t0, c0] = OR[k - 1];
-    const [t1, c1] = OR[k];
-    const u = Math.max(0, Math.min(1, (l - t0) / (t1 - t0)));
-    for (let j = 0; j < 3; j++) p[i + j] = c0[j] + (c1[j] - c0[j]) * u;
-  }
-  g.putImageData(d, 0, 0);
-  return c;
-}
+// L'or des cartons à récompense, qu'on ne confond pas avec les cartons
+// bruns des couvertures (jeu/couverture.js) : le moteur les rend en métal
+// (rendu/modele3d.js, opts.metal) sur cette rampe, du brun cuivré de
+// l'ombre au blanc chaud des reflets. Leur éclat et leurs étincelles :
+// rendu/planque.js, dessinerCarton.
+export const RAMPE_OR = ['#2a1405', '#5e300a', '#9a5512', '#cf8420', '#eeb032', '#ffd451', '#ffeb94', '#fffbe0'];
 
 export function creerRenduCarton(texture, donnees) {
   const moteur = creerModele3D(texture);
-  const moteurDore = creerModele3D(texteDoree(texture));
+  const moteurDore = creerModele3D(texture, { metal: RAMPE_OR });
   const modeles = donnees.modeles.map((M, n) => ({
     ferme: M.ferme,
     ouvert: A_OUVRIR.has(n) ? ouvrir(M.ferme) : centrer(donnees.modeles[OUVERT_DE[n]].ouvert),

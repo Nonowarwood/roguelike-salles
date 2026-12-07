@@ -18,8 +18,25 @@ const LUM = (() => {
   return l.map((v) => v / n);
 })();
 
+// Vers la caméra (pour les reflets du métal)
+const VUE = (() => {
+  const n = Math.hypot(SOL, HAUT);
+  return [0, SOL / n, HAUT / n];
+})();
+// Le métal (opts.metal : la rampe de ses couleurs, de l'ombre au reflet) :
+// la texture ne garde qu'un peu de relief, l'éclairage de chaque face est
+// bien plus contrasté (une face tournée vers la lumière brille, une autre
+// plonge dans l'ombre), avec un reflet spéculaire, des bandes de reflet
+// penchées qui glissent quand l'objet tourne (leur décalage suit
+// l'orientation de la face), et des arêtes vives : le bord haut de chaque
+// face et le haut de la silhouette prennent la couleur la plus claire. Le
+// tout posé sur les marches de la rampe, sans dégradé : un or de pixel art.
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
 // Un moteur par texture. image(faces, cle, pose) → { image, ox, oy }
-export function creerModele3D(texture) {
+// opts.metal : [couleurs hex, de la plus sombre à la plus claire] (voir plus haut)
+export function creerModele3D(texture, opts = {}) {
+  const METAL = opts.metal ? opts.metal.map(hexRgb) : null;
   // Pixels de la texture
   const tc = document.createElement('canvas');
   tc.width = texture.width;
@@ -99,8 +116,20 @@ export function creerModele3D(texture) {
         ny = -ny;
         nz = -nz;
       }
-      const ombre = 0.6 + 0.4 * Math.max(0, nx * LUM[0] + ny * LUM[1] + nz * LUM[2]);
-      for (let k = 1; k < v.length - 1; k++) tris.push([v[0], v[k], v[k + 1], ombre, f.cel]);
+      const lam = Math.max(0, nx * LUM[0] + ny * LUM[1] + nz * LUM[2]);
+      let ombre = 0.6 + 0.4 * lam;
+      let phase = 0;
+      if (METAL) {
+        // (demi-vecteur lumière / caméra : le reflet spéculaire)
+        const hx = LUM[0] + VUE[0];
+        const hy = LUM[1] + VUE[1];
+        const hz = LUM[2] + VUE[2];
+        const hn = Math.hypot(hx, hy, hz);
+        const spec = Math.pow(Math.max(0, (nx * hx + ny * hy + nz * hz) / hn), 6);
+        ombre = 0.22 + 0.62 * lam + 0.55 * spec;
+        phase = nx * 2.3 + nz * 1.7 + ny * 0.6;
+      }
+      for (let k = 1; k < v.length - 1; k++) tris.push([v[0], v[k], v[k + 1], ombre, f.cel, phase]);
     }
     const ox = Math.ceil(-x0) + 2;
     const oy = Math.ceil(-y0) + 2;
@@ -113,7 +142,7 @@ export function creerModele3D(texture) {
     const im = g.createImageData(L, H);
     const D = im.data;
     const Z = new Float32Array(L * H).fill(-Infinity);
-    for (const [a, b, e, ombre, cel] of tris) {
+    for (const [a, b, e, ombre, cel, phase] of tris) {
       const ax = a.sx + ox;
       const ay = a.sy + oy;
       const bx = b.sx + ox;
@@ -146,8 +175,24 @@ export function creerModele3D(texture) {
           const t = (Math.min(TH - 1, Math.max(0, Math.floor(v * TH))) * TW + Math.min(TW - 1, Math.max(0, Math.floor(u * TW)))) * 4;
           if (TX[t + 3] < 128) continue;
           Z[i] = d;
-          const k = ombre;
           const f = P.flash > 0.5 ? 0.75 : 0;
+          if (METAL) {
+            // Relief de la texture (atténué), éclairage de la face, bandes de reflet
+            const lt = (0.3 * TX[t] + 0.59 * TX[t + 1] + 0.11 * TX[t + 2]) / 255;
+            let val = ombre * (0.78 + 0.45 * (lt - 0.5));
+            const b = (((x * 0.55 + y) / 30 + phase) % 1 + 1) % 1;
+            if (b < 0.09) val += 0.4;
+            else if (b < 0.12) val += 0.16;
+            else if (b > 0.5 && b < 0.68) val -= 0.1;
+            const n = METAL.length;
+            const c = METAL[Math.max(0, Math.min(n - 1, Math.floor(val * n)))];
+            D[i * 4] = c[0] * (1 - f) + 255 * f;
+            D[i * 4 + 1] = c[1] * (1 - f) + 255 * f;
+            D[i * 4 + 2] = c[2] * (1 - f) + 255 * f;
+            D[i * 4 + 3] = 255;
+            continue;
+          }
+          const k = ombre;
           D[i * 4] = Math.min(255, TX[t] * k * (1 - f) + 255 * f);
           D[i * 4 + 1] = Math.min(255, TX[t + 1] * k * (1 - f) + 255 * f);
           D[i * 4 + 2] = Math.min(255, TX[t + 2] * k * (1 - f) + 255 * f);
@@ -160,7 +205,11 @@ export function creerModele3D(texture) {
         const i = y * L + x;
         if (!D[i * 4 + 3]) continue;
         const dh = Z[i - L];
-        if (D[(i - L) * 4 + 3] && Z[i] - dh > 0.35) for (let k = 0; k < 3; k++) D[i * 4 + k] *= 0.78;
+        const arete = D[(i - L) * 4 + 3] && Z[i] - dh > 0.35;
+        if (METAL) {
+          // (métal : l'arête et le haut de la silhouette brillent)
+          if (arete || !D[(i - L) * 4 + 3]) for (let k = 0; k < 3; k++) D[i * 4 + k] = METAL[METAL.length - 1][k];
+        } else if (arete) for (let k = 0; k < 3; k++) D[i * 4 + k] *= 0.78;
       }
     // Contour sombre tout autour
     if (!P.contour) {
