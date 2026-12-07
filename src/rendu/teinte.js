@@ -90,39 +90,6 @@ export function contourCases(image, [cl, ch], couleur) {
   return c;
 }
 
-// L'anneau blanc des sprites du pack Dicehead (héros, jeton, bouteille),
-// repeint de `couleur` : chaque pixel blanc au bord du sprite (un voisin
-// transparent, ou le bord de sa case) — à l'intérieur, rien ne change.
-export function noircirAnneau(image, [cl, ch], couleur) {
-  const c = document.createElement('canvas');
-  c.width = image.width;
-  c.height = image.height;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(image, 0, 0);
-  const W = c.width;
-  const H = c.height;
-  const img = g.getImageData(0, 0, W, H);
-  const d = img.data;
-  const vide = (x, y) => d[(y * W + x) * 4 + 3] === 0;
-  const [r, v, b] = [1, 3, 5].map((i) => parseInt(couleur.slice(i, i + 2), 16));
-  const bord = [];
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4;
-      if (d[o + 3] === 0 || d[o] < 235 || d[o + 1] < 235 || d[o + 2] < 235) continue;
-      const cx = x % cl;
-      const cy = y % ch;
-      if (cx === 0 || cy === 0 || cx === cl - 1 || cy === ch - 1 || vide(x - 1, y) || vide(x + 1, y) || vide(x, y - 1) || vide(x, y + 1)) bord.push(o);
-    }
-  for (const o of bord) {
-    d[o] = r;
-    d[o + 1] = v;
-    d[o + 2] = b;
-  }
-  g.putImageData(img, 0, 0);
-  return c;
-}
-
 // Silhouette : chaque pixel plein prend la couleur donnée (flash quand on est touché).
 export function silhouette(image, couleur) {
   const c = document.createElement('canvas');
