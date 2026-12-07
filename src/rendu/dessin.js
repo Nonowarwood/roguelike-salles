@@ -168,6 +168,7 @@ export function creerRendu(toile, cfg, img) {
     postDose.mono = Am?.mono ?? null;
     postDose.vignette = Am?.vignette ?? cfg.post.vignette;
     postDose.flouBord = Am?.flouBord ?? 0;
+    postDose.palette = paletteImposee();
     const P = cfg.post;
     postDose.bloom.force = P.bloom.force + (P.bloom.nuit - P.bloom.force) * nuit;
     postDose.etalonnage.contraste = P.etalonnage.contraste * (1 - (1 - (P.etalonnage.contrasteNuit ?? 1)) * nuit);
@@ -176,6 +177,21 @@ export function creerRendu(toile, cfg, img) {
     ctx.globalAlpha = 1;
     ctx.drawImage(lumiere.appliquer(toile, lums, couls, n, ciel, postDose), 0, 0);
     ctx.restore();
+  }
+  // La palette imposée (CONFIG.palette.choix, F2 › HÉROS › PALETTE) : toute
+  // la scène ramenée à ses couleurs dans la passe finale (rendu/lumiere.js)
+  let palCache = null;
+  function paletteImposee() {
+    const P = cfg.palette;
+    const liste = P.choix && P.liste[P.choix];
+    if (!liste) return null;
+    if (palCache?.nom !== P.choix) {
+      const couleurs = new Float32Array(64 * 3);
+      liste.slice(0, 64).forEach((h, i) => [1, 3, 5].forEach((k, j) => (couleurs[i * 3 + j] = parseInt(h.slice(k, k + 2), 16) / 255)));
+      palCache = { nom: P.choix, couleurs, n: Math.min(64, liste.length) };
+    }
+    palCache.trame = P.trame;
+    return palCache;
   }
   let murs = null;
   let toileSil = null; // ombres portées des sprites (dessiner)

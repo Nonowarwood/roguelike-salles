@@ -1740,6 +1740,21 @@ export const CONFIG = {
     porte: { chance: 0.35, largeur: 26, hauteur: 50, seuil: 10, loinDesPortes: 50, brouillage: 0.75, apres: 1.1, approche: 90, scotch: ['#6cb2ff', '#2f78f0', '#1c4fc0'], depasse: 3, reprise: 0.6 },
     neons: { ecart: [112, 96], rayon: 84, couleur: [1, 0.98, 0.86], force: 0.75, eteints: 0.08, gresillent: 0.12 },
   },
+  // Palette imposée (rendu/lumiere.js, passe finale) : toute la scène
+  // ramenée aux couleurs d'une palette, après un léger tramage (`trame`, 0 :
+  // aucun). `choix` : un nom de `liste`, ou null (pas de palette) ; F2 ›
+  // HÉROS › PALETTE les fait défiler. Palettes de lospec.com : PICO-8
+  // (Lexaloffle), APOLLO (AdamCYounis), CC-29 (Alpha6), BITSODA (Shrimpcat).
+  palette: {
+    choix: null,
+    trame: 0.09,
+    liste: {
+      'PICO-8': ['#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8', '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa'],
+      APOLLO: ['#172038', '#253a5e', '#3c5e8b', '#4f8fba', '#73bed3', '#a4dddb', '#19332d', '#25562e', '#468232', '#75a743', '#a8ca58', '#d0da91', '#4d2b32', '#7a4841', '#ad7757', '#c09473', '#d7b594', '#e7d5b3', '#341c27', '#602c2c', '#884b2b', '#be772b', '#de9e41', '#e8c170', '#241527', '#411d31', '#752438', '#a53030', '#cf573c', '#da863e', '#1e1d39', '#402751', '#7a367b', '#a23e8c', '#c65197', '#df84a5', '#090a14', '#10141f', '#151d28', '#202e37', '#394a50', '#577277', '#819796', '#a8b5b2', '#c7cfcc', '#ebede9'],
+      'CC-29': ['#f2f0e5', '#b8b5b9', '#868188', '#646365', '#45444f', '#3a3858', '#212123', '#352b42', '#43436a', '#4b80ca', '#68c2d3', '#a2dcc7', '#ede19e', '#d3a068', '#b45252', '#6a536e', '#4b4158', '#80493a', '#a77b5b', '#e5ceb4', '#c2d368', '#8ab060', '#567b79', '#4e584a', '#7b7243', '#b2b47e', '#edc8c4', '#cf8acb', '#5f556a'],
+      BITSODA: ['#000000', '#434d53', '#9ca8bf', '#ffffff', '#661a00', '#a24933', '#ff9688', '#ffe1b3', '#e62c47', '#f8792e', '#f6ec52', '#59cc00', '#00545a', '#2745fe', '#27b5fe', '#9658b6'],
+    },
+  },
   // Le casino (rendu/casino.js) : direction stylisée, par F2 › HÉROS ›
   // CASINO. Le sol : `tapis` ('vert' ou 'rouge', dans `sols`) — de grands
   // losanges de `losange` px, `clair` / `sombre` ; dans les sombres une

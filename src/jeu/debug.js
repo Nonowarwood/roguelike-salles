@@ -278,6 +278,16 @@ export function lignes(m, onglet) {
           },
         },
         {
+          texte: 'PALETTE',
+          info: cfg.palette.choix ?? 'AUCUNE',
+          allumee: !!cfg.palette.choix,
+          agir() {
+            const noms = [null, ...Object.keys(cfg.palette.liste)];
+            cfg.palette.choix = noms[(noms.indexOf(cfg.palette.choix) + 1) % noms.length];
+            return [`PALETTE : ${cfg.palette.choix ?? 'AUCUNE'}`, VERT];
+          },
+        },
+        {
           texte: 'CASINO',
           info: m.etage.decor === 'casino' ? 'ICI' : '',
           allumee: m.etage.decor === 'casino',

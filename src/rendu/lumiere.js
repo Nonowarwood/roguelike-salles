@@ -336,6 +336,17 @@ uniform float uFlouBord;    // flou des bords de l'écran (0 = aucun)
 uniform float uMono;        // lavis de l'ambiance (0 = aucun)
 uniform vec3 uMonoSombre;   // ce que deviennent les ombres
 uniform vec3 uMonoClair;    // ce que deviennent les lumières
+uniform int uNbPal;         // palette imposée (CONFIG.palette) : nombre de couleurs (0 = aucune)
+uniform vec3 uPal[64];
+uniform float uTrame;       // force du tramage (matrice de Bayer 4 × 4) avant d'arrondir
+// Matrice de Bayer 4 × 4, de 0 à 1 (sans tableau : GLSL ES 1.0)
+float bayer(vec2 p) {
+  vec2 a = mod(p, 2.0);
+  vec2 b = mod(floor(p / 2.0), 2.0);
+  float v1 = 2.0 * a.x + 3.0 * a.y - 4.0 * a.x * a.y; // 0 2 3 1
+  float v2 = 2.0 * b.x + 3.0 * b.y - 4.0 * b.x * b.y;
+  return (4.0 * v1 + v2 + 0.5) / 16.0;
+}
 float grain(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec2 p = floor(gl_FragCoord.xy) + 0.5;
@@ -374,6 +385,22 @@ void main() {
   q.x *= uTaille.x / uTaille.y;
   c *= 1.0 - uVignette * smoothstep(0.4, 1.0, length(q) * 1.25);
 
+  // Palette imposée : chaque pixel prend la couleur la plus proche de la
+  // palette, après un léger tramage (les dégradés deviennent des trames)
+  if (uNbPal > 0) {
+    vec3 t = clamp(c + (bayer(floor(gl_FragCoord.xy)) - 0.5) * uTrame, 0.0, 1.0);
+    vec3 best = uPal[0];
+    float dmin = 1e9;
+    for (int i = 0; i < 64; i++) {
+      if (i >= uNbPal) break;
+      vec3 d = t - uPal[i];
+      float rm = 0.5 * (t.r + uPal[i].r);
+      float e = (2.0 + rm) * d.r * d.r + 4.0 * d.g * d.g + (3.0 - rm) * d.b * d.b;
+      if (e < dmin) { dmin = e; best = uPal[i]; }
+    }
+    gl_FragColor = vec4(best, 1.0);
+    return;
+  }
   c += (grain(p + 17.0) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
 }
@@ -472,7 +499,7 @@ export function creerLumiere() {
     post = {
       extrait: programme(EXTRAIT, ['uTex', 'uTaille', 'uSeuil', 'uGenou', 'uBlanc']),
       flou: programme(FLOU, ['uTex', 'uTaille', 'uPas']),
-      compose: programme(COMPOSE, ['uScene', 'uBloom', 'uTaille', 'uBloomForce', 'uContraste', 'uVibrance', 'uFroid', 'uChaud', 'uVignette', 'uMono', 'uMonoSombre', 'uMonoClair', 'uFlou', 'uFlouBord']),
+      compose: programme(COMPOSE, ['uScene', 'uBloom', 'uTaille', 'uBloomForce', 'uContraste', 'uVibrance', 'uFroid', 'uChaud', 'uVignette', 'uMono', 'uMonoSombre', 'uMonoClair', 'uFlou', 'uFlouBord', 'uNbPal', 'uPal', 'uTrame']),
       scene: cible(),
       a: cible(),
       b: cible(),
@@ -688,6 +715,13 @@ export function creerLumiere() {
     if (Mo?.force > 0) {
       gl.uniform3fv(C.u.uMonoSombre, Mo.sombre);
       gl.uniform3fv(C.u.uMonoClair, Mo.clair);
+    }
+    // (reglage.palette : { couleurs: Float32Array rvb 0–1, n, trame } ou null)
+    const Pa = reglage.palette;
+    gl.uniform1i(C.u.uNbPal, Pa ? Pa.n : 0);
+    if (Pa) {
+      gl.uniform3fv(C.u.uPal, Pa.couleurs);
+      gl.uniform1f(C.u.uTrame, Pa.trame);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
