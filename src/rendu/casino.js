@@ -7,8 +7,11 @@
 //   lentement le tapis en diagonale (dessinerHerbe, à chaque image) ;
 // - les murs : un gabarit de la même forme que celui de la ruine (CONFIG.murs,
 //   pour rendu/murs.js) : le dessus uni et sombre, une arête claire côté
-//   salle ; la face en trois bandes d'un même ton, un filet doré en haut,
-//   une plinthe sombre en bas.
+//   salle ; la face : corniche dorée, papier peint violet à croisillons,
+//   cimaise dorée, lambris de bois à panneaux ; des appliques allumées ;
+// - la lumière : une salle tamisée, des nappes chaudes sous les lustres et
+//   autour des appliques (lumieresCasino) ;
+// - le tapis vert, puis le rouge à l'étage suivant (CONFIG.casino.tapis).
 
 import { dehors } from '../jeu/forme.js';
 import { hacher } from './sol.js';
@@ -45,32 +48,88 @@ export function creerDecorCasino(cfg, planche) {
   const H = M.bas[1];
   const [[, b0], [b1a, b1b], [b2a, b2b]] = M.bandes;
   const face = b1b - b1a + (b2b - b2a);
-  const Mu = Object.fromEntries(Object.entries(C.murs).map(([k, v]) => [k, Array.isArray(v) ? v.map(hex) : typeof v === 'string' ? hex(v) : v]));
+  const Mu = Object.fromEntries(Object.entries(C.murs).map(([k, v]) => [k, Array.isArray(v) ? v.map((e) => (typeof e === 'string' ? hex(e) : e)) : typeof v === 'string' ? hex(v) : v]));
 
   // Le dessus : uni, une arête claire le long de la salle (le bas de la bande
   // du haut, le haut du rebord du bas, le bord intérieur des côtés)
   const dessus = (x, y) => (y === b0 - 1 || y === M.bas[0] || x === cg - 1 || x === L - cd ? Mu.arete : Mu.dessus);
-  // La face : v = rangée depuis le haut (0 → face - 1)
-  const papier = (v) => {
-    if (v === 0) return Mu.filet;
-    if (v === 1) return Mu.sousFilet;
-    const bas = face - Mu.hautPlinthe;
-    if (v === bas) return Mu.plintheHaut;
-    if (v > bas) return Mu.plinthe;
-    const n = Mu.bandes.length;
-    return Mu.bandes[Math.min(n - 1, Math.floor(((v - 2) * n) / (bas - 2)))];
+  // La face, de haut en bas : corniche dorée, papier peint à croisillons
+  // (de petits losanges, un point doré à chaque croisement), cimaise dorée,
+  // lambris de bois sombre à panneaux, plinthe. v = rangée depuis le haut
+  // (0 → face - 1), xp = colonne dans le motif (il se répète tous les 160 px)
+  const Z = Mu.zones; // [fin de la corniche, fin du papier, fin de la cimaise, fin du lambris]
+  const papier = (xp, v) => {
+    if (v < Z[0]) return Mu.corniche[Math.min(v, Mu.corniche.length - 1)];
+    if (v < Z[1]) {
+      const w = v - Z[0];
+      const k = Mu.croisillon;
+      const a = ((xp + w) % k + k) % k;
+      const b = ((xp - w) % k + k) % k;
+      if (a === 0 && b === 0) return Mu.point;
+      let c = a === 0 || b === 0 ? Mu.trame : Mu.papier;
+      if (w >= Z[1] - Z[0] - 2) c = Mu.ombrePapier; // (l'ombre sous la cimaise)
+      return c;
+    }
+    if (v < Z[2]) return Mu.cimaise[Math.min(v - Z[1], Mu.cimaise.length - 1)];
+    if (v < Z[3]) {
+      // panneaux de 32 px : un cadre clair en relief (haut et gauche), sombre (bas et droite)
+      const u = xp % 32;
+      const w = v - Z[2];
+      const h = Z[3] - Z[2];
+      if (u < 3 || u > 28 || w < 2 || w > h - 3) return Mu.bois;
+      if (u === 3 || w === 2) return Mu.boisClair;
+      if (u === 28 || w === h - 3) return Mu.boisSombre;
+      return Mu.panneau;
+    }
+    return v === Z[3] ? Mu.plintheHaut : Mu.plinthe;
   };
   const murs = toile(L, H, (x, y) => {
     const cote = x < cg || x >= L - cd;
     if (y < b0 || y >= M.bas[0] || cote) return dessus(x, y);
     const v = y < b1b ? Math.max(0, y - b1a) : y < b2a ? b1b - b1a : b1b - b1a + (y - b2a);
-    return papier(Math.min(face - 1, v));
+    return papier((x - i0 + periode) % periode, Math.min(face - 1, v));
   });
+
+  // Les appliques : une petite lampe dorée tous les `ecart` px sur les faces
+  // des murs (loin des portes), peinte sur la toile des murs ; leur liste
+  // (coordonnées du sol) sert aux lumières (lumieresCasino)
+  const A = C.appliques;
+  const lampe = toile(A.dessin[0].length, A.dessin.length, (x, y) => {
+    const k = A.dessin[y][x];
+    return k === '.' ? null : hex(A.tons[k]);
+  });
+  function poserAppliques(m, masque, T, portes) {
+    const g = m.toile.getContext('2d');
+    const { nx, ny } = masque;
+    const solEn = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && masque.sol[j * nx + i] >= 1;
+    const liste = [];
+    for (let r = 0; r < ny; r++) {
+      let a = -1;
+      for (let k = 0; k <= nx; k++) {
+        const ok = k < nx && solEn(k, r) && !solEn(k, r - 1);
+        if (ok && a < 0) a = k;
+        if (!ok && a >= 0) {
+          const x0 = a * T;
+          const x1 = k * T;
+          const n = Math.max(1, Math.floor((x1 - x0) / A.ecart));
+          for (let i = 0; i < n; i++) {
+            const x = Math.round(x0 + ((i + 0.5) * (x1 - x0)) / n);
+            const y = r * T - face + A.hauteur;
+            if ((portes ?? []).some((p) => p.cote === 'haut' && r === 0 && Math.abs(p.pos - x) < A.loinDesPortes)) continue;
+            g.drawImage(lampe, x - m.x - Math.floor(lampe.width / 2), y - m.y);
+            liste.push({ x, y: y + 3 });
+          }
+          a = -1;
+        }
+      }
+    }
+    m.appliques = liste;
+  }
 
   // Les figures du tapis du pack : 4 cases de 16 px du carreau (trèfle,
   // cœur, pique, jeton) ; chaque pixel : 0 vide, 1 trait, 2 plein
-  const S = C.sols[C.tapis];
-  const [tx, ty] = S.carreau;
+  // (le même carreau pour les deux tapis : on ne garde que la forme)
+  const [tx, ty] = C.sols.vert.carreau;
   const pc = document.createElement('canvas');
   pc.width = pc.height = 32;
   const pg = pc.getContext('2d', { willReadFrequently: true });
@@ -97,6 +156,9 @@ export function creerDecorCasino(cfg, planche) {
     const Hh = ny * T;
     const s = C.losange;
     const sel = (graine.x * 31 + graine.y * 17) | 0;
+    // le tapis : celui de CONFIG.casino.tapis, ou l'un puis l'autre d'un étage à l'autre
+    const noms = Object.keys(C.sols);
+    const S = C.sols[C.tapis === 'alterne' ? noms[((masque.numero ?? 1) - 1) % noms.length] : C.tapis];
     const Ct = Object.fromEntries(Object.entries(S).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, hex(v)]));
     const solEn = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && masque.sol[j * nx + i] >= 1;
     // distance (px) au mur le plus proche, près des murs (sinon : loin)
@@ -171,5 +233,18 @@ export function creerDecorCasino(cfg, planche) {
     }
     return { fond, dessinerHerbe, prairie: null };
   }
-  return { murs, dalles: null, sol };
+  return { murs, dalles: null, sol, poserAppliques };
+}
+
+// Les lumières du casino : les appliques des murs (murs.appliques), et de
+// grandes nappes chaudes tombées des lustres, en grille sur la salle.
+// ajouter(x, y, rayon, couleur, force)
+export function lumieresCasino(cfg, m, murs, ajouter) {
+  const Lu = cfg.casino.lumieres;
+  for (const a of murs?.appliques ?? []) ajouter(a.x, a.y, Lu.applique.rayon, Lu.applique.couleur, Lu.applique.force * (1 + 0.04 * Math.sin(m.temps * 7 + a.x)));
+  const W = m.salle.W;
+  const H = m.salle.H;
+  const nx = Math.max(1, Math.round(W / Lu.lustre.ecart[0]));
+  const ny = Math.max(1, Math.round(H / Lu.lustre.ecart[1]));
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ajouter(((i + 0.5) * W) / nx, ((j + 0.5) * H) / ny, Lu.lustre.rayon, Lu.lustre.couleur, Lu.lustre.force);
 }

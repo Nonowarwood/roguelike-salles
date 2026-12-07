@@ -1767,7 +1767,7 @@ export const CONFIG = {
   // plinthe de `hautPlinthe` px. `ciel` : la lumière ambiante.
   casino: {
     nom: 'CASINO',
-    tapis: 'vert',
+    tapis: 'alterne', // ('vert', 'rouge' ou 'alterne' : l'un puis l'autre d'un étage à l'autre)
     losange: 64,
     vides: 0.25,
     marge: 3,
@@ -1776,8 +1776,33 @@ export const CONFIG = {
       rouge: { carreau: [40, 168], clair: '#b33831', clairVif: '#c4453a', sombre: '#9c302c', trait: '#6e2727', figure: '#bf4637', figureVif: '#ee6a4c', filet: '#e6904e', filetVif: '#f7b56d' },
     },
     reflet: { vitesse: 70, periode: 520, paliers: [[34, 0.35], [20, 0.4], [8, 0.5]] },
-    murs: { dessus: '#2e222f', arete: '#4f3f5c', filet: '#e6904e', sousFilet: '#9e4539', bandes: ['#5d3566', '#52305b', '#472a50'], plintheHaut: '#3e3546', plinthe: '#2e222f', hautPlinthe: 7 },
-    ciel: [1, 1, 1, 0],
+    // les murs, de haut en bas (`zones` : rangée de fin de la corniche, du
+    // papier peint, de la cimaise, du lambris) ; `croisillon` : pas (px) des
+    // losanges du papier peint
+    murs: {
+      dessus: '#2e222f', arete: '#4f3f5c',
+      corniche: ['#2e222f', '#e6904e', '#cd683d', '#6e2727', '#2e222f'],
+      papier: '#5d3566', trame: '#4f2c58', point: '#a5664f', ombrePapier: '#3e2347', croisillon: 16,
+      cimaise: ['#e6904e', '#cd683d', '#4a2626'],
+      bois: '#4a2626', boisClair: '#7a4335', boisSombre: '#2e1a1e', panneau: '#5a3028',
+      plintheHaut: '#3e3546', plinthe: '#2e222f',
+      zones: [5, 38, 41, 60],
+    },
+    // les appliques : une tous les `ecart` px sur les faces des murs, à
+    // `hauteur` px sous le haut de la face ; `dessin` (une lettre par pixel,
+    // `tons`) ; loin des portes du haut de `loinDesPortes` px
+    appliques: {
+      ecart: 112, hauteur: 11, loinDesPortes: 34,
+      dessin: ['..ggg..', '.gyyyg.', '.gyWyg.', '.gyyyg.', '..ggg..', '...d...', '..dgd..', '...g...', '..ggg..'],
+      tons: { g: '#e6904e', d: '#9e4539', y: '#ffd38a', W: '#fff4d6' },
+    },
+    // la lumière : tamisée (`ciel`), des nappes chaudes autour des appliques
+    // et sous les lustres (en grille, `ecart` px)
+    lumieres: {
+      applique: { rayon: 80, couleur: [1, 0.74, 0.4], force: 1.3 },
+      lustre: { ecart: [288, 240], rayon: 120, couleur: [1, 0.88, 0.66], force: 0.75 },
+    },
+    ciel: [0.5, 0.46, 0.56, 0],
   },
   // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de
   // rendu/lumiere.js) : la silhouette couchée au sol dans le sens de la
@@ -1792,7 +1817,7 @@ export const CONFIG = {
   // couchées de `longueur` px par px de hauteur, lumière venant de `angle`°
   // hors des rayons). null pour s'en passer.
   trait: {
-    contour: { epaisseur: 2, couleur: '#0a070d' },
+    contour: { epaisseur: 0, couleur: '#0a070d' }, // (essayé à 2 px : trop lourd)
     ombre: { balayage: [26, 32], couleur: '#0a070d', clair: 0.38, fonce: 0.62 },
     sprites: { angle: 52, longueur: 0.6, couleur: '#0a070d', clair: 0.38, fonce: 0.62 },
   },
@@ -1815,7 +1840,7 @@ export const CONFIG = {
   // salles des étages, un fond sombre.
   ambiance: {
     // (le casino : rien, des aplats en plein jour ; juste un peu de vignette)
-    casino: { nuages: 0, vignette: 0.25, flouBord: 0 },
+    casino: { nuages: 0, vignette: 0.4, flouBord: 0 },
     // (les Backrooms : ni rayons ni nuages ; une brume jaunâtre, un lavis moutarde)
     backrooms: {
       nuages: 0,

@@ -9,6 +9,7 @@ import { creerSolRuine } from './sol-ruine.js';
 import { construireMurs } from './murs.js';
 import { hacher } from './sol.js';
 import { neonsBackrooms } from './backrooms.js';
+import { lumieresCasino } from './casino.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
@@ -117,6 +118,7 @@ export function creerRendu(toile, cfg, img) {
     }
     planque.lumieres(m, ajouter);
     if (back) neonsBackrooms(cfg, m, ajouter);
+    if (m.etage.decor === 'casino') lumieresCasino(cfg, m, murs, ajouter);
     let k = 0;
     for (const b of m.balles) if (k++ < 24) ajouter(b.x, b.y, Lc.balle.rayon * (b.teinte ? 1.3 : 1), b.teinte ? couleurTir(b.teinte.couleur) : Lc.balle.couleur, Lc.balle.force * (b.teinte ? 1.4 : 1));
     k = 0;
@@ -359,6 +361,7 @@ export function creerRendu(toile, cfg, img) {
       // (le casino peint son sol lui-même : rendu/casino.js)
       sol = service.sol ? service.sol(masque, graine, S.tuile) : bureau.sol(masque.nx, masque.ny, S.tuile, graine, service.dalles, masque);
       murs = construireMurs(cfg, service.murs, masque);
+      service.poserAppliques?.(murs, masque, S.tuile, lesPortes); // (le casino)
       return;
     }
     sol = enBureau ? bureau.sol(masque.nx, masque.ny, S.tuile, graine) : ruine ? creerSolRuine(cfg, img.ruine, masque, graine) : creerSolSalle(cfg.sol, img.sol, masque.nx, masque.ny, graine, masque, cfg.ecran.fond, lesPortes);

@@ -125,6 +125,7 @@ function soinAuHasard(cfg) {
 export function creerEtage(cfg, numero, decor = null) {
   const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
   depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
+  depart.masque.numero = numero; // (le casino change de tapis d'un étage à l'autre)
   if (decor) depart.masque.decor = decor;
   else if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
   else if (serviceDe(cfg, numero)) depart.masque.decor = serviceDe(cfg, numero);
@@ -283,6 +284,7 @@ function genererEtage(m, n, doree, revele) {
   for (const s of E.salles.values())
     if (!s.masque) {
       s.masque = formerSalle(cfg, s, s.portes, cfg[m.etage.decor]?.formes);
+      s.masque.numero = m.etage.numero;
       // La salle de pause (repos) : meublée (jeu/ruine.js) ; le service de
       // l'étage (tour de bureaux : CONFIG.archives…) : ses murs et son sol,
       // les cartons restent les seuls obstacles ; ou certaines en ville en
