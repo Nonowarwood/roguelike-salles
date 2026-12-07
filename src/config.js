@@ -1720,6 +1720,7 @@ export const CONFIG = {
   // lumiere.etages) ; `neons` : grille de lumières du plafond (`ecart` px en
   // x et y, `eteints` / `gresillent` : part des néons morts / qui grésillent).
   backrooms: {
+    nom: 'NIVEAU 0', // (la bannière d'arrivée)
     // murs : le haut peint (`dessus`), la face en moquette murale (`papier`,
     // grain `fibre` sombre / `clair`), auréoles, plinthe en carreaux de terre
     // cuite (`carreau`, `joint`, `largeurCarreau` px, `hautPlinthe` px)
@@ -1738,6 +1739,23 @@ export const CONFIG = {
     // distance (px) où ça grésille
     porte: { chance: 0.35, largeur: 26, hauteur: 50, seuil: 10, loinDesPortes: 50, brouillage: 0.75, apres: 1.1, approche: 90, scotch: ['#6cb2ff', '#2f78f0', '#1c4fc0'], depasse: 3, reprise: 0.6 },
     neons: { ecart: [112, 96], rayon: 84, couleur: [1, 0.98, 0.86], force: 0.75, eteints: 0.08, gresillent: 0.12 },
+  },
+  // Le casino (rendu/casino.js) : prototype d'une direction stylisée, par
+  // F2 › HÉROS › CASINO. `tapis` : 'vert' ou 'rouge' ; `carreaux` : coin
+  // (px) d'un carreau de 32 px de chaque tapis dans la planche du pack ;
+  // `fonds` : leur couleur unie ; `filet` : le double filet le long des murs,
+  // à `marge` px d'eux ; `blocs` : dessus des murs (contour, filet, pierre) ;
+  // `ciel` : la lumière ambiante (plein jour : pas d'ambiance, des aplats)
+  casino: {
+    nom: 'CASINO',
+    tapis: 'vert',
+    carreaux: { rouge: [40, 168], vert: [296, 168] },
+    fonds: { rouge: '#b33831', vert: '#239063' },
+    filet: '#e6904e',
+    marge: 3,
+    calme: 0.5, // (0 : le motif du pack tel quel ; 1 : un aplat)
+    blocs: ['#2e222f', '#3e3546', '#7f708a'],
+    ciel: [1, 1, 1, 0],
   },
   // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de
   // rendu/lumiere.js) : la silhouette couchée au sol dans le sens de la
@@ -1762,6 +1780,8 @@ export const CONFIG = {
   // Le vide vert néon (CONFIG.vide) est réservé à la planque : autour des
   // salles des étages, un fond sombre.
   ambiance: {
+    // (le casino : rien, des aplats en plein jour ; juste un peu de vignette)
+    casino: { nuages: 0, vignette: 0.25, flouBord: 0 },
     // (les Backrooms : ni rayons ni nuages ; une brume jaunâtre, un lavis moutarde)
     backrooms: {
       nuages: 0,

@@ -48,7 +48,7 @@ export function majScotch(m, dt) {
     m.glitch.t += dt;
     if (m.glitch.t >= P.brouillage && !m.glitch.parti) {
       m.glitch.parti = true;
-      m.versBackrooms = true;
+      m.versDecor = 'backrooms';
       m.changerEtage = true;
     }
     if (m.glitch.t > P.brouillage + P.apres) m.glitch = null;

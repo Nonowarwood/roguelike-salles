@@ -455,11 +455,13 @@ export function suite(m) {
   const E = m.etage;
   m.changerEtage = false;
   pourChaque(m, () => (m.descente = null));
-  if (m.versBackrooms) {
-    // (F2 › HÉROS › BACKROOMS : un étage entier dans les Backrooms)
-    m.versBackrooms = false;
+  if (m.versDecor) {
+    // (F2 › HÉROS › BACKROOMS ou CASINO, la porte au scotch : un étage
+    // entier dans ce décor)
+    const decor = m.versDecor;
+    m.versDecor = null;
     if (E.planque) quitterPlanque(m);
-    m.etage = creerEtage(cfg, E.numero, 'backrooms');
+    m.etage = creerEtage(cfg, E.numero, decor);
   } else if (E.planque) {
     quitterPlanque(m);
     m.etage = creerEtage(cfg, E.numero);

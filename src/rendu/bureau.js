@@ -56,6 +56,7 @@ export function creerRenduBureau(cfg, img) {
         const sorte = r < 0.05 ? 'stained' : r < 0.1 ? 'cracked' : r < 0.45 ? 'clean' : r < 0.8 ? 'worn' : 'dirty';
         g.drawImage(D[sorte], i * D.taille, j * D.taille);
       }
+    if (masque && D.finir) D.finir(g, masque, T); // (le bord du tapis du casino)
     if (masque) {
       const horsSalle = dehors(masque);
       for (let j = 0; j < ny; j++)

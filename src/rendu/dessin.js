@@ -86,7 +86,8 @@ export function creerRendu(toile, cfg, img) {
     const L = toile.width;
     const Hh = toile.height;
     const back = m.etage.decor === 'backrooms';
-    const e = m.etage.planque ? cfg.planque.ciel : back ? cfg.backrooms.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
+    const decor = m.etage.decor ? cfg[m.etage.decor] : null; // (les Backrooms, le casino)
+    const e = m.etage.planque ? cfg.planque.ciel : decor ? decor.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
     const clarte = 0.3 * e[0] + 0.55 * e[1] + 0.15 * e[2];
     const nuit = Math.max(0, Math.min(1, (1 - clarte) / 0.6));
     let n = 0;
@@ -153,7 +154,7 @@ export function creerRendu(toile, cfg, img) {
     }
     // Ambiance de l'étage (CONFIG.ambiance) : rayons, brume de jour,
     // poussières, lavis et vignette (pas dans la planque)
-    const Am = m.etage.planque ? null : back ? cfg.ambiance.backrooms : cfg.ambiance.etages[Math.min(cfg.ambiance.etages.length - 1, m.etage.numero - 1)];
+    const Am = m.etage.planque ? null : decor ? cfg.ambiance[m.etage.decor] : cfg.ambiance.etages[Math.min(cfg.ambiance.etages.length - 1, m.etage.numero - 1)];
     ciel.rayons = Am?.rayons ?? null;
     ciel.poussieres = Am?.poussieres ?? null;
     ciel.brumeMur = Am?.brume?.mur ?? 0;

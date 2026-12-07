@@ -272,9 +272,19 @@ export function lignes(m, onglet) {
           info: m.etage.decor === 'backrooms' ? 'ICI' : '',
           allumee: m.etage.decor === 'backrooms',
           agir(m) {
-            m.versBackrooms = true;
+            m.versDecor = 'backrooms';
             m.changerEtage = true; // (jeu/planque.js, suite)
             return ['BACKROOMS (A LA FERMETURE)', VERT];
+          },
+        },
+        {
+          texte: 'CASINO',
+          info: m.etage.decor === 'casino' ? 'ICI' : '',
+          allumee: m.etage.decor === 'casino',
+          agir(m) {
+            m.versDecor = 'casino';
+            m.changerEtage = true; // (jeu/planque.js, suite)
+            return ['CASINO (A LA FERMETURE)', VERT];
           },
         },
         {

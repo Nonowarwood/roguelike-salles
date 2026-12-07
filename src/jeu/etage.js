@@ -282,7 +282,7 @@ function genererEtage(m, n, doree, revele) {
   // Formes : tirées une fois les portes connues (les cases devant restent libres)
   for (const s of E.salles.values())
     if (!s.masque) {
-      s.masque = formerSalle(cfg, s, s.portes, m.etage.decor === 'backrooms' ? cfg.backrooms.formes : undefined);
+      s.masque = formerSalle(cfg, s, s.portes, cfg[m.etage.decor]?.formes);
       // La salle de pause (repos) : meublée (jeu/ruine.js) ; le service de
       // l'étage (tour de bureaux : CONFIG.archives…) : ses murs et son sol,
       // les cartons restent les seuls obstacles ; ou certaines en ville en
@@ -639,7 +639,7 @@ export function entrerSalle(m, cle, entree, teleporte = false) {
     j.tour = 0;
   });
   const titres = TITRES(m.cfg, d);
-  const nom = m.etage.decor === 'backrooms' ? 'NIVEAU 0' : `ÉTAGE ${m.etage.numero}`; // (les Backrooms)
+  const nom = m.cfg[m.etage.decor]?.nom ?? `ÉTAGE ${m.etage.numero}`; // (les Backrooms, le casino)
   if (d.type === 'planque') m.banniere = { titre: m.cfg.planque.nom, sous: m.cfg.planque.nom, t: 0 };
   else if (teleporte) m.banniere = { titre: nom, sous: d.type !== 'combat' ? titres[d.type] : null, t: 0 };
   else m.banniere = { titre: nom, sous: d.videe ? null : entree ? titres[d.type] : nom, t: 0 };

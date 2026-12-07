@@ -25,6 +25,7 @@ import { majParticules } from './jeu/particules.js';
 import { creerRenduMallette } from './rendu/mallette.js';
 import { creerRenduDebug } from './rendu/debug.js';
 import { creerDecorBackrooms } from './rendu/backrooms.js';
+import { creerDecorCasino } from './rendu/casino.js';
 import { creerSoins3D } from './rendu/soins3d.js';
 import { IMAGES_SOINS } from './rendu/objets.js';
 import { contexte, pourChaque, ajouterJoueur, retirerJoueur } from './jeu/joueurs.js';
@@ -247,6 +248,8 @@ async function demarrer() {
     img.bureau3d.services.pause = { murs: await charger(`${B}murs-pause.png`), dalles: img.bureau.dalles };
     // (les Backrooms : peintes à la volée, rendu/backrooms.js)
     img.bureau3d.services.backrooms = creerDecorBackrooms(CONFIG);
+    // (le casino : le tapis et le mur du pack de Mr. Dice, rendu/casino.js)
+    img.bureau3d.services.casino = creerDecorCasino(CONFIG, await charger('/sprites/casino/Tilesheet_Environment/Tilesheet.png'));
   }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de
