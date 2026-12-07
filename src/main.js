@@ -18,7 +18,7 @@ import { entrerSalle, appliquerDestin, OPPOSE, peutVoyager } from './jeu/etage.j
 import { dessinerCarte } from './rendu/carte.js';
 import { suite, interagir, changerPresentoir, defilant } from './jeu/planque.js';
 import { creerTouches, ACTIONS, RESERVEES, nomTouche } from './touches.js';
-import { remplacerCouleurs, retaillerCases, contourCases, silhouette } from './rendu/teinte.js';
+import { remplacerCouleurs, retaillerCases, contourCases, silhouette, noircirAnneau } from './rendu/teinte.js';
 import { ouvrirMallette, actionMallette, tournerTenu, utiliserMallette, jeterMallette, fermerMallette, retirerAccessoire, rangerDuSol, soinRapide } from './jeu/mallette.js';
 import { changerArme } from './jeu/arme.js';
 import { majParticules } from './jeu/particules.js';
@@ -100,6 +100,11 @@ async function demarrer() {
   window.addEventListener('resize', ajuster);
   const [paires] = await Promise.all([Promise.all(Object.entries(IMAGES).map(async ([nom, url]) => [nom, await charger(url)])), chargerPolices(RACINE), document.fonts.load('16px "MGS1 HUD"').catch(() => null)]); // (la police MGS1 HUD sert encore à l'aide, en HTML)
   const img = Object.fromEntries(paires);
+  // Contours des sprites (CONFIG.trait.anneau) : l'anneau blanc du jeu
+  // devient noir — repeint sur les planches du pack Dicehead, qui l'ont dans
+  // l'image ; ajouté en noir ailleurs (ennemis, armes, mannequin)
+  const ANNEAU = CONFIG.trait?.anneau ?? null;
+  if (ANNEAU) for (const n of ['repos', 'marche', 'roulade']) img[n] = noircirAnneau(img[n], [CONFIG.joueur.case, CONFIG.joueur.case], ANNEAU);
   // (les murs dans la pierre des dalles du sol : CONFIG.murs.teintes)
   img.murs = remplacerCouleurs(img.murs, Object.keys(CONFIG.murs.teintes), Object.values(CONFIG.murs.teintes));
   // Armes : mains et contours aux couleurs du héros, réduites, liseré blanc
@@ -117,14 +122,14 @@ async function demarrer() {
       c.width = im.width + 2;
       c.height = im.height + 2;
       c.getContext('2d').drawImage(im, 1, 1);
-      return contourCases(c, [c.width, c.height], G.contour);
+      return contourCases(c, [c.width, c.height], G.contour); // (l'interface garde son liseré blanc : lisible sur le fond sombre)
     }),
   );
   img.armes = await Promise.all(
     CONFIG.armes.map(async (A) => {
       let im = remplacerCouleurs(await charger(A.image), de, vers);
       im = retaillerCases(im, A.case, A.pivot, A.taille ?? 1);
-      return contourCases(im, A.case, G.contour);
+      return contourCases(im, A.case, ANNEAU ?? G.contour);
     }),
   );
 
@@ -149,7 +154,7 @@ async function demarrer() {
       const l = Math.round(sl * k);
       for (let f = 0; f < P.images; f++) g.drawImage(source, ((P.debut ?? 0) + f) * sl, 0, sl, sh, f * cl + Math.round((cl - l) / 2), (ch - sh) / 2, l, sh);
       let im = c;
-      for (const couleur of [C.contour].flat()) im = contourCases(im, C.case, couleur);
+      for (const couleur of [C.contour].flat()) im = contourCases(im, C.case, ANNEAU ?? couleur);
       img.mannequin[nom].push(im);
       img.mannequin[nom + 'Flash'].push(silhouette(im, '#ffffff'));
       img.mannequin[nom + 'Ombre'].push(silhouette(c, '#0a070d'));
@@ -185,7 +190,8 @@ async function demarrer() {
     img.ennemis[sorte] = {};
     for (const [nom, P] of Object.entries(E.planches)) {
       let im = await charger(P.image);
-      if (E.contour) im = cerner(im, E.case, E.contour);
+      if (E.contour) im = cerner(im, E.case, ANNEAU ?? E.contour);
+      else if (ANNEAU) im = noircirAnneau(im, [E.case, im.height], ANNEAU); // (jeton, bouteille : l'anneau du pack)
       img.ennemis[sorte][nom] = im;
       img.ennemis[sorte][nom + 'Flash'] = silhouette(im, '#ffffff');
       img.ennemis[sorte][nom + 'Rouge'] = silhouette(im, CONFIG.ennemis.elite.couleur); // liseré des élites

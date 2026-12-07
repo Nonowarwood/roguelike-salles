@@ -747,7 +747,8 @@ export function creerRendu(toile, cfg, img) {
     ctx.scale(k, Math.cos(angle) < 0 ? -k : k);
     ctx.translate(-V.prise[0] - bord - Math.round(recul), -V.prise[1] - bord);
     const b = silhouetteCouleur(im, '#ffffff');
-    if (!bord) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(b, dx, dy);
+    const tour = cfg.trait?.anneau ? silhouetteCouleur(im, cfg.trait.anneau) : b; // (l'anneau des sprites : noir, ou blanc)
+    if (!bord) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(tour, dx, dy);
     ctx.drawImage(blanc ? b : im, 0, 0);
     ctx.restore();
   }
@@ -1525,8 +1526,9 @@ export function creerRendu(toile, cfg, img) {
       const vert = silhouetteVerte(face);
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(vert, x + dx, y + dy, l, hh);
     } else {
-      // (contour noir puis blanc, comme les autres sprites du jeu)
-      const blanc = silhouetteCouleur(face, '#ffffff');
+      // (contour noir puis blanc — ou noir sur 2 px, CONFIG.trait.anneau —
+      // comme les autres sprites du jeu)
+      const blanc = silhouetteCouleur(face, cfg.trait?.anneau ?? '#ffffff');
       for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.drawImage(blanc, x + dx, y + dy, l, hh);
       const noir = silhouetteCouleur(face, '#0a070d');
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(noir, x + dx, y + dy, l, hh);

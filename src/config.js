@@ -1790,8 +1790,11 @@ export const CONFIG = {
   // `balayage` px, un damier de `couleur` aux opacités `clair` / `fonce`) ;
   // les ombres des personnages, monstres, cartons pareilles (`sprites` :
   // couchées de `longueur` px par px de hauteur, lumière venant de `angle`°
-  // hors des rayons). null pour s'en passer.
+  // hors des rayons) ; `anneau` : la couleur de l'anneau autour des sprites
+  // (au-delà de leur trait noir d'un pixel), noir : 2 px de noir en tout
+  // (null : l'ancien anneau blanc). null pour s'en passer.
   trait: {
+    anneau: '#0a070d',
     contour: { epaisseur: 2, couleur: '#0a070d' },
     ombre: { balayage: [26, 32], couleur: '#0a070d', clair: 0.38, fonce: 0.62 },
     sprites: { angle: 52, longueur: 0.6, couleur: '#0a070d', clair: 0.38, fonce: 0.62 },
