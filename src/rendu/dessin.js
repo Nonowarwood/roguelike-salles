@@ -1359,7 +1359,8 @@ export function creerRendu(toile, cfg, img) {
     const cles = m.etage?.cles ?? 0;
     if (cles > 0 && portes.cle) {
       const x = Q.bx + n.width + 10;
-      ctx.drawImage(portes.cle, x, Q.y + 13);
+      // (centrée sur la ligne de l'argent, sous le texte de la mallette)
+      ctx.drawImage(portes.cle, x, Math.max(Q.y + 16, y + Math.round((n.height - portes.cle.height) / 2)));
       if (cles > 1) ctx.drawImage(texteNet(`X${cles}`, cfg.interface.vert, HUD.ombre, 'hud'), x + portes.cle.width + 1, y);
     }
   }
@@ -1608,18 +1609,22 @@ export function creerRendu(toile, cfg, img) {
     ctx.drawImage(desc, Math.round(o.x - desc.width / 2), y + h1 + nom.height + 4);
   }
 
-  // Atouts de l'équipe, en mini-cartes sous l'argent (leur nombre s'il y en a plusieurs)
+  // Atouts de l'équipe sous l'argent : chaque carte entière, réduite (la
+  // même qu'au sol), et son niveau dans le coin s'il y en a plusieurs
   function dessinerAtoutsHud(m) {
     const liste = Object.entries(m.atouts ?? {}).filter(([, n]) => n > 0);
     if (!liste.length) return;
     const Q = vieHud.place;
     let x = Q.x;
-    const y = Q.y + 38;
+    const y = Q.y + 37;
     for (const [ref, n] of liste) {
-      const im = atouts.mini(ref);
+      const im = atouts.carte(ref);
       ctx.drawImage(im, x, y);
-      if (n > 1) ctx.drawImage(texteNet(String(n), HUD.texte, HUD.ombre, 'hud'), x + im.width - 3, y + im.height - 5);
-      x += im.width + 2;
+      if (n > 1) {
+        const t = texteNet(`X${n}`, cfg.interface.vert, HUD.ombre, 'hud');
+        ctx.drawImage(t, x + im.width - t.width + 1, y + im.height - t.height + 2);
+      }
+      x += im.width + 3;
     }
   }
 

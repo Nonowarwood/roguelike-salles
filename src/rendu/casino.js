@@ -8,7 +8,7 @@
 // - les murs : un gabarit de la même forme que celui de la ruine (CONFIG.murs,
 //   pour rendu/murs.js) : le dessus uni et sombre, une arête claire côté
 //   salle ; la face : corniche dorée, papier peint violet à croisillons,
-//   cimaise dorée, lambris de bois à panneaux ; des appliques allumées ;
+//   cimaise dorée, lambris de bois à panneaux ; des halos de lumière dessus ;
 // - la lumière : une salle tamisée, des nappes chaudes sous les lustres et
 //   autour des appliques (lumieresCasino) ;
 // - le tapis vert, puis le rouge à l'étage suivant (CONFIG.casino.tapis).
@@ -90,16 +90,11 @@ export function creerDecorCasino(cfg, planche) {
     return papier((x - i0 + periode) % periode, Math.min(face - 1, v));
   });
 
-  // Les appliques : une petite lampe dorée tous les `ecart` px sur les faces
-  // des murs (loin des portes), peinte sur la toile des murs ; leur liste
-  // (coordonnées du sol) sert aux lumières (lumieresCasino)
+  // Les appliques : une lumière tous les `ecart` px sur les faces des murs
+  // (loin des portes), sans lampe dessinée : juste son halo, uni ; leur
+  // liste (coordonnées du sol) sert aux lumières (lumieresCasino)
   const A = C.appliques;
-  const lampe = toile(A.dessin[0].length, A.dessin.length, (x, y) => {
-    const k = A.dessin[y][x];
-    return k === '.' ? null : hex(A.tons[k]);
-  });
   function poserAppliques(m, masque, T, portes) {
-    const g = m.toile.getContext('2d');
     const { nx, ny } = masque;
     const solEn = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && masque.sol[j * nx + i] >= 1;
     const liste = [];
@@ -116,8 +111,7 @@ export function creerDecorCasino(cfg, planche) {
             const x = Math.round(x0 + ((i + 0.5) * (x1 - x0)) / n);
             const y = r * T - face + A.hauteur;
             if ((portes ?? []).some((p) => p.cote === 'haut' && r === 0 && Math.abs(p.pos - x) < A.loinDesPortes)) continue;
-            g.drawImage(lampe, x - m.x - Math.floor(lampe.width / 2), y - m.y);
-            liste.push({ x, y: y + 3 });
+            liste.push({ x, y });
           }
           a = -1;
         }
@@ -241,7 +235,7 @@ export function creerDecorCasino(cfg, planche) {
 // ajouter(x, y, rayon, couleur, force)
 export function lumieresCasino(cfg, m, murs, ajouter) {
   const Lu = cfg.casino.lumieres;
-  for (const a of murs?.appliques ?? []) ajouter(a.x, a.y, Lu.applique.rayon, Lu.applique.couleur, Lu.applique.force * (1 + 0.04 * Math.sin(m.temps * 7 + a.x)));
+  for (const a of murs?.appliques ?? []) ajouter(a.x, a.y, Lu.applique.rayon, Lu.applique.couleur, Lu.applique.force);
   const W = m.salle.W;
   const H = m.salle.H;
   const nx = Math.max(1, Math.round(W / Lu.lustre.ecart[0]));

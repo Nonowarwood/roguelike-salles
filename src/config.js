@@ -1788,14 +1788,10 @@ export const CONFIG = {
       plintheHaut: '#3e3546', plinthe: '#2e222f',
       zones: [5, 38, 41, 60],
     },
-    // les appliques : une tous les `ecart` px sur les faces des murs, à
-    // `hauteur` px sous le haut de la face ; `dessin` (une lettre par pixel,
-    // `tons`) ; loin des portes du haut de `loinDesPortes` px
-    appliques: {
-      ecart: 112, hauteur: 11, loinDesPortes: 34,
-      dessin: ['..ggg..', '.gyyyg.', '.gyWyg.', '.gyyyg.', '..ggg..', '...d...', '..dgd..', '...g...', '..ggg..'],
-      tons: { g: '#e6904e', d: '#9e4539', y: '#ffd38a', W: '#fff4d6' },
-    },
+    // les appliques (sans lampe dessinée, juste leur halo) : une tous les
+    // `ecart` px sur les faces des murs, à `hauteur` px sous le haut de la
+    // face, loin des portes du haut de `loinDesPortes` px
+    appliques: { ecart: 112, hauteur: 14, loinDesPortes: 34 },
     // la lumière : tamisée (`ciel`), des nappes chaudes autour des appliques
     // et sous les lustres (en grille, `ecart` px)
     lumieres: {

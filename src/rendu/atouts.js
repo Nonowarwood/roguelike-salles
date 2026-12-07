@@ -3,10 +3,11 @@
 // CONFIG.atouts.liste[ref].carte : 1 à 52 (trèfle, cœur, pique, carreau ; as →
 // roi) ou 'joker'.
 //  - grande(ref) : la carte telle quelle (48 × 64), quand on la regarde de près ;
-//  - carte(ref) : réduite de moitié (24 × 32), posée au sol ;
+//  - carte(ref) : réduite de moitié (24 × 32) en gardant l'encre, posée au
+//    sol et dans le HUD ;
 //  - dos(grand) : le dos, en grand ou réduit ;
-//  - mini(ref) : pour le HUD, le coin de la carte (sa valeur et sa couleur) en
-//    pleine résolution, sur une petite carte blanche (16 × 21).
+//  - mini(ref) : le coin de la carte (sa valeur et sa couleur) en pleine
+//    résolution, sur une petite carte blanche (16 × 21) — plus utilisée.
 
 const L = 48;
 const H = 64;
@@ -34,9 +35,39 @@ export function creerRenduAtouts(cfg, planche) {
     return k;
   }
 
+  // Réduite de moitié en gardant l'encre : de chaque carré de 2 × 2 pixels,
+  // le plus sombre (un pixel sur deux sauterait les chiffres et les figures)
+  function reduire(carte) {
+    const src = decouper(carte, L, H).getContext('2d', { willReadFrequently: true }).getImageData(0, 0, L, H).data;
+    const k = document.createElement('canvas');
+    k.width = L / 2;
+    k.height = H / 2;
+    const g = k.getContext('2d');
+    const im = g.createImageData(L / 2, H / 2);
+    for (let y = 0; y < H / 2; y++)
+      for (let x = 0; x < L / 2; x++) {
+        let best = -1;
+        let lmin = 1e9;
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const o = ((2 * y + dy) * L + 2 * x + dx) * 4;
+          if (src[o + 3] < 128) continue;
+          const l = src[o] * 0.3 + src[o + 1] * 0.55 + src[o + 2] * 0.15;
+          if (l < lmin) {
+            lmin = l;
+            best = o;
+          }
+        }
+        if (best < 0) continue;
+        const d = (y * (L / 2) + x) * 4;
+        for (let c = 0; c < 4; c++) im.data[d + c] = src[best + c];
+      }
+    g.putImageData(im, 0, 0);
+    return k;
+  }
+
   const grande = (ref) => memo(`g${ref}`, () => decouper(carteDe(ref), L, H));
-  const carte = (ref) => memo(`p${ref}`, () => decouper(carteDe(ref), L / 2, H / 2));
-  const dos = (grand) => memo(grand ? 'dosG' : 'dosP', () => decouper('dos', grand ? L : L / 2, grand ? H : H / 2));
+  const carte = (ref) => memo(`p${ref}`, () => reduire(carteDe(ref)));
+  const dos = (grand) => memo(grand ? 'dosG' : 'dosP', () => (grand ? decouper('dos', L, H) : reduire('dos')));
   const mini = (ref) =>
     memo(`m${ref}`, () => {
       const k = document.createElement('canvas');
