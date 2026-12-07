@@ -146,6 +146,22 @@ export function majArme(m, a, j, dt, c) {
   // Chauffe : elle retombe quand on ne tire plus
   a.froid += dt;
   if (Tr.chauffe && a.froid > 0.25) a.chauffe = Math.max(0, a.chauffe - dt / Tr.chauffe.temps);
+  // Surchauffe (arme à énergie) : sans tirer, le chargeur remonte seul ; en
+  // recharge (surchauffée), le canon fume
+  if (Tr.surchauffe) {
+    if (a.recharge > 0) {
+      if (Math.random() < dt * 25) particule(m, { x: a.bouche.x, y: a.bouche.y, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 25, vie: 0.45, couleur: Math.random() < 0.3 ? A.balle?.couleur ?? '#ffffff' : '#c9c2d4', frein: 2 });
+    } else if (a.froid > Tr.surchauffe.delai && a.chargeurs[a.choix] < A.chargeur) {
+      a.regen = (a.regen ?? 0) + dt * Tr.surchauffe.regen;
+      const n = Math.floor(a.regen);
+      a.regen -= n;
+      a.chargeurs[a.choix] = Math.min(A.chargeur, a.chargeurs[a.choix] + n);
+    }
+  }
+  // Calme : le tir suivant sera critique (une étincelle à la bouche le dit)
+  if (Tr.calme && a.froid >= Tr.calme && a.froid - dt < Tr.calme) {
+    for (let i = 0; i < 6; i++) particule(m, { x: a.bouche.x, y: a.bouche.y, vx: Math.cos((i / 6) * 6.28) * 35, vy: Math.sin((i / 6) * 6.28) * 35, vie: 0.22, couleur: i % 2 ? '#ffd23f' : '#ffffff', frein: 5 });
+  }
   if (j.roulade || a.visible < 0.6) {
     a.chargeTir = 0;
     return; // pas de tir arme rangée
@@ -244,6 +260,10 @@ function tirer(m, a, A, j, c, o = {}) {
   const grenade = Tr.grenade && a.compte % Tr.grenade.tous === 0;
   // Charge : dégâts et taille selon le temps gardé
   const kCharge = o.charge != null ? 1 + (Tr.charge.max - 1) * o.charge * o.charge : 1;
+  // Calme : sans tirer depuis un moment, le tir est critique ; rage : plus
+  // fort à chaque cran de vie perdu
+  const calme = !!Tr.calme && !o.suite && a.froid >= Tr.calme;
+  const rage = Tr.rage ? 1 + Tr.rage * Math.max(0, (j.pvMax ?? 0) - (j.pv ?? 0)) : 1;
   // Double mise (atout) : une 2e balle de temps en temps
   const dbl = niveauAtout(m, 'double');
   const double = dbl && !o.suite && Math.random() < m.cfg.atouts.liste.double.chance * dbl;
@@ -257,10 +277,11 @@ function tirer(m, a, A, j, c, o = {}) {
   for (const t of tirs) {
     angle = vise + t.ecart + (Math.random() * 2 - 1) * dispersion;
     let v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
-    const crit = Math.random() < T.crit + (Tr.crit ?? 0) || (t.double && synergie(m, 'quitte'));
-    let degats = Math.max(1, Math.round(A.degats * B.degats * T.degats * kCharge * (crit ? m.cfg.atouts.critique : 1)));
+    const crit = Math.random() < T.crit + (Tr.crit ?? 0) || (t.double && synergie(m, 'quitte')) || calme;
+    let degats = Math.max(1, Math.round(A.degats * B.degats * T.degats * kCharge * rage * (crit ? m.cfg.atouts.critique : 1)));
     if (synergie(m, 'transperce')) degats = Math.round(degats * 1.5);
     const { props, effet } = proprietesBalle(m, a.choix, A, T, { derniere });
+    if (Tr.chargeGuidee && o.charge >= 1) props.chercheuse = Math.max(props.chercheuse ?? 0, Tr.chargeGuidee); // (chargé à fond : guidé)
     let gB = genre;
     let gros = o.charge != null ? 1 + (Tr.charge.taille - 1) * o.charge : null;
     let portee = A.portee;

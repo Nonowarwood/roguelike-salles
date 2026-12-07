@@ -33,6 +33,7 @@ import { changerArme } from './arme.js';
 import { majCarton, ouvrirCarton, majSauts, TAILLES, rayonCarton } from './carton.js';
 import { pourChaque, champ, rangerContexte } from './joueurs.js';
 import { statsArme } from './mallette.js';
+import { calibreVoulu } from './munitions.js';
 
 // Plan de la planque (salle de 480 × 320) : la trappe au centre sous le
 // ventilateur, le stand de tir à gauche (ligne au sol, cibles) ; le mur du
@@ -183,7 +184,7 @@ function stockBoutique(m, numero) {
   if (m.joueurs.some((P) => P.mallette.l < ml || P.mallette.h < mh)) articles.push({ sorte: 'extension', ref: null, prix: B.prix.extension });
   articles.push({ sorte: 'coeurMax', ref: null, prix: B.prix.coeurMax });
   // Munitions (CONFIG.munitions) : une caisse pleine, une demi-caisse
-  articles.push({ sorte: 'munitions', ref: null, prix: B.prix.munitions });
+  articles.push({ sorte: 'munitions', ref: calibreVoulu(m), prix: B.prix.munitions }); // (du calibre qu'il faut : jeu/munitions.js)
   articles.push({ sorte: 'munitionsDemi', ref: null, prix: B.prix.munitionsDemi });
   return articles.map((a) => ({ ...a, vendu: false }));
 }

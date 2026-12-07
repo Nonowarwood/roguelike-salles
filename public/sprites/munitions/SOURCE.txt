@@ -1,0 +1,2 @@
+Boîtes de munitions : « Free guns pixel art » d’Arlantr (https://arlantr.itch.io/), « Free to use any way you want ».
+Recadrées par scripts/extraire-munitions.py (une par calibre : jeu/munitions.js calibreDe ; toutes.png : un lot).

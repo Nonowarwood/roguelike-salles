@@ -967,6 +967,47 @@ export const CONFIG = {
       secousse: 3.8,
       son: 'lourd',
     },
+    // Armes sci-fi (scripts/extraire-scifi.py, d'après un pack de fan art) :
+    // noms et traits à nous (CONFIG.traits), faits pour orienter le jeu. Les
+    // armes à énergie (`reserve: Infinity`) ne manquent jamais de balles mais
+    // surchauffent (trait « surchauffe » : le chargeur est ce qu'il reste
+    // avant la surchauffe, il remonte quand on ne tire plus).
+    { nom: 'Oursin', famille: 'poing', icone: '/sprites/guns/icones/oursin.png', place: [3, 3], rang: 2, image: '/sprites/guns/oursin.png', case: [26, 26], pivot: [7, 17], bouche: [23, 14],
+      reserve: 300, chargeur: 21, recharge: 1.4, cadence: 0.09, maintenu: 0.09, degats: 3, vitesseBalle: 240, portee: 420, dispersion: 0.09, recul: 1, secousse: 0.8,
+      son: 'plasma', balle: { couleur: '#ff6fb5', coeur: '#ffffff', eclat: '#ffc2e2' }, douille: false },
+    { nom: 'Bruleur', famille: 'poing', icone: '/sprites/guns/icones/bruleur.png', place: [2, 2], rang: 1, image: '/sprites/guns/bruleur.png', case: [18, 18], pivot: [7, 10], bouche: [15, 6],
+      reserve: Infinity, chargeur: 10, recharge: 1.6, cadence: 0.16, maintenu: 0.3, degats: 5, vitesseBalle: 260, portee: 440, dispersion: 0.04, recul: 1.5, secousse: 1.2,
+      son: 'plasma', balle: { couleur: '#9dff6a', coeur: '#ffffff', eclat: '#d8ffb8' }, douille: false },
+    { nom: 'Ioniseur', famille: 'pm', icone: '/sprites/guns/icones/ioniseur.png', place: [3, 2], rang: 2, image: '/sprites/guns/ioniseur.png', case: [25, 20], pivot: [11, 10], bouche: [22, 9],
+      reserve: Infinity, chargeur: 30, recharge: 1.8, cadence: 0.1, maintenu: 0.1, degats: 4, vitesseBalle: 300, portee: 480, dispersion: 0.06, recul: 1.4, secousse: 1,
+      son: 'plasma', balle: { couleur: '#5ad1ff', coeur: '#ffffff', eclat: '#c4f0ff' }, douille: false },
+    { nom: 'Rageur', famille: 'pm', icone: '/sprites/guns/icones/rageur.png', place: [3, 2], rang: 3, image: '/sprites/guns/rageur.png', case: [25, 21], pivot: [10, 11], bouche: [22, 9],
+      reserve: Infinity, chargeur: 24, recharge: 1.6, cadence: 0.09, maintenu: 0.09, degats: 4, vitesseBalle: 300, portee: 460, dispersion: 0.07, recul: 1.6, secousse: 1.2,
+      son: 'plasma', balle: { couleur: '#ff5a3a', coeur: '#fff3b0', eclat: '#ffb08a' }, douille: false },
+    { nom: 'Lance-rayon', sniper: true, famille: 'fusil', icone: '/sprites/guns/icones/lance-rayon.png', place: [5, 2], rang: 3, image: '/sprites/guns/lance-rayon.png', case: [49, 22], pivot: [10, 14], bouche: [46, 9],
+      reserve: Infinity, chargeur: 4, recharge: 2.2, cadence: 0.5, maintenu: 0.5, degats: 30, vitesseBalle: 900, portee: 900, dispersion: 0.005, recul: 4, secousse: 3,
+      son: 'plasma', balle: { couleur: '#d36bff', coeur: '#ffffff', eclat: '#f0c4ff' }, douille: false },
+    { nom: 'Carabine toxique', famille: 'fusil', icone: '/sprites/guns/icones/carabine-toxique.png', place: [5, 2], rang: 2, image: '/sprites/guns/carabine-toxique.png', case: [46, 24], pivot: [17, 16], bouche: [43, 10],
+      chargeur: 18, recharge: 1.6, cadence: 0.16, maintenu: 0.24, degats: 7, vitesseBalle: 480, portee: 620, dispersion: 0.02, recul: 2.2, secousse: 1.6,
+      son: 'plasma', balle: { couleur: '#7dff3a', coeur: '#f4ffd8', eclat: '#c8ff8a' }, douille: false },
+    { nom: 'Fusil de bord', famille: 'fusil', icone: '/sprites/guns/icones/fusil-bord.png', place: [4, 2], rang: 1, image: '/sprites/guns/fusil-bord.png', case: [40, 21], pivot: [13, 13], bouche: [37, 6],
+      chargeur: 32, recharge: 1.6, cadence: 0.08, maintenu: 0.08, degats: 4, vitesseBalle: 400, portee: 500, dispersion: 0.07, recul: 1.8, secousse: 1.2 },
+    { nom: 'Patrouille', famille: 'fusil', icone: '/sprites/guns/icones/patrouille.png', place: [4, 2], rang: 2, image: '/sprites/guns/patrouille.png', case: [40, 22], pivot: [13, 14], bouche: [37, 7],
+      chargeur: 32, recharge: 1.5, cadence: 0.25, maintenu: 0.3, degats: 5, vitesseBalle: 440, portee: 560, dispersion: 0.04, recul: 2, secousse: 1.3 },
+    { nom: 'Arroseuse', famille: 'pm', icone: '/sprites/guns/icones/arroseuse.png', place: [3, 2], rang: 1, image: '/sprites/guns/arroseuse.png', case: [27, 19], pivot: [11, 11], bouche: [24, 6],
+      chargeur: 48, recharge: 1.5, cadence: 0.06, maintenu: 0.06, degats: 3, vitesseBalle: 360, portee: 400, dispersion: 0.12, recul: 1.4, secousse: 0.9 },
+    { nom: 'Sang-froid', famille: 'poing', icone: '/sprites/guns/icones/sang-froid.png', place: [2, 2], rang: 2, image: '/sprites/guns/sang-froid.png', case: [19, 19], pivot: [5, 11], bouche: [16, 6],
+      chargeur: 8, recharge: 1.2, cadence: 0.22, maintenu: 0.32, degats: 10, vitesseBalle: 420, portee: 560, dispersion: 0.02, recul: 3.5, secousse: 2.8, son: 'lourd' },
+    { nom: 'Carambole', famille: 'poing', icone: '/sprites/guns/icones/carambole.png', place: [2, 2], rang: 2, image: '/sprites/guns/carambole.png', case: [18, 17], pivot: [6, 9], bouche: [15, 4],
+      chargeur: 8, recharge: 1.2, cadence: 0.2, maintenu: 0.3, degats: 7, vitesseBalle: 380, portee: 520, dispersion: 0.03, recul: 2.8, secousse: 2 },
+    { nom: 'Designateur', famille: 'fusil', icone: '/sprites/guns/icones/designateur.png', place: [5, 2], rang: 2, image: '/sprites/guns/designateur.png', case: [47, 23], pivot: [15, 15], bouche: [44, 8],
+      chargeur: 15, recharge: 1.6, cadence: 0.2, maintenu: 0.32, degats: 12, vitesseBalle: 560, portee: 760, dispersion: 0.012, recul: 3, secousse: 2.2 },
+    { nom: 'Boomerang', sniper: true, famille: 'fusil', icone: '/sprites/guns/icones/boomerang.png', place: [6, 2], rang: 3, image: '/sprites/guns/boomerang.png', case: [58, 23], pivot: [15, 15], bouche: [55, 10],
+      reserve: 30, chargeur: 4, recharge: 2.3, cadence: 0.6, maintenu: 0.6, degats: 34, vitesseBalle: 640, portee: 480, dispersion: 0.006, recul: 5, secousse: 3.6, son: 'lourd' },
+    { nom: 'Aimant', famille: 'fusil', icone: '/sprites/guns/icones/aimant.png', place: [5, 2], rang: 2, image: '/sprites/guns/aimant.png', case: [48, 20], pivot: [13, 12], bouche: [45, 6],
+      chargeur: 6, recharge: 1.9, cadence: 0.7, maintenu: 0.7, degats: 4, plombs: 6, vitesseBalle: 320, portee: 220, dispersion: 0.24, recul: 4.5, secousse: 3, son: 'chevrotine' },
+    { nom: 'Lance-roquettes', calibre: 'roquette', famille: 'fusil', icone: '/sprites/guns/icones/roquettes.png', place: [6, 3], rang: 3, image: '/sprites/guns/roquettes.png', case: [59, 25], pivot: [28, 16], bouche: [56, 8],
+      reserve: 8, chargeur: 2, recharge: 2.6, cadence: 0.8, maintenu: 0.8, degats: 20, vitesseBalle: 260, portee: 600, dispersion: 0.01, recul: 7, secousse: 5, son: 'lourd' },
   ],
 
   // Munitions limitées (jeu/munitions.js) : chaque arme trouvée a une réserve
@@ -975,9 +1016,8 @@ export const CONFIG = {
   // `budget` / (dégâts × plombs) balles (au moins `min` chargeurs), × `parRang`
   // par rang au-dessus du 1er ; `reserve` dans une arme la fixe à la main.
   // À sec, l'arme passe à la suivante qui a des balles.
-  // Caisses (au sol, ramassées en passant dessus) : `pleine` remplit l'arme
-  // en main (l'arme de départ en main : celle qui en a le plus besoin),
-  // `demi` rend `part` de leur réserve à toutes les armes de la mallette.
+  // Caisses (au sol, ramassées en passant dessus) : `pleine` remplit les
+  // armes de son calibre (cf. plus bas), `demi` rend `part` de leur réserve à toutes les armes de la mallette.
   // Une salle de combat vidée en lâche une avec `chance` (+`manque` par salle
   // vidée sans caisse depuis la dernière ; `demi` : part des caisses qui
   // sont des demi-caisses) ; boss, mini-boss et défi : une pleine à coup sûr.
@@ -990,6 +1030,13 @@ export const CONFIG = {
     demiPart: 0.6,
     demi: { part: 0.4 },
     couleur: '#f4d58d',
+    // Les boîtes (scripts/extraire-munitions.py, public/sprites/munitions/) :
+    // une par calibre (jeu/munitions.js calibreDe ; `calibre` dans une arme
+    // le fixe à la main). Une caisse pleine est d'un calibre, choisi quand
+    // elle tombe ou entre en boutique (celui de l'arme en main si elle en
+    // manque, sinon de celle qui en manque le plus) : elle remplit les armes
+    // de ce calibre. La demi-caisse : un lot de boîtes (`toutes`).
+    noms: { poing: 'BALLES DE POING', pm: 'BALLES DE PM', fusil: 'BALLES DE FUSIL', gros: 'GROS CALIBRE', chevrotine: 'CARTOUCHES', plasma: 'CELLULES A PLASMA', roquette: 'ROQUETTES' },
   },
 
   // Les traits des armes (jeu/effets-tir.js) : ce qui rend chacune unique,
@@ -1006,14 +1053,28 @@ export const CONFIG = {
   //  - onde { amp, freq } : elle ondule ; rebondEnnemi (n) : elle repart
   //    vers l'ennemi le plus proche après un coup ;
   //  - colle { delai, rayon, part } : elle se plante dans l'ennemi et explose ;
-  //  - marque { duree, bonus } : l'ennemi touché prend `bonus` de dégâts en plus.
+  //  - marque { duree, bonus } : l'ennemi touché prend `bonus` de dégâts en plus ;
+  //  - cristaux { n, duree, rayon, part } : chaque balle laisse un cristal
+  //    dans l'ennemi (ils s'éteignent `duree` s après le dernier) ; au n-ième,
+  //    ils explosent (× les dégâts de la balle) ;
+  //  - poison { duree, part, rayon } : comme le feu, et à la mort de
+  //    l'ennemi il passe à ceux à moins de `rayon` px ;
+  //  - festin (n) : un ennemi abattu remet n balles dans le chargeur ;
+  //  - rebondForce (×) : les dégâts à chaque ricochet sur un mur ;
+  //  - boomerang : au bout de sa portée (ou contre un mur), elle revient
+  //    une fois et peut retoucher les mêmes ennemis ;
+  //  - repousse négatif : attire l'ennemi vers le tireur.
   // Effets de l'arme : rafale { n, ecart (s) } ; chauffe { depart (× délai
   // au début), temps (s pour être à fond) } ; roulette (chaque balle : un
   // effet de `ROULETTE` au hasard) ; charge { duree, max (× dégâts à fond),
   // taille } : on garde le clic, on relâche ; jumelle (px entre 2 balles
   // parallèles, pour une seule de chargeur) ; grenade { tous, rayon, part } :
   // une balle sur `tous` est une grenade ; economie (chance qu'un tir ne
-  // coûte rien).
+  // coûte rien) ; surchauffe { regen (balles/s), delai (s) } : sans tirer
+  // depuis `delai` s, le chargeur remonte seul (arme à énergie, à vide :
+  // elle refroidit le temps de sa recharge) ; chargeGuidee (rad/s) : le tir
+  // chargé à fond est guidé ; rage (part) : dégâts + `rage` par cran de vie
+  // perdu ; calme (s) : sans tirer depuis ce temps, le tir est critique.
   traits: {
     Pistolet: { texte: 'FIDELE : JAMAIS A SEC' },
     'Colt M1911': { texte: 'STOPPEUR : REPOUSSE FORT', repousse: 3.5 },
@@ -1050,6 +1111,22 @@ export const CONFIG = {
     'KS-23': { texte: 'PLOMBS EXPLOSIFS', explose: { rayon: 14, part: 0.6 } },
     'Trench gun': { texte: 'SOUFFLE DE DRAGON : FEU', feu: { duree: 2, part: 0.5 } },
     'Barrett .50': { texte: 'TRAVERSE ET EXPLOSE', perce: 3, explose: { rayon: 30, part: 0.5 } },
+    // Armes sci-fi
+    Oursin: { texte: 'CRISTAUX : 7 PLANTES, ILS EXPLOSENT', chercheuse: 4, cristaux: { n: 7, duree: 2.5, rayon: 30, part: 6 } },
+    Bruleur: { texte: 'SURCHAUFFE · CHARGE GUIDEE', surchauffe: { regen: 4, delai: 0.4 }, charge: { duree: 0.8, max: 3.5, taille: 2.4 }, chargeGuidee: 7 },
+    Ioniseur: { texte: 'IONS : RALENTIT · SURCHAUFFE', froid: true, surchauffe: { regen: 10, delai: 0.35 } },
+    Rageur: { texte: 'RAGE : +40 % PAR CRAN PERDU', rage: 0.4, surchauffe: { regen: 9, delai: 0.35 } },
+    'Lance-rayon': { texte: 'RAYON : TRAVERSE TOUT · SURCHAUFFE', perce: 99, surchauffe: { regen: 1.2, delai: 0.8 } },
+    'Carabine toxique': { texte: 'POISON QUI SE TRANSMET A LA MORT', poison: { duree: 4, part: 0.45, rayon: 48 } },
+    'Fusil de bord': { texte: 'FESTIN : UN ENNEMI ABATTU REND 5 BALLES', festin: 5 },
+    Patrouille: { texte: 'RAFALE DE 4 QUI MARQUE', rafale: { n: 4, ecart: 0.05 }, marque: { duree: 3, bonus: 0.25 } },
+    Arroseuse: { texte: 'CHAUFFE · 1 TIR SUR 4 GRATUIT', chauffe: { depart: 2, temps: 1.2 }, economie: 0.25 },
+    'Sang-froid': { texte: 'CALME 0,7 S : TIR CRITIQUE', calme: 0.7 },
+    Carambole: { texte: 'RICOCHE 3 FOIS · +30 % PAR BANDE', rebonds: 3, rebondForce: 1.3 },
+    Designateur: { texte: 'MARQUE +35 % · TRAVERSE 1', marque: { duree: 4, bonus: 0.35 }, perce: 1 },
+    Boomerang: { texte: 'BOOMERANG : REVIENT ET TRAVERSE', perce: 3, boomerang: true },
+    Aimant: { texte: 'AIMANT : ATTIRE LES ENNEMIS', repousse: -1 },
+    'Lance-roquettes': { texte: 'ROQUETTES GUIDEES', chercheuse: 2.2, explose: { rayon: 46, part: 1.5 } },
   },
 
   // Synergies (jeu/synergies.js) : deux choses précises ensemble débloquent un

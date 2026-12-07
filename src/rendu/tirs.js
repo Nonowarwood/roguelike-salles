@@ -105,10 +105,11 @@ const BALLES = {
     R: 5,
     images: 2,
     contour: '#0b3a52',
-    forme: (P, k) => (u, v) => {
+    // (T : la teinte de l'arme, { coeur, couleur, bord } ; sans : cyan)
+    forme: (P, k, T = PLASMA) => (u, v) => {
       const d = Math.hypot(u * 0.85, v);
       const rr = k ? 2.8 : 3.4;
-      return d > rr ? null : d < 1.3 ? '#ffffff' : d < rr - 1 ? '#7fe9ff' : '#2fa8d8';
+      return d > rr ? null : d < 1.3 ? T.coeur : d < rr - 1 ? T.couleur : T.bord;
     },
   },
   mousse: {
@@ -123,6 +124,22 @@ const BALLES = {
     },
   },
 };
+// Le plasma teinté par l'arme (CONFIG.armes : balle { couleur, coeur, eclat }) :
+// le bord est la couleur assombrie, le contour encore plus
+const PLASMA = { coeur: '#ffffff', couleur: '#7fe9ff', bord: '#2fa8d8', eclat: '#bff6ff', contour: '#0b3a52' };
+function assombrir(c, k) {
+  const n = parseInt(c.slice(1), 16);
+  const f = (v) => Math.round(v * k).toString(16).padStart(2, '0');
+  return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
+const teintes = new Map();
+function teintePlasma(t) {
+  if (!t || t.couleur === PLASMA.couleur) return PLASMA;
+  let T = teintes.get(t.couleur);
+  if (!T) teintes.set(t.couleur, (T = { coeur: t.coeur ?? '#ffffff', couleur: t.couleur, bord: assombrir(t.couleur, 0.62), eclat: t.eclat ?? t.couleur, contour: assombrir(t.couleur, 0.22) }));
+  return T;
+}
+
 // Traînées : longueur, largeur, couleurs de la balle vers la queue, opacité
 const TRAINEES = {
   pistolet: { l: 6, larg: 1, c: ['#fff3b0', '#ffc533', '#ff9a2e', '#c96a1e'], a: 0.9 },
@@ -196,10 +213,11 @@ export function creerRenduTirs(cfg, img = {}) {
     return c;
   };
 
-  function spriteBalle(genre, a, crit, k = 0) {
+  function spriteBalle(genre, a, crit, k = 0, teinte = null) {
     const B = BALLES[genre] ?? BALLES.pistolet;
     const i = indice(a);
-    return garde(`b|${genre}|${i}|${crit ? 1 : 0}|${k}`, () => tourner(B.R, i * PAS, B.forme(crit ? CRIT : LAITON, k), crit ? '#ffe066' : (B.contour ?? NOIR)));
+    const T = genre === 'plasma' ? teintePlasma(teinte) : null; // (plasma : la couleur de l'arme)
+    return garde(`b|${genre}|${i}|${crit ? 1 : 0}|${k}|${T?.couleur ?? ''}`, () => tourner(B.R, i * PAS, B.forme(crit ? CRIT : LAITON, k, T ?? undefined), crit ? '#ffe066' : (T?.contour ?? B.contour ?? NOIR)));
   }
 
   // Une balle du héros : son ombre (8 px plus bas, où elle touche les murs),
@@ -229,7 +247,11 @@ export function creerRenduTirs(cfg, img = {}) {
     g.globalAlpha = 0.22;
     g.fillStyle = '#0a070d';
     g.fillRect(x - 1, y + 8, 3, 1);
-    const T = TRAINEES[genre] ?? TRAINEES.pistolet;
+    let T = TRAINEES[genre] ?? TRAINEES.pistolet;
+    if (genre === 'plasma' && b.teinte) {
+      const P = teintePlasma(b.teinte);
+      T = { ...T, c: [P.coeur, P.eclat, P.couleur, P.bord] };
+    }
     const L = Math.min(T.l, Math.floor(b.parcouru ?? T.l));
     const debut = genre === 'lourd' || genre === 'fusil' ? 3 : 2;
     for (let k = debut; k < L + debut; k++) {
@@ -249,7 +271,7 @@ export function creerRenduTirs(cfg, img = {}) {
     }
     g.globalAlpha = 1;
     const B = BALLES[genre] ?? BALLES.pistolet;
-    const im = spriteBalle(genre, b.angle ?? Math.atan2(b.vy, b.vx), b.crit, B.images ? Math.floor(temps * 16) % B.images : 0);
+    const im = spriteBalle(genre, b.angle ?? Math.atan2(b.vy, b.vx), b.crit, B.images ? Math.floor(temps * 16) % B.images : 0, b.teinte);
     // (balle chargée : deux fois plus grosse, en pixels doublés)
     const k = b.gros >= 1.5 ? 2 : 1;
     const o = (im.width / 2) * k;

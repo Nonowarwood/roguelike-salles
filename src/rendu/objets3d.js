@@ -154,23 +154,6 @@ function billet() {
   return { faces, texture: tex };
 }
 
-// ---- Caisse de munitions (jeu/munitions.js) : une boîte olive (14 × 8 px,
-// 7 de profondeur), sa bande jaune, et des balles de laiton debout dessus
-// (pointe de cuivre) ; la demi-caisse est plus basse, avec deux balles ----
-function caisseMunitions(demi) {
-  const { face, fin } = atelier();
-  const M = { corps: '#4b5a2f', cote: '#2c351b', dessus: '#6d7f45', bande: '#f4d58d', laiton: '#ffc533', laitonC: '#c99526', pointe: '#c96a1e' };
-  const [l, h, e] = demi ? [5.5, 5, 3] : [7, 7, 3.5];
-  pave(face, [-l, 0, -e], [l, h, e], [M.dessus, M.cote, M.corps]);
-  face([[-l, h * 0.5, e + 0.05], [l, h * 0.5, e + 0.05], [l, h * 0.5 + 1.4, e + 0.05], [-l, h * 0.5 + 1.4, e + 0.05]], M.bande);
-  const xs = demi ? [-2.2, 2.2] : [-4.5, -1.5, 1.5, 4.5];
-  for (const x of xs) {
-    pave(face, [x - 0.9, h, -0.9], [x + 0.9, h + 3.6, 0.9], [M.laiton, M.laitonC, M.laiton]);
-    pave(face, [x - 0.6, h + 3.6, -0.6], [x + 0.6, h + 4.8, 0.6], [M.pointe, M.pointe]);
-  }
-  return fin([(2 * l) / B, (h + 4.8) / B, (2 * e) / B]);
-}
-
 export function creerObjets3D() {
   const C = coeur(0.84);
   const CV = coeur(0.84, VERT);
@@ -188,10 +171,6 @@ export function creerObjets3D() {
   const mBillet = creerModele3D(Bi.texture);
   const mCouteau = creerModele3D(K.texture);
   const mCasse = creerModele3D(KC.texture);
-  const Mu = caisseMunitions(false);
-  const MuD = caisseMunitions(true);
-  const mMun = creerModele3D(Mu.texture);
-  const mMunD = creerModele3D(MuD.texture);
   return {
     coeur: (pose) => rouge.image(C.faces, 'coeur', pose),
     coeurVert: (pose) => vert.image(CV.faces, 'coeurVert', pose),
@@ -199,7 +178,6 @@ export function creerObjets3D() {
     de: (pose) => mDe.image(D.faces, 'de', pose),
     extension: (pose) => mExt.image(E.faces, 'extension', pose),
     billet: (pose) => mBillet.image(Bi.faces, 'billet', { contour: true, ...pose }),
-    munitions: (pose, demi = false) => (demi ? mMunD.image(MuD.faces, 'munitionsDemi', pose) : mMun.image(Mu.faces, 'munitions', pose)),
     couteau: (pose, casse = false) => (casse ? mCasse.image(KC.faces, 'couteauCasse', pose) : mCouteau.image(K.faces, 'couteau', pose)),
   };
 }

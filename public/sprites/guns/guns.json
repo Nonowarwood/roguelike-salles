@@ -508,5 +508,230 @@
    10
   ],
   "animation": 0
+ },
+ "oursin": {
+  "case": [
+   26,
+   26
+  ],
+  "pivot": [
+   7,
+   17
+  ],
+  "bouche": [
+   23,
+   14
+  ],
+  "animation": 0
+ },
+ "bruleur": {
+  "case": [
+   18,
+   18
+  ],
+  "pivot": [
+   7,
+   10
+  ],
+  "bouche": [
+   15,
+   6
+  ],
+  "animation": 0
+ },
+ "ioniseur": {
+  "case": [
+   25,
+   20
+  ],
+  "pivot": [
+   11,
+   10
+  ],
+  "bouche": [
+   22,
+   9
+  ],
+  "animation": 0
+ },
+ "rageur": {
+  "case": [
+   25,
+   21
+  ],
+  "pivot": [
+   10,
+   11
+  ],
+  "bouche": [
+   22,
+   9
+  ],
+  "animation": 0
+ },
+ "lance-rayon": {
+  "case": [
+   49,
+   22
+  ],
+  "pivot": [
+   10,
+   14
+  ],
+  "bouche": [
+   46,
+   9
+  ],
+  "animation": 0
+ },
+ "carabine-toxique": {
+  "case": [
+   46,
+   24
+  ],
+  "pivot": [
+   17,
+   16
+  ],
+  "bouche": [
+   43,
+   10
+  ],
+  "animation": 0
+ },
+ "fusil-bord": {
+  "case": [
+   40,
+   21
+  ],
+  "pivot": [
+   13,
+   13
+  ],
+  "bouche": [
+   37,
+   6
+  ],
+  "animation": 0
+ },
+ "patrouille": {
+  "case": [
+   40,
+   22
+  ],
+  "pivot": [
+   13,
+   14
+  ],
+  "bouche": [
+   37,
+   7
+  ],
+  "animation": 0
+ },
+ "arroseuse": {
+  "case": [
+   27,
+   19
+  ],
+  "pivot": [
+   11,
+   11
+  ],
+  "bouche": [
+   24,
+   6
+  ],
+  "animation": 0
+ },
+ "sang-froid": {
+  "case": [
+   19,
+   19
+  ],
+  "pivot": [
+   5,
+   11
+  ],
+  "bouche": [
+   16,
+   6
+  ],
+  "animation": 0
+ },
+ "carambole": {
+  "case": [
+   18,
+   17
+  ],
+  "pivot": [
+   6,
+   9
+  ],
+  "bouche": [
+   15,
+   4
+  ],
+  "animation": 0
+ },
+ "designateur": {
+  "case": [
+   47,
+   23
+  ],
+  "pivot": [
+   15,
+   15
+  ],
+  "bouche": [
+   44,
+   8
+  ],
+  "animation": 0
+ },
+ "boomerang": {
+  "case": [
+   58,
+   23
+  ],
+  "pivot": [
+   15,
+   15
+  ],
+  "bouche": [
+   55,
+   10
+  ],
+  "animation": 0
+ },
+ "aimant": {
+  "case": [
+   48,
+   20
+  ],
+  "pivot": [
+   13,
+   12
+  ],
+  "bouche": [
+   45,
+   6
+  ],
+  "animation": 0
+ },
+ "roquettes": {
+  "case": [
+   59,
+   25
+  ],
+  "pivot": [
+   28,
+   16
+  ],
+  "bouche": [
+   56,
+   8
+  ],
+  "animation": 0
  }
 }

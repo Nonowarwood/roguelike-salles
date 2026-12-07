@@ -46,7 +46,7 @@ import { amenagerRuine, amenagerPause } from './ruine.js';
 import { pourChaque, champ } from './joueurs.js';
 import { poserChoix, bonusCouleur, mainEquipe } from './atouts.js';
 import { poserCouvertures } from './couverture.js';
-import { ramasserMunitions, poserCaisse, tirerCaisse } from './munitions.js';
+import { ramasserMunitions, poserCaisse, tirerCaisse, calibreVoulu } from './munitions.js';
 import { zoneDe } from './zones.js';
 
 export { PORTE } from './forme.js';
@@ -516,7 +516,7 @@ function majDefi(m, dt) {
   const C = D.carton;
   const [x, y] = placeAuMilieu(m);
   const argent = { sorte: 'argent', valeur: D.argent + (n0 - 1) * D.argentParEtage, billets: D.billets };
-  (d.meubles ??= []).push(cartonDuCiel(m.cfg, x, y, [argent, objet('munitions', 0, 0)], { modele: C.modele, echelle: C.echelle, pv: C.pv, chute: C.chute, tirSeul: true }));
+  (d.meubles ??= []).push(cartonDuCiel(m.cfg, x, y, [argent, objet('munitions', 0, 0, calibreVoulu(m))], { modele: C.modele, echelle: C.echelle, pv: C.pv, chute: C.chute, tirSeul: true }));
   pourChaque(m, (P) => nombre(m, P.joueur.x, P.joueur.y - 34, 'SURVÉCU !', '#ffb347'));
   d.videe = true;
   S.chrono = null;
@@ -823,7 +823,7 @@ export function majSalle(m, dt) {
           const a = tirerArme(m);
           const o = a >= 0 ? objet('arme', 0, 0, a) : objet('soin', 0, 0, soinAuHasard(m.cfg));
           const [x, y] = placeAuMilieu(m);
-          (d.meubles ??= []).push(cartonDuCiel(m.cfg, x, y, [o, objet('munitions', 0, 0)]));
+          (d.meubles ??= []).push(cartonDuCiel(m.cfg, x, y, [o, objet('munitions', 0, 0, calibreVoulu(m))]));
           poserChoix(m, ...placeChoix(m, x, y));
         }
         // La salle qui garde la clé du coffre la lâche

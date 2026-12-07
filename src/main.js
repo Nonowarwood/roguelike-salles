@@ -238,6 +238,8 @@ async function demarrer() {
   // Cartons en 3D (scripts/extraire-cartons.py) : modèles et texture
   img.cartons = { texture: await charger('/sprites/cartons/texture.png'), donnees: await chargerJson('/sprites/cartons/cartons.json') };
   img.cle = await charger('/sprites/cles/acier.png'); // (pack « Key Items 16x16 », itch.io)
+  // Boîtes de munitions, une par calibre (scripts/extraire-munitions.py ; `toutes` : la demi-caisse)
+  img.munitions = Object.fromEntries(await Promise.all([...Object.keys(CONFIG.munitions.noms), 'toutes'].map(async (c) => [c, await charger(`/sprites/munitions/${c}.png`)])));
   // Bureau de la planque (scripts/extraire-bureau.py) : meubles, murs, dalles
   {
     const D = CONFIG.planque.bureau;

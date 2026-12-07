@@ -35,7 +35,7 @@ import { creerRenduPlanque } from './planque.js';
 import { creerRenduAtouts } from './atouts.js';
 import { creerRenduBureau } from './bureau.js';
 import { contexte, champ } from '../jeu/joueurs.js';
-import { reserve, aSec } from '../jeu/munitions.js';
+import { reserve, aSec, calibreCaisse } from '../jeu/munitions.js';
 import { traitArme } from '../jeu/effets-tir.js';
 
 // Petit dessin en pixels à partir de lignes de caractères ('.' = vide).
@@ -1951,6 +1951,13 @@ export function creerRendu(toile, cfg, img) {
     ctx.globalAlpha = 1;
   }
 
+  // Boîte de munitions (pack « Free guns pixel art ») : l'image du calibre
+  // de la caisse (jeu/munitions.js calibreCaisse), posée comme un objet 3D
+  function boiteMunitions(m, o) {
+    const im = img.munitions[calibreCaisse(m, o)] ?? img.munitions.toutes;
+    return { image: im, ox: Math.round(im.width / 2), oy: im.height };
+  }
+
   function dessinerObjet3D(m, o) {
     const z = 5 + Math.round(Math.sin(o.t * 3) * 2 + (o.haut ?? 0));
     const balance = Math.round(Math.sin(o.t * 1.8) * 10) * 0.05; // (les cœurs se balancent, de face)
@@ -1962,7 +1969,7 @@ export function creerRendu(toile, cfg, img) {
           : o.sorte === 'jauge'
             ? objets3d.de({ lacet: 0.6 + balance * 0.5 })
             : o.sorte === 'munitions' || o.sorte === 'munitionsDemi'
-              ? objets3d.munitions({ lacet: 0.5 + balance * 0.6 }, o.sorte === 'munitionsDemi')
+              ? boiteMunitions(m, o)
               : objets3d.extension({ lacet: Math.round(Math.sin(o.t * 1.4) * 10) * 0.05 });
     const l = Math.max(6, R.image.width - 6);
     ctx.globalAlpha = 0.4;

@@ -9,7 +9,7 @@
 //  - majEffets : à chaque image, les brûlures, les marques, les jetons
 //    gardes (atout « orbite ») et le tapis de feu (atout « tapis »).
 
-import { particule, nouvelId, impact } from './particules.js';
+import { particule, nouvelId, impact, nombre } from './particules.js';
 import { toucherEnnemi, exploser, ennemiTouchable, gabarit } from './ennemis.js';
 import { niveauAtout } from './atouts.js';
 import { synergie } from './synergies.js';
@@ -40,6 +40,9 @@ export const COULEURS_EFFETS = {
   perce: ['#b48ee0', '#ffffff'],
   colle: ['#3a7bff', '#9cc4ff'],
   fantome: ['#b8aec4', '#ffffff'],
+  cristaux: ['#ff6fb5', '#ffc2e2', '#ffffff'],
+  poison: ['#7dff3a', '#3fae2a', '#e4ffc8'],
+  boomerang: ['#ffffff', '#c4f0ff'],
 };
 
 // Ce que porte une balle tirée avec l'arme `ref` (A : ses stats, T : les
@@ -62,7 +65,8 @@ export function proprietesBalle(m, ref, A, T, o = {}) {
     if (E.perce) p.perce += E.perce;
     if (E.froid) p.froid = true;
   }
-  for (const k of ['explose', 'eclate', 'feu', 'chaine', 'repousse', 'distance', 'onde', 'rebondEnnemi', 'colle', 'marque']) if (R[k] != null) p[k] = R[k];
+  for (const k of ['explose', 'eclate', 'feu', 'chaine', 'repousse', 'distance', 'onde', 'rebondEnnemi', 'colle', 'marque', 'cristaux', 'poison', 'festin', 'boomerang', 'rebondForce']) if (R[k] != null) p[k] = R[k];
+  if (p.festin) p.arme = ref; // (festin : le chargeur à remplir)
   // Guidage : celui de l'arme, plus l'atout « as dans la manche »
   const ch = niveauAtout(m, 'chercheuse');
   const force = (R.chercheuse ?? 0) + (ch ? m.cfg.atouts.liste.chercheuse.force[Math.min(ch, 2) - 1] : 0);
@@ -85,7 +89,7 @@ export function proprietesBalle(m, ref, A, T, o = {}) {
   if (synergie(m, 'transperce')) p.perce = 99;
   if (o.derniere && synergie(m, 'dernierMot')) p.explose = { rayon: 34, part: 2 };
   if (synergie(m, 'tempete') && p.chaine) p.chaineFroid = true;
-  if (!effet) effet = p.explose ? 'explose' : p.feu ? 'feu' : p.chaine ? 'chaine' : p.colle ? 'colle' : p.froid ? 'froid' : p.chercheuse ? 'chercheuse' : p.fantome ? 'fantome' : null;
+  if (!effet) effet = p.explose ? 'explose' : p.feu ? 'feu' : p.poison ? 'poison' : p.cristaux ? 'cristaux' : p.chaine ? 'chaine' : p.colle ? 'colle' : p.froid ? 'froid' : p.boomerang ? 'boomerang' : p.chercheuse ? 'chercheuse' : p.fantome ? 'fantome' : null;
   return { props: p, effet };
 }
 
@@ -212,6 +216,17 @@ export function apresCoup(m, b, e, degats, passe) {
   }
   if (b.marque) e.marque = { t: b.marque.duree, bonus: b.marque.bonus };
   if (b.feu && e.pv > 0) enflammer(e, Math.max(1, degats * b.feu.part), b.feu.duree);
+  if (b.poison && e.pv > 0) empoisonner(e, Math.max(1, degats * b.poison.part), b.poison.duree, b.poison.rayon);
+  if (b.cristaux) cristal(m, b, e, ex, ey);
+  // Festin : un ennemi abattu remet des balles dans le chargeur du tireur
+  if (b.festin && e.pv <= 0 && !e.festin) {
+    e.festin = true;
+    pourChaque(m, (P) => {
+      if ((P.id !== b.tireur && m.joueurs.length > 1) || !m.arme) return;
+      m.arme.chargeurs[b.arme] = (m.arme.chargeurs[b.arme] ?? 0) + b.festin; // (arme.js le ramène au chargeur plein)
+      nombre(m, m.joueur.x, m.joueur.y - 30, `+${b.festin}`, '#7dff8a');
+    });
+  }
   if (b.chaine) arc(m, e, b.chaine, degats, !!b.chaineFroid);
   if (b.eclate) eclats(m, b, ex, ey, b.eclate, [e.id]);
   if (b.colle) {
@@ -240,6 +255,28 @@ export function apresCoup(m, b, e, degats, passe) {
   return false;
 }
 
+// Empoisonne l'ennemi `e` (comme enflammer ; `rayon` : il passe aux voisins à sa mort)
+export function empoisonner(e, dps, duree, rayon) {
+  if (e.b) duree *= 0.6; // (un boss)
+  if (!e.poison || e.poison.dps * e.poison.t < dps * duree) e.poison = { dps, t: duree, duree, rayon, tic: e.poison?.tic ?? 0.3 };
+}
+
+// Cristaux : un de plus dans l'ennemi ; au n-ième, ils explosent tous
+function cristal(m, b, e, x, y) {
+  const C = b.cristaux;
+  const n = (e.cristaux?.n ?? 0) + 1;
+  if (n < C.n) {
+    e.cristaux = { n, t: C.duree };
+    return;
+  }
+  e.cristaux = null;
+  exploser(m, x, y, C.rayon, Math.max(1, Math.round(b.base0 * C.part)), false, { petit: C.rayon < 25 });
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    particule(m, { x, y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 90, vie: 0.35, couleur: COULEURS_EFFETS.cristaux[i % 3], frein: 5 });
+  }
+}
+
 // Éclats en étoile depuis (x, y)
 function eclats(m, b, x, y, E, sauf) {
   const a0 = Math.random() * Math.PI * 2;
@@ -253,6 +290,21 @@ function eclats(m, b, x, y, E, sauf) {
 // La balle finit contre un mur ou au bout de sa portée. Rend true si elle
 // reste (une ventouse se plante dans le mur).
 export function finEffets(m, b) {
+  // Boomerang : elle revient une fois, et peut retoucher les mêmes ennemis
+  if (b.boomerang && !b.revenu) {
+    b.revenu = true;
+    b.x -= Math.cos(b.angle) * 6;
+    b.y -= Math.sin(b.angle) * 6;
+    b.vx = -b.vx;
+    b.vy = -b.vy;
+    b.angle = Math.atan2(b.vy, b.vx);
+    if (b.dir) b.dir = [Math.cos(b.angle), Math.sin(b.angle)];
+    b.parcouru = 0;
+    b.touches = [];
+    b.fini = false;
+    for (let i = 0; i < 6; i++) particule(m, { x: b.x, y: b.y, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vie: 0.25, couleur: COULEURS_EFFETS.boomerang[i % 2], frein: 5 });
+    return true;
+  }
   if (b.colle && !b.plantee) {
     b.plantee = { id: null, ox: 0, oy: 0, t: b.colle.delai };
     b.base = b.degats;
@@ -266,6 +318,7 @@ export function finEffets(m, b) {
 
 // Billard (synergie) : après un rebond, la balle traverse et frappe plus fort
 export function apresRebond(m, b) {
+  if (b.rebondForce) b.degats = Math.round(b.degats * b.rebondForce); // (trait « rebondForce »)
   if (!synergie(m, 'billard')) return;
   b.perce = Math.max(b.perce ?? 0, 1);
   b.degats = Math.round(b.degats * 1.25);
@@ -297,8 +350,47 @@ export function majEffets(m, dt) {
     }
     if (e.feu.t <= 0) e.feu = null;
   }
+  majPoisonCristaux(m, dt);
   majJetons(m, dt);
   majTapis(m, dt);
+}
+
+// Poison (il passe aux voisins à la mort) et cristaux plantés (ils s'éteignent)
+function majPoisonCristaux(m, dt) {
+  for (const e of m.ennemis) {
+    if (e.cristaux) {
+      if ((e.cristaux.t -= dt) <= 0 || e.etat === 'meurt') e.cristaux = null;
+      else if (Math.random() < dt * (4 + 3 * e.cristaux.n)) {
+        const C = gabarit(m.cfg, e).corps;
+        particule(m, { x: e.x + (Math.random() - 0.5) * C[2] * 0.7, y: e.y + C[1] * (0.2 + Math.random() * 0.6), vx: 0, vy: -12, vie: 0.2, couleur: COULEURS_EFFETS.cristaux[Math.floor(Math.random() * 3)], frein: 1 });
+      }
+    }
+    const P = e.poison;
+    if (!P) continue;
+    if (e.etat === 'meurt') {
+      if (!e.poisonPasse) {
+        e.poisonPasse = true;
+        for (const c of m.ennemis) {
+          if (c === e || !ennemiTouchable(c) || Math.hypot(c.x - e.x, c.y - e.y) > P.rayon) continue;
+          empoisonner(c, P.dps, P.duree, P.rayon);
+          eclairEntre(m, e.x, e.y, c.x, c.y, ['#7dff3a', '#3fae2a']);
+        }
+      }
+      continue;
+    }
+    if (!ennemiTouchable(e)) continue;
+    P.t -= dt;
+    P.tic -= dt;
+    if (Math.random() < dt * 10) {
+      const C = gabarit(m.cfg, e).corps;
+      particule(m, { x: e.x + (Math.random() - 0.5) * C[2] * 0.8, y: e.y + C[1] * Math.random() * 0.8, vx: (Math.random() - 0.5) * 8, vy: -15 - Math.random() * 15, vie: 0.4, couleur: COULEURS_EFFETS.poison[Math.floor(Math.random() * 3)], frein: 1 });
+    }
+    if (P.tic <= 0) {
+      P.tic += 0.3;
+      toucherEnnemi(m, e, Math.max(1, Math.round(P.dps * 0.3)), 0, 0, { couleur: '#7dff3a', muet: true });
+    }
+    if (P.t <= 0) e.poison = null;
+  }
 }
 
 // Jetons gardes (atout « orbite ») : ils tournent autour de chaque héros,
