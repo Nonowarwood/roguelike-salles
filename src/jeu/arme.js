@@ -11,7 +11,7 @@
 // On ne porte que les armes rangées dans la mallette (jeu/mallette.js) :
 // touches 1 à 9 et molette suivent leur ordre dans la mallette.
 
-import { particule, douille, nouvelId } from './particules.js';
+import { particule, douille, nouvelId, impact } from './particules.js';
 import { bonusChance } from './de.js';
 import { armesDe, statsArme, accessoiresArme } from './mallette.js';
 import { modsTir } from './atouts.js';
@@ -140,7 +140,13 @@ export function majArme(m, a, j, dt, c) {
   tirer(m, a, A, j, c);
 }
 
+// Genre de tir d'une arme (rendu/tirs.js : la balle, l'éclair, les impacts) :
+// d'après son bruit (plasma, mousse, chevrotine, lourd, sourd), sinon sa famille
+const GENRES = { plasma: 'plasma', mousse: 'mousse', chevrotine: 'plomb', lourd: 'lourd', sourd: 'sourd' };
+export const genreTir = (A) => GENRES[A.son] ?? (A.famille === 'fusil' ? 'fusil' : 'pistolet');
+
 function tirer(m, a, A, j, c) {
+  const genre = genreTir(A);
   const b = a.bouche;
   // La balle part de la bouche vers le viseur (le canon est un peu au-dessus
   // de la main : sans ça, elle passerait à côté) ; viseur trop près : droit devant.
@@ -158,7 +164,7 @@ function tirer(m, a, A, j, c) {
     const v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
     const crit = Math.random() < T.crit;
     const degats = Math.max(1, Math.round(A.degats * B.degats * T.degats * (crit ? m.cfg.atouts.critique : 1)));
-    m.balles.push({ id: nouvelId(), x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, rebonds: T.rebonds, perce: T.perce, froid: T.froid, touches: [] }); // (teinte : plasma, mousse…)
+    m.balles.push({ id: nouvelId(), x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, rebonds: T.rebonds, perce: T.perce, froid: T.froid, touches: [], genre }); // (teinte : plasma, mousse… ; genre : rendu/tirs.js)
   }
   angle = vise;
   if (!B.infini) a.chargeurs[a.choix]--;
@@ -173,7 +179,10 @@ function tirer(m, a, A, j, c) {
   m.coup.x -= Math.cos(angle) * kick;
   m.coup.y -= Math.sin(angle) * kick;
   m.evenements.push({ type: 'tir', son: A.son });
-  m.eclairs.push({ x: b.x, y: b.y, angle, t: 0 });
+  m.eclairs.push({ x: b.x, y: b.y, angle, t: 0, genre, variante: Math.floor(Math.random() * 3) }); // (variante : l'éclair change d'un tir à l'autre)
+  // Fumée à la bouche (pompe, lourd, silencieux), anneau de souffle (lourd)
+  if (genre === 'plomb' || genre === 'lourd' || genre === 'sourd') impact(m, 'fumee', b.x + Math.cos(angle) * 4, b.y + Math.sin(angle) * 4, angle, { gros: genre !== 'sourd' });
+  if (genre === 'lourd') impact(m, 'souffle', b.x + Math.cos(angle) * 3, b.y + Math.sin(angle) * 3, angle);
   for (let i = 0; i < 3; i++) {
     const a2 = angle + (Math.random() - 0.5) * 0.9;
     const v = 60 + Math.random() * 60;
@@ -183,6 +192,8 @@ function tirer(m, a, A, j, c) {
   const cote = a.retourne ? -1 : 1;
   const ej = angle - (cote * Math.PI) / 2;
   const h = j.y - a.pivot.y;
-  if (A.douille !== false) douille(m, a.pivot.x, j.y + 1, h, Math.cos(ej) * 35 - Math.cos(angle) * 25, Math.random() * 16 - 4, 90 + Math.random() * 50);
+  // (fusil à pompe : une cartouche rouge, plus lourde, éjectée plus loin)
+  const pompe = genre === 'plomb';
+  if (A.douille !== false) douille(m, a.pivot.x, j.y + 1, h, Math.cos(ej) * (pompe ? 45 : 35) - Math.cos(angle) * 25, Math.random() * 16 - 4, (pompe ? 110 : 90) + Math.random() * 50, pompe ? 'cartouche' : undefined);
   if (a.chargeurs[a.choix] === 0) lancerRecharge(m, a);
 }

@@ -18,9 +18,21 @@ export function particule(m, p) {
 }
 
 // Douille éjectée : position au sol (x, y) et hauteur z ; elle rebondit puis reste.
-export function douille(m, x, y, z, vx, vy, vz) {
+// sorte : 'flechette' (la fléchette en mousse qui retombe), 'cartouche' (fusil
+// à pompe) : rendu/tirs.js
+export function douille(m, x, y, z, vx, vy, vz, sorte) {
   if (m.douilles.length >= MAX_DOUILLES) m.douilles.shift();
-  m.douilles.push({ x, y, z, vx, vy, vz, rebonds: 0, posee: false, t: 0, sens: Math.random() < 0.5 });
+  m.douilles.push({ x, y, z, vx, vy, vz, rebonds: 0, posee: false, t: 0, sens: Math.random() < 0.5, sorte });
+}
+
+// Impact d'un tir (rendu/tirs.js, durées : CONFIG.tirs.impacts) : genre
+// (mur, chair, fin, fumee, souffle, plasma, bulle), angle (d'où il part),
+// couleur (bulle, chair), r (bulle)
+const MAX_IMPACTS = 60;
+export function impact(m, genre, x, y, angle = 0, plus = {}) {
+  m.impacts ??= [];
+  if (m.impacts.length >= MAX_IMPACTS) m.impacts.shift();
+  m.impacts.push({ genre, x: Math.round(x), y: Math.round(y), angle, t: 0, ...plus });
 }
 
 // Effet animé (fumée, poussière : CONFIG.effets) posé au sol en (x, y).
@@ -46,6 +58,11 @@ export function majParticules(m, dt) {
     p.y += p.vy * dt;
   }
   m.particules = m.particules.filter((p) => p.vie > 0);
+  if (m.impacts) {
+    const D = m.cfg.tirs.impacts;
+    for (const i of m.impacts) i.t += dt;
+    m.impacts = m.impacts.filter((i) => i.t < D[i.genre]);
+  }
 
   const G = 520;
   for (const d of m.douilles) {

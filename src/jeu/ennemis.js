@@ -18,7 +18,7 @@
 // bandit manchot (tourelle). Affixes d'élite : CONFIG.ennemis.elite.affixes ;
 // les flaques toxiques sont dans m.flaques ({ x, y, r, t, duree }).
 
-import { particule, nombre, nouvelId } from './particules.js';
+import { particule, nombre, nouvelId, impact } from './particules.js';
 import { glisser, chemin, voit, murEn, libre } from './forme.js';
 import { contexte, plusProche, mettreATerre } from './joueurs.js';
 import { lacherArgent, valeurEnnemi } from './argent.js';
@@ -872,6 +872,7 @@ export function majProjectiles(m, dt) {
       const K = dedans && couvertureEn(m, p.x, p.y + 8);
       if (K && K.etat === 'ferme') toucherCarton(m, K, m.cfg.etage.couverture.bulle, p.vx);
       for (let i = 0; i < 3; i++) particule(m, { x: p.x, y: p.y, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vie: 0.2, couleur: m.cfg.bulles.couleur, frein: 4 });
+      impact(m, 'bulle', p.x, p.y, 0, { r: p.r });
       continue;
     }
     // Un héros est touché au milieu du corps
@@ -881,6 +882,7 @@ export function majProjectiles(m, dt) {
       contexte(m, P);
       if (blesserJoueur(m, 1, p.x - p.vx, p.y - p.vy)) {
         p.fini = true;
+        impact(m, 'bulle', p.x, p.y, 0, { r: p.r });
         break;
       }
     }

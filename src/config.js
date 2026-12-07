@@ -1501,6 +1501,13 @@ export const CONFIG = {
   apparition: 0.8, // un ennemi met ce temps à apparaître (inoffensif)
   bulles: { couleur: '#ff6b8a', coeur: '#ffd1dc' }, // tirs ennemis
 
+  // Tirs (rendu/tirs.js) : durée de l'éclair de bouche (4 images) et des
+  // impacts, en secondes ; mur : étoile puis poussière ; chair : étincelle sur
+  // un ennemi ; fin : bouffée en bout de portée ; fumee : à la bouche (pompe,
+  // lourd, silencieux) ; souffle : anneau des armes lourdes ; plasma : anneau
+  // cyan ; bulle : une bulle ennemie qui éclate
+  tirs: { eclair: 0.1, impacts: { mur: 0.24, chair: 0.14, fin: 0.3, fumee: 0.55, souffle: 0.16, plasma: 0.26, bulle: 0.22 } },
+
   // Étages : un plan de salles en grille, qu'on peut parcourir dans tous les
   // sens (les salles vidées le restent). La 1re salle est un combat ; quand
   // elle est vidée, le dé de destin fixe ses portes et le reste de l'étage

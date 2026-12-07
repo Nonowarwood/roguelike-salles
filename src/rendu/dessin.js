@@ -18,7 +18,8 @@ import { pointArme } from '../jeu/arme.js';
 import { bonusChance } from '../jeu/de.js';
 import { ennemiPrevient, gabarit, prise, canon, armeTenue } from '../jeu/ennemis.js';
 import { murEn } from '../jeu/forme.js';
-import { creerRenduPortes, imageBulle } from './portes.js';
+import { creerRenduPortes } from './portes.js';
+import { creerRenduTirs } from './tirs.js';
 import { dessinerMinimap } from './minimap.js';
 import { creerLumiere, MAX_LUMIERES } from './lumiere.js';
 import { armesDe, fiche, accessoiresArme, statsArme, niveauArme } from '../jeu/mallette.js';
@@ -51,12 +52,6 @@ function motif(lignes, couleurs) {
   return c;
 }
 
-const BALLE = motif(['.###.', '#ooo#', '#oOo#', '#ooo#', '.###.'], { '#': '#3a1a08', o: '#ffc533', O: '#fff7d1' });
-// Éclair de bouche, tourné vers la droite (le centre de la colonne 0 = la bouche)
-const ECLAIR = [
-  motif(['..yy.....', '.yWWyy...', 'yWWWWWyy.', '.yWWyy...', '..yy.....'], { y: '#ffb347', W: '#fff7d1' }),
-  motif(['.y...', 'yWy..', '.y...'], { y: '#ffb347', W: '#fff7d1' }),
-];
 const VISEUR = motif(
   ['.....#.....', '....#W#....', '....#W#....', '.....#.....', '.##.....##.', '#WW#.W.#WW#', '.##.....##.', '.....#.....', '....#W#....', '....#W#....', '.....#.....'],
   { '#': '#0a070d', W: '#ffffff' },
@@ -69,6 +64,7 @@ export function creerRendu(toile, cfg, img) {
   const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
   const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i), bureau); // meubles (jeu/planque.js)
   const atouts = creerRenduAtouts(cfg, img.cartes); // cartes d'atout (jeu/atouts.js)
+  const tirs = creerRenduTirs(cfg); // balles, éclairs, impacts, bulles ennemies
   let sol = null;
 
   // Lumière et post-traitement (lumiere.js, CONFIG.lumiere et CONFIG.post)
@@ -78,8 +74,8 @@ export function creerRendu(toile, cfg, img) {
   const postDose = { ...cfg.post, bloom: { ...cfg.post.bloom }, etalonnage: { ...cfg.post.etalonnage } };
   const ciel = { ambiante: [1, 1, 1], gris: 0, nuit: 0, fond: [0, 0, 0], teinte: 0, halo: 0, flash: 0, origine: [0, 0], temps: 0, brume: 0, brumeCoul: [1, 1, 1], brumeEch: 100, brumeVit: [0, 0], nuages: 0, nuagesEch: 230, nuagesVit: [0, 0], ombres: 0, teinteOmbre: [1, 1, 1] };
   const hex01 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  const tirs = new Map(); // couleurs des tirs colorés, converties une fois
-  const couleurTir = (h) => tirs.get(h) ?? (tirs.set(h, hex01(h)), tirs.get(h));
+  const couleursTirs = new Map(); // couleurs des tirs colorés, converties une fois
+  const couleurTir = (h) => couleursTirs.get(h) ?? (couleursTirs.set(h, hex01(h)), couleursTirs.get(h));
   // Le vide autour de la salle (vide.js, CONFIG.vide) : peint par la passe de
   // lumière là où la toile est restée transparente. Il vit en temps réel (il
   // bouge encore en pause, mallette ouverte…).
@@ -112,7 +108,7 @@ export function creerRendu(toile, cfg, img) {
     const j = m.joueur;
     ajouter(j.x, j.y - 10, Lc.joueur.rayon, Lc.joueur.couleur, Lc.joueur.force);
     // Éclair de bouche : au bout du canon (un peu devant), petit et bref
-    for (const f of m.eclairs) ajouter(f.x + Math.cos(f.angle) * 5, f.y + Math.sin(f.angle) * 5, Lc.eclair.rayon, Lc.eclair.couleur, Lc.eclair.force * Math.max(0, 1 - f.t / 0.07));
+    for (const f of m.eclairs) ajouter(f.x + Math.cos(f.angle) * 5, f.y + Math.sin(f.angle) * 5, Lc.eclair.rayon, Lc.eclair.couleur, Lc.eclair.force * Math.max(0, 1 - f.t / cfg.tirs.eclair));
     for (const en of m.ennemis) {
       if (en.etat !== 'actif') continue;
       if (en.elite) ajouter(en.x, en.y - 12, Lc.elite.rayon, en.affixe ? rvb(couleurElite(en)) : Lc.elite.couleur, Lc.elite.force); // (halo de la couleur de l'affixe)
@@ -130,6 +126,9 @@ export function creerRendu(toile, cfg, img) {
     if (m.etage.decor === 'casino' && !dansLeNoir) lumieresCasino(cfg, m, murs, ajouter);
     let k = 0;
     for (const b of m.balles) if (k++ < 24) ajouter(b.x, b.y, Lc.balle.rayon * (b.teinte ? 1.3 : 1), b.teinte ? couleurTir(b.teinte.couleur) : Lc.balle.couleur, Lc.balle.force * (b.teinte ? 1.4 : 1));
+    // (l'éclat d'un impact, bref : cyan pour le plasma)
+    k = 0;
+    for (const i of m.impacts ?? []) if (i.t < 0.06 && i.genre !== 'fumee' && i.genre !== 'bulle' && k++ < 12) ajouter(i.x, i.y, Lc.eclair.rayon * 0.6, i.genre === 'plasma' ? couleurTir('#7fe9ff') : Lc.eclair.couleur, Lc.eclair.force * 0.5 * (1 - i.t / 0.06));
     k = 0;
     for (const p of m.projectiles) if (k++ < 24) ajouter(p.x, p.y, Lc.bulle.rayon, Lc.bulle.couleur, Lc.bulle.force);
 
@@ -731,7 +730,7 @@ export function creerRendu(toile, cfg, img) {
     // Préavis de tir : une bulle gonfle au goulot, de plus en plus vite
     if (charge > 0 && e.etat === 'actif') {
       const r = Math.max(1, Math.round(E.tir.rayon * (0.35 + 0.65 * charge)));
-      const b = imageBulle(r, cfg.bulles.couleur, cfg.bulles.coeur);
+      const b = tirs.imageBulle(r, 0);
       ctx.drawImage(b, Math.round(e.x - b.width / 2) + tremble, Math.round(e.y + E.corps[1] - b.height / 2 + 1));
     }
     signesEnHaut(m, e, E);
@@ -1076,6 +1075,12 @@ export function creerRendu(toile, cfg, img) {
 
     // Douilles (au sol ou en l'air)
     for (const d of m.douilles) {
+      if (d.sorte) {
+        ctx.globalAlpha = Math.max(0, d.t > 10 ? 1 - (d.t - 10) / 2 : 1);
+        tirs.douille(ctx, d); // (fléchette en mousse, cartouche de fusil à pompe)
+        ctx.globalAlpha = 1;
+        continue;
+      }
       const debout = d.posee ? d.sens : Math.floor(d.t * 20) % 2 === 0;
       const x = Math.round(d.x);
       const y = Math.round(d.y - d.z);
@@ -1128,46 +1133,14 @@ export function creerRendu(toile, cfg, img) {
     for (const e of scene) e.f();
     planque.dessinerPlafond(m); // ventilateur (au-dessus de tout le monde)
 
-    // Balles : petite traînée puis la balle
-    for (const b of m.balles) {
-      const n = Math.hypot(b.vx, b.vy);
-      const T = b.teinte; // tir coloré (plasma, mousse) : traînée de sa couleur, une croix vive
-      ctx.fillStyle = T ? T.couleur : 'rgba(255,197,51,0.55)';
-      for (let k = 1; k <= (T ? 4 : 3); k++) {
-        if (T) ctx.globalAlpha = 0.75 - k * 0.15;
-        ctx.fillRect(Math.round(b.x - (b.vx / n) * k * 2.5), Math.round(b.y - (b.vy / n) * k * 2.5), 1, 1);
-      }
-      ctx.globalAlpha = 1;
-      if (!T) ctx.drawImage(BALLE, Math.round(b.x) - 2, Math.round(b.y) - 2);
-      else {
-        const x = Math.round(b.x);
-        const y = Math.round(b.y);
-        ctx.fillStyle = '#0a070d';
-        ctx.fillRect(x - 2, y - 1, 5, 3);
-        ctx.fillRect(x - 1, y - 2, 3, 5);
-        ctx.fillStyle = T.couleur;
-        ctx.fillRect(x - 1, y, 3, 1);
-        ctx.fillRect(x, y - 1, 1, 3);
-        ctx.fillStyle = T.coeur;
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-    // Bulles des ennemis
-    for (const p of m.projectiles) {
-      const b = imageBulle(p.r, cfg.bulles.couleur, cfg.bulles.coeur);
-      ctx.drawImage(b, Math.round(p.x - b.width / 2), Math.round(p.y - b.height / 2));
-    }
+    // Tirs (rendu/tirs.js) : bulles des ennemis, balles du héros, impacts
+    for (const p of m.projectiles) tirs.bulle(ctx, p, m.temps);
+    for (const b of m.balles) tirs.balle(ctx, b, m.temps);
+    for (const i of m.impacts ?? []) tirs.impact(ctx, i);
     // Laser monté sur l'arme en main : un trait rouge de la bouche au viseur
     if (souris.dansFenetre && !m.perdu && accessoiresArme(m, a.choix).dessous === 'laser') dessinerLaser(a.bouche.x, a.bouche.y, souris.x - ox, souris.y - oy, m.temps);
     // Éclairs de bouche
-    for (const e of m.eclairs) {
-      const c = ECLAIR[e.t < 0.025 ? 0 : 1];
-      ctx.save();
-      ctx.translate(Math.round(e.x), Math.round(e.y));
-      ctx.rotate(e.angle);
-      ctx.drawImage(c, 0, -Math.floor(c.height / 2));
-      ctx.restore();
-    }
+    for (const e of m.eclairs) tirs.eclair(ctx, e);
     // Ondes de choc : un anneau qui s'ouvre vite et s'éteint (blanc, puis la
     // couleur de l'ennemi)
     for (const o of m.ondes) {

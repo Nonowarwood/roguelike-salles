@@ -6,7 +6,7 @@ import { majScotch } from './scotch.js';
 import { creerJoueur, majJoueur } from './joueur.js';
 import { creerArme, majArme } from './arme.js';
 import { majMannequin, toucherMannequin, mannequinTouchable } from './mannequin.js';
-import { particule, majParticules } from './particules.js';
+import { particule, majParticules, impact, douille } from './particules.js';
 import { majEnnemis, majProjectiles, toucherEnnemi, ennemiTouchable, gabarit } from './ennemis.js';
 import { majSalle } from './etage.js';
 import { entrerPlanque, majMeubles } from './planque.js';
@@ -36,7 +36,8 @@ export function creerMonde(cfg) {
     douilles: [],
     particules: [],
     nombres: [],
-    eclairs: [], // éclairs de bouche
+    eclairs: [], // éclairs de bouche ({ x, y, angle, t, genre } : rendu/tirs.js)
+    impacts: [], // impacts des tirs (jeu/particules.js impact)
     effets: [], // fumées et poussière animées
     evenements: [],
     ennemis: [],
@@ -105,7 +106,7 @@ export function majMonde(m, dt, commandes) {
   majBalles(m, dt);
   majParticules(m, dt);
   for (const e of m.eclairs) e.t += dt;
-  m.eclairs = m.eclairs.filter((e) => e.t < 0.05);
+  m.eclairs = m.eclairs.filter((e) => e.t < m.cfg.tirs.eclair);
 }
 
 // Effet du dé : il s'use, et de petites étincelles de sa couleur montent du héros.
@@ -154,6 +155,7 @@ function majBalle(m, b, dt) {
         if (b.x >= x0 && b.x < x0 + B[2] && b.y >= y0 && b.y < y0 + B[3]) {
           toucherMannequin(m, mq, b.degats, b.vx);
           b.fini = true;
+          finBalle(m, b, 'chair');
           break;
         }
       }
@@ -165,6 +167,7 @@ function majBalle(m, b, dt) {
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           toucherCarton(m, K, b.degats, b.vx);
           b.fini = true;
+          finBalle(m, b, 'mur');
           break;
         }
       }
@@ -180,6 +183,7 @@ function majBalle(m, b, dt) {
             particule(m, { x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vie: 0.15 + Math.random() * 0.15, couleur: Math.random() < 0.5 ? '#d8cfc0' : '#8a7f8f', frein: 8 });
           }
           b.fini = true;
+          finBalle(m, b, 'mur');
           break;
         }
       }
@@ -195,6 +199,7 @@ function majBalle(m, b, dt) {
             b.touches.push(e.id);
             b.degats = Math.max(1, Math.round(b.degats * 0.75));
           } else b.fini = true;
+          finBalle(m, b, 'chair', b.fini);
           break;
         }
       }
@@ -215,6 +220,7 @@ function majBalle(m, b, dt) {
         b.rebonds--;
         b.touches = [];
         etincelles(m, b.x, b.y, b.angle, ['#6fd3ff', '#ffffff'], 3);
+        impact(m, 'chair', b.x, b.y, b.angle + Math.PI, { crit: true });
         continue;
       }
       // Couverture (jeu/couverture.js) : la balle crève le carton
@@ -222,18 +228,34 @@ function majBalle(m, b, dt) {
       if (K && K.etat === 'ferme') {
         toucherCarton(m, K, b.degats, b.vx);
         b.fini = true;
+        finBalle(m, b, 'mur');
         break;
       }
       if (contre(b.x, b.y)) {
         b.fini = true;
         m.evenements.push({ type: 'mur' });
-        etincelles(m, Math.max(0, Math.min(W, b.x)), Math.max(haut, Math.min(H, b.y)), b.angle + Math.PI, ['#ffffff', '#d8d0e0', '#9a90a8']);
+        b.x = Math.max(0, Math.min(W, b.x));
+        b.y = Math.max(haut, Math.min(H, b.y));
+        etincelles(m, b.x, b.y, b.angle + Math.PI, ['#ffffff', '#d8d0e0', '#9a90a8']);
+        finBalle(m, b, 'mur');
       } else if (b.parcouru > b.portee) {
         b.fini = true;
         etincelles(m, b.x, b.y, b.angle + Math.PI, ['#fff3b0', '#c9b48a'], 2);
+        finBalle(m, b, 'fin');
       }
     }
   }
+}
+
+// La balle finit (ou traverse : fini false) : son impact (rendu/tirs.js) ;
+// le plasma éclate en anneau cyan, la fléchette en mousse rebondit et
+// retombe au sol (une « douille »)
+function finBalle(m, b, genre, fini = true) {
+  const retour = b.angle + Math.PI;
+  if (b.genre === 'plasma') impact(m, 'plasma', b.x, b.y, retour);
+  else if (b.genre === 'mousse') {
+    if (fini) douille(m, b.x, b.y + 8, 8, -b.vx * 0.12 + (Math.random() - 0.5) * 30, -b.vy * 0.12 + (Math.random() - 0.5) * 20, 70 + Math.random() * 40, 'flechette');
+  } else impact(m, genre, b.x, b.y, retour, { crit: b.crit, gros: b.genre === 'lourd', petit: b.genre === 'plomb' });
 }
 
 function etincelles(m, x, y, angle, couleurs, n = 5) {
