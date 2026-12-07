@@ -1003,6 +1003,8 @@ async function demarrer() {
   let chrono = 0;
   function boucle(maintenant) {
     contexte(monde, local());
+    // (le panneau incliné de l'arme, à part du jeu : caché sous les menus)
+    rendu.panneauOpacite(pause.etat.ouverte || debug || carte || mallette ? 0 : 1);
     const dt = Math.min(1 / 30, (maintenant - avant) / 1000);
     avant = maintenant;
     images++;
@@ -1273,6 +1275,7 @@ async function demarrer() {
       const g = toile.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = noir;
+      rendu.panneauOpacite(1 - noir);
       g.fillStyle = '#0a070d';
       g.fillRect(0, 0, toile.width, toile.height);
       g.globalAlpha = 1;

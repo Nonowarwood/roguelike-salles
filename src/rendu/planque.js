@@ -233,7 +233,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     const d = m.salle.descr;
     if (m.etage.planque) dessinerFenetres(m.temps);
     if (d.decor) dessinerLigne(d.decor.ligne, m.salle.H);
-    if (m.etage.planque && (d.meubles ?? []).some((M) => M.sorte === 'comptoir')) dessinerEnseigne(m);
+    if (m.etage.planque && (d.meubles ?? []).some((M) => M.sorte === 'comptoir')) dessinerEnseigne(m, PLAN.enseigne, enseigne);
+    if (m.etage.planque && (d.meubles ?? []).some((M) => M.sorte === 'etabli')) dessinerEnseigne(m, PLAN.atelier, enseigneAtelier, 3.1);
     for (const M of d.meubles ?? []) if (M.sorte === 'trappe') dessinerTrappe(M, m.temps);
   }
 
@@ -409,11 +410,11 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     ctx.drawImage(e, Math.round(M.x - 8 - e.width / 2), Math.round(M.y + 4));
   }
 
-  // Enseigne néon de la boutique, au mur au-dessus du comptoir : le mot en
-  // lettres vertes cernées d'un halo, qui grésille de temps en temps
-  const enseigne = (() => {
-    const E = PLAN.enseigne;
-    const lettres = texteNet(E.texte, '#d9ffe8', '#1f7d48', 'hud');
+  // Enseignes néon au mur (PLAN.enseigne au-dessus du comptoir, PLAN.atelier
+  // au-dessus de l'établi) : le mot en lettres vertes cernées d'un halo, qui
+  // grésille de temps en temps
+  function fabriquerEnseigne(texte) {
+    const lettres = texteNet(texte, '#d9ffe8', '#1f7d48', 'hud');
     const c = document.createElement('canvas');
     c.width = lettres.width + 10;
     c.height = lettres.height + 10;
@@ -428,22 +429,24 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     g.fillRect(c.width - 3, 2, 1, c.height - 4);
     g.drawImage(lettres, 5, 5);
     return c;
-  })();
-  function dessinerEnseigne(m) {
-    const E = PLAN.enseigne;
-    const t = m.temps;
+  }
+  const enseigne = fabriquerEnseigne(PLAN.enseigne.texte);
+  const enseigneAtelier = fabriquerEnseigne(PLAN.atelier.texte);
+  // (decale : le grésillement de l'une n'arrive pas en même temps que l'autre)
+  function dessinerEnseigne(m, E, im, decale = 0) {
+    const t = m.temps + decale;
     // Grésillement : quelques coupures brèves, toujours au même rythme
     const phase = t % 7.3;
     const coupe = (phase > 2.1 && phase < 2.16) || (phase > 2.24 && phase < 2.3) || (phase > 5.6 && phase < 5.64);
-    const x = Math.round(E.x - enseigne.width / 2);
-    const y = Math.round(-E.haut - enseigne.height);
+    const x = Math.round(E.x - im.width / 2);
+    const y = Math.round(-E.haut - im.height);
     ctx.globalAlpha = coupe ? 0.35 : 1;
-    ctx.drawImage(enseigne, x, y);
+    ctx.drawImage(im, x, y);
     // Halo
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = coupe ? 0.05 : 0.16 + 0.04 * Math.sin(t * 9);
-    ctx.drawImage(vertDe(enseigne), x - 1, y - 1, enseigne.width + 2, enseigne.height + 2);
+    ctx.drawImage(vertDe(im), x - 1, y - 1, im.width + 2, im.height + 2);
     ctx.restore();
     ctx.globalAlpha = 1;
     E.allumee = !coupe;
@@ -473,7 +476,10 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     for (const M of m.salle.descr.meubles ?? []) {
       if (M.sorte === 'trappe' && M.apparition > 0) ajouter(M.x, M.y, 46 + 30 * M.ouverture, [0.3, 1, 0.55], (0.45 + 0.9 * M.ouverture) * M.apparition);
       else if (M.sorte === 'presentoir' && M.ref != null && m.essai !== M.ref) ajouter(M.x, M.y - 24, 36, [0.9, 1, 0.95], 0.45);
-      else if (M.sorte === 'comptoir') {
+      else if (M.sorte === 'etabli' && m.etage.planque) {
+        // Le néon de l'enseigne de l'atelier
+        if (PLAN.atelier.allumee !== false) ajouter(PLAN.atelier.x, 4, 90, [0.25, 1, 0.5], 0.7);
+      } else if (M.sorte === 'comptoir') {
         // Le néon de l'enseigne, et l'article en vente
         if (PLAN.enseigne.allumee !== false) ajouter(PLAN.enseigne.x, 4, 90, [0.25, 1, 0.5], 0.7);
         if (M.articles[M.i] && !M.articles[M.i].vendu) ajouter(M.x - 8, hautComptoir(M) - 10, 34, [0.9, 1, 0.95], 0.45);
@@ -549,8 +555,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       const N = cfg.etabli.parNiveau;
       lignes.push([t(`${prix} $   +${Math.round(N.degats * 100)}% DEG  +${Math.round(N.cadence * 100)}% CADENCE  +${Math.round(N.chargeur * 100)}% BALLES`, HUD.terne)]);
     }
-    // (dans la planque, il est à côté du comptoir : son texte passe au-dessus de l'enseigne, comme celui de la boutique)
-    empiler(lignes, M.x, m.etage.planque ? Math.min(M.y - 44, -PLAN.enseigne.haut - enseigne.height - 3) : M.y - 44);
+    // (dans la planque, son texte passe au-dessus de son enseigne, comme celui de la boutique)
+    empiler(lignes, M.x, m.etage.planque ? Math.min(M.y - 44, -PLAN.atelier.haut - enseigneAtelier.height - 3) : M.y - 44);
   }
 
   // Comptoir : [A] [E] CHANGER, [touche] ACHETER (ou PAS ASSEZ), le nom de

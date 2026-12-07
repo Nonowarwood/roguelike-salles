@@ -61,7 +61,7 @@ const VISEUR = motif(
 );
 
 export function creerRendu(toile, cfg, img) {
-  const ctx = toile.getContext('2d');
+  let ctx = toile.getContext('2d'); // (le panneau de l'arme se dessine un instant ailleurs : dessinerMunitionsInclinees)
   const S = cfg.salle;
   const portes = creerRenduPortes(ctx, img.cle);
   const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
@@ -963,6 +963,7 @@ export function creerRendu(toile, cfg, img) {
   }
 
   function dessiner(m, cam, souris, options) {
+    panneauVu = false; // (le panneau de l'arme : redessiné plus bas, avec le HUD)
     const L = toile.width;
     const Hh = toile.height;
     ctx.imageSmoothingEnabled = false;
@@ -1267,7 +1268,7 @@ export function creerRendu(toile, cfg, img) {
     // Interface (coordonnées d'écran)
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     dessinerReperes(m, ox, oy, L, Hh);
-    dessinerMunitions(m, a, L, Hh);
+    dessinerMunitionsInclinees(m, a, L, Hh);
     dessinerVie(m);
     dessinerArgent(m);
     dessinerAtoutsHud(m);
@@ -1804,6 +1805,63 @@ export function creerRendu(toile, cfg, img) {
   // quand il reste peu, INF aux munitions infinies), le chargeur en jauge à
   // crans, RELOAD qui clignote pendant la recharge. Au-dessus : une case par
   // arme de la mallette, celle en main allumée. Le tour est vert néon.
+  // Le panneau de l'arme, incliné vers le joueur (CONFIG.interface.incline) :
+  // dessiné à plat dans sa propre toile (son coin bas droit comme celui de
+  // l'écran), une toile posée par-dessus le jeu au même endroit et tournée
+  // en 3D par le navigateur (perspective, rotateY autour du bord droit de
+  // l'écran) : chaque pixel du jeu y devient un petit trapèze, à la
+  // résolution de l'écran ; le texte reste net. Une ombre portée, un léger
+  // balancement, un à-coup à chaque tir. main.js règle son opacité
+  // (panneauOpacite : caché sous la pause, la carte, la mallette, le fondu).
+  let panneauEl = null;
+  let panneauVu = false;
+  let panneauStyle = '';
+  function dessinerMunitionsInclinees(m, a, L, Hh) {
+    const I = cfg.interface.incline;
+    if (!I) return dessinerMunitions(m, a, L, Hh);
+    const [W0, H0] = I.toile;
+    if (!panneauEl) {
+      panneauEl = document.createElement('canvas');
+      panneauEl.width = W0;
+      panneauEl.height = H0;
+      Object.assign(panneauEl.style, { position: 'fixed', imageRendering: 'pixelated', pointerEvents: 'none' });
+      const menu = document.getElementById('menu');
+      (menu?.parentNode ?? document.body).insertBefore(panneauEl, menu);
+    }
+    const g = panneauEl.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, W0, H0);
+    g.imageSmoothingEnabled = false;
+    const garde = ctx;
+    ctx = g;
+    try {
+      dessinerMunitions(m, a, W0, H0);
+    } finally {
+      ctx = garde;
+    }
+    panneauVu = true;
+    // Sa place (px CSS par pixel du jeu), et son inclinaison du moment
+    const px = toile.getBoundingClientRect().width / L;
+    const th = I.angle + I.balance * Math.sin(m.temps * 0.9) + hudArme.recul * I.recul;
+    const style = [
+      `left:${((L - W0) * px).toFixed(2)}px`,
+      `top:${((Hh - H0) * px).toFixed(2)}px`,
+      `width:${(W0 * px).toFixed(2)}px`,
+      `height:${(H0 * px).toFixed(2)}px`,
+      `transform-origin:100% ${(((H0 - I.axe) / H0) * 100).toFixed(1)}%`,
+      `transform:perspective(${(I.focale * px).toFixed(1)}px) rotateY(${(-th).toFixed(4)}rad) rotateX(${I.pente.toFixed(4)}rad)`,
+      `filter:drop-shadow(${(I.ombre[0] * px).toFixed(1)}px ${(I.ombre[1] * px).toFixed(1)}px 0 rgba(10,7,13,${I.ombre[2]}))`,
+    ].join(';');
+    if (style !== panneauStyle) {
+      panneauStyle = style;
+      panneauEl.style.cssText = `position:fixed;image-rendering:pixelated;pointer-events:none;${style};opacity:${panneauEl.style.opacity || 1}`;
+    }
+  }
+  // (main.js) L'opacité du panneau incliné : 0 sous un menu, le fondu des passages
+  function panneauOpacite(o) {
+    if (panneauEl) panneauEl.style.opacity = panneauVu ? String(Math.max(0, Math.min(1, o))) : '0';
+  }
+
   function dessinerMunitions(m, a, L, Hh) {
     const portees = armesDe(m);
     const n = portees.length;
@@ -1963,5 +2021,5 @@ export function creerRendu(toile, cfg, img) {
     texte(j.invincible ? 'invincible' : j.roulade ? 'roulade' : '', j.x, j.y + 12, '#4dd2ff');
   }
 
-  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place };
+  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite };
 }

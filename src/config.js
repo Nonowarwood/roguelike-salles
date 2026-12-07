@@ -35,8 +35,8 @@ export const CONFIG = {
     agitation: 1.4,
     ombre: 0.45,
     lisiere: { largeur: 3, clair: '#8affb8', gris: '#2fb86a', sombre: '#010604', onde: 1.4, reflet: 0.6 },
-    // Une palette par étage (la dernière sert ensuite). Pour l'instant, la
-    // même partout : le noir et le vert néon du menu
+    // Une palette par étage (la dernière sert ensuite), pour un lieu qui n'a
+    // pas la sienne dans `decors` (plus utilisée) : le noir et le vert néon du menu
     palettes: [{ nom: 'néon', couleurs: ['#030706', '#07140e', '#0b2016', '#10301f', '#1f7d48'], eclat: '#9dffc4' }],
     // Essais gardés pour plus tard (à remettre dans `palettes`, une par étage) :
     // { nom: 'rose', couleurs: ['#deafad', '#eabbbd', '#f2c3c6', '#f6cfd5', '#fbe2e8'], eclat: '#fff6f7' }, (lisière crème : '#f3ede4', '#cfc4bb', '#5a2a30')
@@ -49,13 +49,22 @@ export const CONFIG = {
     // sombre) : sa palette, sa lisière (`vif` : la couleur des reflets qui
     // courent dessus), et `figures` : les poussières deviennent des
     // enseignes de cartes qui montent en scintillant (♥ ♦ en `rouge`, ♠ ♣
-    // dans la couleur des éclats).
+    // dans la couleur des éclats ; 'bureau' : des papiers).
     decors: {
+      // La planque (un bureau) : un ciel de nuit bleu, une lisière crème, et
+      // des papiers qui flottent (feuilles, trombones ; les post-it en `rouge`)
+      planque: {
+        couleurs: ['#05070c', '#0a1220', '#101b2e', '#17263d', '#2c4560'],
+        eclat: '#f1e6cf',
+        rouge: '#f4d58d',
+        figures: 'bureau',
+        lisiere: { largeur: 2, clair: '#f1e6cf', gris: '#9c8f7a', sombre: '#05070c', onde: 0.8, reflet: 0.6, vif: '#ffffff' },
+      },
       casino: {
         couleurs: ['#06040a', '#100a18', '#181024', '#211630', '#40274f'], // (une fumée de velours prune, plus sombre que la salle)
         eclat: '#f4d58d',
         rouge: '#e0566c',
-        figures: true,
+        figures: 'cartes',
         lisiere: { largeur: 2, clair: '#f4d58d', gris: '#b07a2c', sombre: '#0a070d', onde: 0.9, reflet: 0.7, vif: '#fff6d8' },
       },
     },
@@ -1166,6 +1175,14 @@ export const CONFIG = {
   // façon écran projeté (rendu/projection.js) — opacité du fond, lignes de
   // balayage (opacité), bande claire qui descend (opacité, période en s).
   interface: {
+    // Le panneau de l'arme (en bas à droite), incliné vers le joueur
+    // (rendu/dessin.js, dessinerMunitionsInclinees ; en 3D par le
+    // navigateur) : il tourne d'`angle` rad autour du bord droit de l'écran
+    // (perspective : `focale` pixels du jeu), penche en arrière de `pente`
+    // rad, se balance de ± `balance` rad, et de `recul` rad à chaque tir ;
+    // `axe` : pixels du jeu du bas de l'écran à sa ligne fixe ; `toile` : sa
+    // place ; `ombre` : [dx, dy, opacité]. null : à plat, dans le jeu.
+    incline: { angle: 0.42, focale: 300, pente: 0.12, balance: 0.02, recul: 0.06, axe: 27, toile: [260, 110], ombre: [-3, 3, 0.55] },
     police: 'codec',
     vert: '#3dff7f',
     vertSombre: '#0f4f2a',

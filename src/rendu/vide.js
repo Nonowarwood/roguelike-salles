@@ -41,8 +41,8 @@ uniform float uLisLargeur;    // largeur moyenne du rebord (pixels ; 0 : pas de 
 uniform float uLisOnde;       // la largeur ondule de ± uLisOnde px au fil du temps
 uniform float uLisReflet;     // force des reflets qui courent le long du bord (0 à 1)
 uniform vec3 uLisVif;         //           la couleur de ces reflets
-uniform float uVideFigures;   // 1 : des enseignes de cartes à la place des poussières (le casino)
-uniform vec3 uVideRouge;      // la couleur des cœurs et des carreaux
+uniform float uVideFigures;   // à la place des poussières : 1 des enseignes de cartes (le casino), 2 des papiers (la planque)
+uniform vec3 uVideRouge;      // la seconde couleur des figures (cœurs et carreaux ; post-it)
 uniform vec2 uSalleTaille;    // W, H de la salle (pixels du monde)
 uniform sampler2D uMasque;    // sol de la salle (1 = sol), une case par texel, 2 cases de bord vides
 uniform vec2 uMasqueTaille;   // texels (nx + 4, ny + 4)
@@ -118,7 +118,14 @@ float rangeeEnseigne(float e, float y) {
   if (e < 2.5) { if (y < 0.5) return 8.0; if (y < 1.5) return 28.0; if (y < 2.5) return 62.0; if (y < 3.5) return 127.0; if (y < 4.5) return 91.0; if (y < 5.5) return 8.0; return 28.0; }
   if (y < 1.5) return 28.0; if (y < 2.5) return 91.0; if (y < 3.5) return 127.0; if (y < 4.5) return 91.0; if (y < 5.5) return 8.0; return 28.0;
 }
-// Une couche d'enseignes : une sur quelques cases de s pixels, qui monte en
+// Les papiers de la planque, en 7 × 7 : e 0 et 1 une feuille écrite, 2 un
+// trombone, 3 un post-it (corne pliée)
+float rangeePapier(float e, float y) {
+  if (e < 1.5) { if (y < 0.5 || y > 5.5) return 126.0; if (y < 1.5 || y > 4.5) return 66.0; return mod(y, 2.0) < 0.5 ? 90.0 : 66.0; }
+  if (e < 2.5) { if (y < 0.5 || y > 5.5) return 56.0; if (y < 1.5) return 68.0; return 84.0; }
+  if (y < 4.5) return 126.0; if (y < 5.5) return 124.0; return 120.0;
+}
+// Une couche de figures : une sur quelques cases de s pixels, qui monte en
 // ondulant et scintille (rgb : sa couleur, a : sa présence)
 vec4 enseignes(vec2 g, float s, float vitesse, float sel, float force) {
   g.y += uVideTemps * vitesse;
@@ -130,10 +137,13 @@ vec4 enseignes(vec2 g, float s, float vitesse, float sel, float force) {
   vec2 f = floor(g - cell * s) - pos;
   if (f.x < 0.0 || f.y < 0.0 || f.x > 6.0 || f.y > 6.0) return vec4(0.0);
   float e = floor(hasard(cell + sel + 1.7) * 4.0);
-  float bit = mod(floor(rangeeEnseigne(e, f.y) / pow(2.0, 6.0 - f.x) + 0.001), 2.0);
+  float papier = step(1.5, uVideFigures);
+  float rangee = papier > 0.5 ? rangeePapier(e, f.y) : rangeeEnseigne(e, f.y);
+  float bit = mod(floor(rangee / pow(2.0, 6.0 - f.x) + 0.001), 2.0);
   if (bit < 0.5) return vec4(0.0);
   float sc = 0.5 + 0.5 * sin(uVideTemps * (0.9 + h * 3.0) + h * 70.0);
-  return vec4(e < 1.5 ? uVideRouge : uVideEclat, (0.2 + 0.8 * sc) * force);
+  bool second = papier > 0.5 ? e > 2.5 : e < 1.5;
+  return vec4(second ? uVideRouge : uVideEclat, (0.2 + 0.8 * sc) * force);
 }
 
 // pix : pixel de la toile (y vers le bas) ; origine : où tombe l'origine du monde
@@ -153,7 +163,7 @@ vec3 couleurVide(vec2 pix, vec2 origine, vec2 taille) {
   float om = 1.0 - os * 0.9;
   vec3 e = uVideEclat - c; // vers la couleur des poussières
   if (uVideFigures > 0.5) {
-    // (le casino : des enseignes sur deux plans, et quelques poussières d'or)
+    // (des figures sur deux plans, et quelques poussières)
     c += e * poussieres(pix - origine * 0.45, 29.0, 5.0 + uVideAgite * 4.0, 0.0, 0.3) * om;
     vec4 a = enseignes(pix - origine * 0.55, 47.0, 4.0 + uVideAgite * 3.0, 5.0, 0.45);
     c = mix(c, a.rgb, a.a * om);
@@ -226,11 +236,11 @@ export function creerEtatVide(cfg) {
   // m : le monde ; dt : secondes
   etat.maj = (m, dt) => {
     const d = m.salle.descr;
-    const nom = m.etage?.planque ? null : m.etage?.decor;
+    const nom = m.etage?.planque ? 'planque' : m.etage?.decor;
     const D = nom ? V.decors?.[nom] : null;
     etat.actif = !!m.etage?.planque || !!D;
     etat.lisiere = D ? lisDecors[nom] : lisBase;
-    etat.figures = D?.figures ? 1 : 0;
+    etat.figures = { cartes: 1, bureau: 2 }[D?.figures] ?? 0;
     if (D) etat.rouge = rouges[nom];
     const combat = m.salle.etat === 'combat' && !d?.videe;
     const boss = combat && d?.type === 'boss' ? 1 : 0;

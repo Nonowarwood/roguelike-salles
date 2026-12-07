@@ -34,13 +34,15 @@ import { statsArme } from './mallette.js';
 
 // Plan de la planque (salle de 480 × 320) : la trappe au milieu, le stand
 // de tir à gauche (ligne au sol, cibles), à droite la boutique (le comptoir
-// contre le mur du haut, son enseigne néon au-dessus : rendu/planque.js).
+// contre le mur du haut, son enseigne néon au-dessus : rendu/planque.js) ;
+// à l'autre bout du même mur, sous la fenêtre de gauche, l'établi et la sienne.
 export const PLAN = {
   trappe: [240, 142],
   ligne: 100, // x de la ligne de tir
   cibles: [[40, 124], [40, 222]],
   comptoir: [402, 0], // (y = 0 : collé au mur du haut)
   enseigne: { x: 402, haut: 50, texte: 'BOUTIQUE' }, // au mur, `haut` px au-dessus du sol
+  atelier: { x: 144, haut: 50, texte: 'ATELIER' }, // (celle de l'établi, pendue devant la fenêtre)
   plateau: 12, // px sous le haut de l'image du comptoir : son plateau (la caisse y est posée)
   echelle: 1.45, // taille des cartons des présentoirs (×)
   // Le bureau (rendu/bureau.js) : panneaux du mur du haut, de gauche à droite
@@ -62,10 +64,10 @@ export const PLAN = {
   // rendu/meubles-boutique.js.
   meubles: [
     ['casiers', 48, 0, 0],
-    ['jukebox', 118, 0, 0],
-    ['casiersEmpiles', 166, 0, 0],
+    ['etabli', 144, 0, 0], // (l'établi, sous la fenêtre de gauche, son enseigne au-dessus : jeu/planque.js, ameliorer)
     ['portemanteau', 296, 14, 0],
-    ['etabli', 344, 0, 0], // (l'établi, à côté de la boutique : jeu/planque.js, ameliorer)
+    ['jukebox', 322, 0, 0],
+    ['casiersEmpiles', 355, 0, 0],
     ['etagere', 454, 0, 0],
     // (contre le mur du bas : tournés vers le haut de l'écran, on les voit de dos)
     ['arcade', 200, -1, Math.PI],
