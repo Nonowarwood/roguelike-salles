@@ -9,8 +9,9 @@
 //    fermoirs et une croix verte ;
 //  - le billet : une coupure plate, imprimée (bordure claire, médaillon
 //    sombre, coins), qui tournoie en tombant puis reste à plat.
-// creerObjets3D() → { coeur(pose), coeurOr(pose), de(pose), extension(pose),
-// billet(pose) } : { image, ox, oy } (ox, oy : milieu de la base).
+// creerObjets3D() → { coeur(pose), coeurVert(pose), coeurOr(pose), de(pose), extension(pose),
+// billet(pose), couteau(pose, casse) } : { image, ox, oy } (ox, oy : milieu
+// de la base).
 
 import { creerModele3D } from './modele3d.js';
 import { atelier } from './volumes3d.js';
@@ -40,9 +41,10 @@ function pave(face, [x0, y0, z0], [x1, y1, z1], [dessus, cotes, devant = cotes])
 // comblerait le creux du milieu et il ne serait plus qu'une tache ; à 0,84,
 // il est vu bien de face. (Il se balance sans faire de tour complet : de
 // profil, penché, il ne ressemble plus à rien) ----
-function coeur(pente) {
+const ROUGE = { face: '#e0566c', cote: '#9e2a40', reflet: '#ffc2cf' };
+const VERT = { face: '#3dff7f', cote: '#0f8a45', reflet: '#e0ffea' }; // (le cœur du HUD, vert néon)
+function coeur(pente, C = ROUGE) {
   const { face, fin } = atelier();
-  const C = { face: '#e0566c', cote: '#9e2a40', reflet: '#ffc2cf' };
   const e = 2;
   const [c, s] = [Math.cos(pente), Math.sin(pente)];
   // (bascule autour de la pointe, en bas)
@@ -92,6 +94,29 @@ function extension() {
   return fin([(2 * l) / B, (h + 2.6) / B, (2 * e) / B]);
 }
 
+// ---- Le couteau du HUD (jeu/couteau.js) : debout face à la caméra et
+// penché vers elle comme le cœur, la lame vers la droite (20 px de long) :
+// lame d'acier (fil clair, gouttière), garde, manche noir bagué, pommeau.
+// cassé : la lame s'arrête net, en biseau ----
+function couteau(casse) {
+  const { face, fin } = atelier();
+  const pente = 0.84;
+  const [c, s] = [Math.cos(pente), Math.sin(pente)];
+  const f = (pts, coul) => face(pts.map(([x, y, z]) => [x - 2.6, y * c + z * s, z * c - y * s]), coul);
+  const P = (pts, z0, z1, devant, cote) => prisme(f, pts, z0, z1, devant, cote, devant);
+  const A = { lame: '#d8dee8', tranche: '#6b7385', fil: '#ffffff', gouttiere: '#9aa3b5', garde: '#3a3442', manche: '#2a2230', bague: '#4a4256', pommeau: '#5e566a' };
+  const lame = casse ? [[0, 0.3], [4.5, 0.3], [5.4, 1.8], [4.6, 3], [0, 3]] : [[0, 0.3], [8, 0.3], [11, 1.2], [12.5, 2.8], [0, 3]];
+  P(lame, -0.35, 0.35, A.lame, A.tranche);
+  const bout = casse ? 4.3 : 8;
+  f([[0.4, 0.3, 0.4], [bout, 0.3, 0.4], [bout, 0.9, 0.4], [0.4, 0.9, 0.4]], A.fil);
+  f([[1, 1.8, 0.4], [Math.min(7, bout - 0.5), 1.8, 0.4], [Math.min(7, bout - 0.5), 2.3, 0.4], [1, 2.3, 0.4]], A.gouttiere);
+  P([[-1.2, -0.8], [0, -0.8], [0, 4.1], [-1.2, 4.1]], -1.1, 1.1, A.garde, A.garde);
+  P([[-6.5, 0.5], [-1.2, 0.5], [-1.2, 2.8], [-6.5, 2.8]], -0.8, 0.8, A.manche, A.manche);
+  for (const x of [-5, -3]) P([[x, 0.35], [x + 0.6, 0.35], [x + 0.6, 2.95], [x, 2.95]], -0.9, 0.9, A.bague, A.bague);
+  P([[-7.4, 0.2], [-6.5, 0.2], [-6.5, 3.1], [-7.4, 3.1]], -1, 1, A.pommeau, A.pommeau);
+  return fin([20 / B, 5 / B, 2.2 / B]);
+}
+
 // ---- Le billet : une coupure plate de 14 × 7 px, imprimée dessus ----
 const BILLET = [
   'LLLLLLLLLLLLLL',
@@ -129,22 +154,52 @@ function billet() {
   return { faces, texture: tex };
 }
 
+// ---- Caisse de munitions (jeu/munitions.js) : une boîte olive (14 × 8 px,
+// 7 de profondeur), sa bande jaune, et des balles de laiton debout dessus
+// (pointe de cuivre) ; la demi-caisse est plus basse, avec deux balles ----
+function caisseMunitions(demi) {
+  const { face, fin } = atelier();
+  const M = { corps: '#4b5a2f', cote: '#2c351b', dessus: '#6d7f45', bande: '#f4d58d', laiton: '#ffc533', laitonC: '#c99526', pointe: '#c96a1e' };
+  const [l, h, e] = demi ? [5.5, 5, 3] : [7, 7, 3.5];
+  pave(face, [-l, 0, -e], [l, h, e], [M.dessus, M.cote, M.corps]);
+  face([[-l, h * 0.5, e + 0.05], [l, h * 0.5, e + 0.05], [l, h * 0.5 + 1.4, e + 0.05], [-l, h * 0.5 + 1.4, e + 0.05]], M.bande);
+  const xs = demi ? [-2.2, 2.2] : [-4.5, -1.5, 1.5, 4.5];
+  for (const x of xs) {
+    pave(face, [x - 0.9, h, -0.9], [x + 0.9, h + 3.6, 0.9], [M.laiton, M.laitonC, M.laiton]);
+    pave(face, [x - 0.6, h + 3.6, -0.6], [x + 0.6, h + 4.8, 0.6], [M.pointe, M.pointe]);
+  }
+  return fin([(2 * l) / B, (h + 4.8) / B, (2 * e) / B]);
+}
+
 export function creerObjets3D() {
   const C = coeur(0.84);
+  const CV = coeur(0.84, VERT);
   const CO = coeur(0.4); // (l'or)
   const D = de();
   const E = extension();
   const Bi = billet();
+  const K = couteau(false);
+  const KC = couteau(true);
   const rouge = creerModele3D(C.texture);
+  const vert = creerModele3D(CV.texture);
   const or = creerModele3D(CO.texture, { metal: RAMPE_OR });
   const mDe = creerModele3D(D.texture); // (pas en métal : ses points s'y perdraient)
   const mExt = creerModele3D(E.texture);
   const mBillet = creerModele3D(Bi.texture);
+  const mCouteau = creerModele3D(K.texture);
+  const mCasse = creerModele3D(KC.texture);
+  const Mu = caisseMunitions(false);
+  const MuD = caisseMunitions(true);
+  const mMun = creerModele3D(Mu.texture);
+  const mMunD = creerModele3D(MuD.texture);
   return {
     coeur: (pose) => rouge.image(C.faces, 'coeur', pose),
+    coeurVert: (pose) => vert.image(CV.faces, 'coeurVert', pose),
     coeurOr: (pose) => or.image(CO.faces, 'coeurOr', pose),
     de: (pose) => mDe.image(D.faces, 'de', pose),
     extension: (pose) => mExt.image(E.faces, 'extension', pose),
     billet: (pose) => mBillet.image(Bi.faces, 'billet', { contour: true, ...pose }),
+    munitions: (pose, demi = false) => (demi ? mMunD.image(MuD.faces, 'munitionsDemi', pose) : mMun.image(Mu.faces, 'munitions', pose)),
+    couteau: (pose, casse = false) => (casse ? mCasse.image(KC.faces, 'couteauCasse', pose) : mCouteau.image(K.faces, 'couteau', pose)),
   };
 }

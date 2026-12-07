@@ -15,7 +15,10 @@ import { boiteCarton, toucherCarton } from './carton.js';
 import { couvertureEn } from './couverture.js';
 import { armesDe } from './mallette.js';
 import { majArgent } from './argent.js';
+import { majCouteau } from './couteau.js';
 import { creerFiche, contexte, pourChaque, majATerre } from './joueurs.js';
+import { piloter, apresCoup, degatsBalle, finEffets, apresRebond, majEffets } from './effets-tir.js';
+import { majSynergies } from './synergies.js';
 
 // Une partie : le héros, dans la planque (jeu/planque.js), avant l'étage 1.
 // Les joueurs (jeu/joueurs.js) : m.joueurs ; m.joueur, m.arme, m.mallette,
@@ -46,6 +49,11 @@ export function creerMonde(cfg) {
     banniere: null, // nom de la salle en arrivant
     annonce: null, // en grand au milieu : une main de poker, une mise ({ titre, sous, couleur, t })
     perdu: null,
+    victoire: null, // la partie gagnée (le boss du dernier étage : jeu/etage.js)
+    // Les chiffres de la partie (écrans de fin) : début (m.temps en quittant
+    // la planque au 1er étage), fin, ennemis abattus, boss vaincus (sortes), $ ramassés
+    stats: { debut: null, fin: null, abattus: 0, boss: [], argent: 0 },
+    alertes: [], // ce qui va tomber du plafond (attaques des boss : jeu/ennemis.js)
     sortie: null,
     secousse: 0,
     gel: 0, // hitstop : le monde se fige un instant (coup fatal, blessure)
@@ -84,19 +92,23 @@ export function majMonde(m, dt, commandes) {
     return;
   }
   if (m.perdu) m.perdu.t += dt;
+  if (m.victoire) m.victoire.t += dt;
   pourChaque(m, (P) => {
     const j = P.joueur;
     j.blesse = Math.max(0, j.blesse - dt);
     const c = commandes[P.id] ?? P.dernieres ?? { dx: 0, dy: 0, cx: j.x + 1, cy: j.y - 11 };
     P.dernieres = { dx: 0, dy: 0, cx: c.cx, cy: c.cy };
     // Perdu, à terre, descente par la trappe, chute en arrivant : il ne répond plus
-    const fige = m.perdu || P.aTerre || m.descente || m.chute;
+    const fige = m.perdu || m.victoire || P.aTerre || m.descente || m.chute;
     majJoueur(m, j, dt, fige ? { ...c, dx: 0, dy: 0, roulade: false } : c);
+    majCouteau(m, P, j, fige ? { ...c, couteau: false } : c, dt); // (avant l'arme : elle se range le temps du coup)
     majArme(m, m.arme, j, dt, fige ? { ...c, tirAppui: false, tirMaintenu: false, recharger: false } : c);
     majChance(m, dt);
+    majSynergies(m); // (une synergie qui s'allume : annoncée)
   });
   majATerre(m, dt);
   majEnnemis(m, dt);
+  majEffets(m, dt); // (brûlures, marques, jetons gardes, tapis de feu)
   majProjectiles(m, dt);
   majArgent(m, dt);
   majSalle(m, dt);
@@ -145,6 +157,8 @@ function majBalle(m, b, dt) {
   const PAS = 3;
   {
     for (let k = 0; k < PAS && !b.fini; k++) {
+      if (piloter(m, b, dt / PAS)) continue; // (guidage, ondulation ; ventouse plantée : elle attend)
+      if (b.fini) break;
       b.x += (b.vx * dt) / PAS;
       b.y += (b.vy * dt) / PAS;
       b.parcouru += (b.vitesse * dt) / PAS;
@@ -162,6 +176,7 @@ function majBalle(m, b, dt) {
       if (b.fini) break;
       // Cartons (salles au trésor, salle dorée)
       for (const K of m.salle.descr?.meubles ?? []) {
+        if (b.fantome) break; // (balles fantômes : elles passent tout)
         if (K.sorte !== 'carton' || K.etat !== 'ferme' || K.z > 0) continue; // (pas en tombant du plafond)
         const [x0, y0, x1, y1] = boiteCarton(K);
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
@@ -174,7 +189,8 @@ function majBalle(m, b, dt) {
       if (b.fini) break;
       // Meubles du bureau (planque) : la balle s'y écrase
       for (const K of m.salle.descr?.meubles ?? []) {
-        if (K.sorte !== 'decor' && K.sorte !== 'repos' && K.sorte !== 'etabli') continue;
+        if (b.fantome) break;
+        if (K.sorte !== 'decor' && K.sorte !== 'repos' && K.sorte !== 'etabli' && K.sorte !== 'jukebox' && K.sorte !== 'vestiaire') continue;
         const [x0, y0, x1, y1] = K.corps;
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           for (let i = 0; i < 4; i++) {
@@ -192,7 +208,14 @@ function majBalle(m, b, dt) {
         if (!ennemiTouchable(e) || b.touches?.includes(e.id)) continue;
         const C = gabarit(m.cfg, e).corps;
         if (b.x >= e.x + C[0] && b.x < e.x + C[0] + C[2] && b.y >= e.y + C[1] && b.y < e.y + C[1] + C[3]) {
-          const passe = toucherEnnemi(m, e, b.degats, b.vx, b.vy, { couleur: b.crit ? '#ffd23f' : undefined, froid: b.froid });
+          const deg = degatsBalle(b); // (plus fort de loin : trait « distance »)
+          const passe = toucherEnnemi(m, e, deg, b.vx, b.vy, { couleur: b.crit ? '#ffd23f' : undefined, froid: b.froid });
+          // Effets (jeu/effets-tir.js) : la balle peut continuer (rebond vers
+          // un autre ennemi, ventouse plantée)
+          if (apresCoup(m, b, e, deg, passe)) {
+            finBalle(m, b, 'chair', false);
+            break;
+          }
           // Perforant (atout) : elle traverse, un peu affaiblie
           if (passe && b.perce > 0) {
             b.perce--;
@@ -205,7 +228,8 @@ function majBalle(m, b, dt) {
       }
       if (b.fini) break;
       // Murs de la salle : l'ombre de la balle (8 px plus bas) les touche
-      const contre = (x, y) => x < 0 || x > W || y < haut || y > H || (x >= 0 && x < W && y + 8 >= 0 && y + 8 < H && murEn(m, x, y + 8));
+      // (balles fantômes : seuls les bords de la salle les arrêtent)
+      const contre = (x, y) => x < 0 || x > W || y < haut || y > H || (!b.fantome && x >= 0 && x < W && y + 8 >= 0 && y + 8 < H && murEn(m, x, y + 8));
       if (contre(b.x, b.y) && b.rebonds > 0) {
         // Ricochet (atout) : elle repart du dernier point libre, de l'autre côté
         const px = b.x - (b.vx * dt) / PAS;
@@ -219,6 +243,7 @@ function majBalle(m, b, dt) {
         b.angle = Math.atan2(b.vy, b.vx);
         b.rebonds--;
         b.touches = [];
+        apresRebond(m, b); // (synergie « billard »)
         etincelles(m, b.x, b.y, b.angle, ['#6fd3ff', '#ffffff'], 3);
         impact(m, 'chair', b.x, b.y, b.angle + Math.PI, { crit: true });
         continue;
@@ -227,18 +252,21 @@ function majBalle(m, b, dt) {
       const K = contre(b.x, b.y) && couvertureEn(m, b.x, b.y + 8);
       if (K && K.etat === 'ferme') {
         toucherCarton(m, K, b.degats, b.vx);
+        if (finEffets(m, b)) break; // (explose ; une ventouse s'y plante)
         b.fini = true;
         finBalle(m, b, 'mur');
         break;
       }
       if (contre(b.x, b.y)) {
-        b.fini = true;
-        m.evenements.push({ type: 'mur' });
         b.x = Math.max(0, Math.min(W, b.x));
         b.y = Math.max(haut, Math.min(H, b.y));
+        if (finEffets(m, b)) break; // (explose ; une ventouse s'y plante)
+        b.fini = true;
+        m.evenements.push({ type: 'mur' });
         etincelles(m, b.x, b.y, b.angle + Math.PI, ['#ffffff', '#d8d0e0', '#9a90a8']);
         finBalle(m, b, 'mur');
       } else if (b.parcouru > b.portee) {
+        if (finEffets(m, b)) break;
         b.fini = true;
         etincelles(m, b.x, b.y, b.angle + Math.PI, ['#fff3b0', '#c9b48a'], 2);
         finBalle(m, b, 'fin');

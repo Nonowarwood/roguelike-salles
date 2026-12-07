@@ -18,6 +18,7 @@
 
 import { dehors } from '../jeu/forme.js';
 import { hacher } from './sol.js';
+import { zoneDe, numeroZone } from '../jeu/zones.js';
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
@@ -100,47 +101,59 @@ export function creerDecorCasino(cfg, planche, imagesTables = []) {
   const H = M.bas[1];
   const [[, b0], [b1a, b1b], [b2a, b2b]] = M.bandes;
   const face = b1b - b1a + (b2b - b2a);
-  const Mu = Object.fromEntries(Object.entries(C.murs).map(([k, v]) => [k, Array.isArray(v) ? v.map((e) => (typeof e === 'string' ? hex(e) : e)) : typeof v === 'string' ? hex(v) : v]));
-
-  // Le dessus : uni, une arête claire le long de la salle (le bas de la bande
-  // du haut, le haut du rebord du bas, le bord intérieur des côtés)
-  const dessus = (x, y) => (y === b0 - 1 || y === M.bas[0] || x === cg - 1 || x === L - cd ? Mu.arete : Mu.dessus);
-  // La face, de haut en bas : corniche dorée, papier peint à croisillons
-  // (de petits losanges, un point doré à chaque croisement), cimaise dorée,
-  // lambris de bois sombre à panneaux, plinthe. v = rangée depuis le haut
-  // (0 → face - 1), xp = colonne dans le motif (il se répète tous les 160 px)
-  const Z = Mu.zones; // [fin de la corniche, fin du papier, fin de la cimaise, fin du lambris]
-  const papier = (xp, v) => {
-    if (v < Z[0]) return Mu.corniche[Math.min(v, Mu.corniche.length - 1)];
-    if (v < Z[1]) {
-      const w = v - Z[0];
-      const k = Mu.croisillon;
-      const a = ((xp + w) % k + k) % k;
-      const b = ((xp - w) % k + k) % k;
-      if (a === 0 && b === 0) return Mu.point;
-      let c = a === 0 || b === 0 ? Mu.trame : Mu.papier;
-      if (w >= Z[1] - Z[0] - 2) c = Mu.ombrePapier; // (l'ombre sous la cimaise)
-      return c;
-    }
-    if (v < Z[2]) return Mu.cimaise[Math.min(v - Z[1], Mu.cimaise.length - 1)];
-    if (v < Z[3]) {
-      // panneaux de 32 px : un cadre clair en relief (haut et gauche), sombre (bas et droite)
-      const u = xp % 32;
-      const w = v - Z[2];
-      const h = Z[3] - Z[2];
-      if (u < 3 || u > 28 || w < 2 || w > h - 3) return Mu.bois;
-      if (u === 3 || w === 2) return Mu.boisClair;
-      if (u === 28 || w === h - 3) return Mu.boisSombre;
-      return Mu.panneau;
-    }
-    return v === Z[3] ? Mu.plintheHaut : Mu.plinthe;
+  // Les murs d'une zone (CONFIG.zones : ses couleurs à la place de celles
+  // de CONFIG.casino.murs), peints une fois par zone
+  const peindreMurs = (Cm) => {
+    const Mu = Object.fromEntries(Object.entries(Cm).map(([k, v]) => [k, Array.isArray(v) ? v.map((e) => (typeof e === 'string' ? hex(e) : e)) : typeof v === 'string' ? hex(v) : v]));
+    // Le dessus : uni, une arête claire le long de la salle (le bas de la bande
+    // du haut, le haut du rebord du bas, le bord intérieur des côtés)
+    const dessus = (x, y) => (y === b0 - 1 || y === M.bas[0] || x === cg - 1 || x === L - cd ? Mu.arete : Mu.dessus);
+    // La face, de haut en bas : corniche dorée, papier peint à croisillons
+    // (de petits losanges, un point doré à chaque croisement), cimaise dorée,
+    // lambris de bois sombre à panneaux, plinthe. v = rangée depuis le haut
+    // (0 → face - 1), xp = colonne dans le motif (il se répète tous les 160 px)
+    const Z = Mu.zones; // [fin de la corniche, fin du papier, fin de la cimaise, fin du lambris]
+    const papier = (xp, v) => {
+      if (v < Z[0]) return Mu.corniche[Math.min(v, Mu.corniche.length - 1)];
+      if (v < Z[1]) {
+        const w = v - Z[0];
+        const k = Mu.croisillon;
+        const a = ((xp + w) % k + k) % k;
+        const b = ((xp - w) % k + k) % k;
+        if (a === 0 && b === 0) return Mu.point;
+        let c = a === 0 || b === 0 ? Mu.trame : Mu.papier;
+        if (w >= Z[1] - Z[0] - 2) c = Mu.ombrePapier; // (l'ombre sous la cimaise)
+        return c;
+      }
+      if (v < Z[2]) return Mu.cimaise[Math.min(v - Z[1], Mu.cimaise.length - 1)];
+      if (v < Z[3]) {
+        // panneaux de 32 px : un cadre clair en relief (haut et gauche), sombre (bas et droite)
+        const u = xp % 32;
+        const w = v - Z[2];
+        const h = Z[3] - Z[2];
+        if (u < 3 || u > 28 || w < 2 || w > h - 3) return Mu.bois;
+        if (u === 3 || w === 2) return Mu.boisClair;
+        if (u === 28 || w === h - 3) return Mu.boisSombre;
+        return Mu.panneau;
+      }
+      return v === Z[3] ? Mu.plintheHaut : Mu.plinthe;
+    };
+    return toile(L, H, (x, y) => {
+      const cote = x < cg || x >= L - cd;
+      if (y < b0 || y >= M.bas[0] || cote) return dessus(x, y);
+      const v = y < b1b ? Math.max(0, y - b1a) : y < b2a ? b1b - b1a : b1b - b1a + (y - b2a);
+      return papier((x - i0 + periode) % periode, Math.min(face - 1, v));
+    });
   };
-  const murs = toile(L, H, (x, y) => {
-    const cote = x < cg || x >= L - cd;
-    if (y < b0 || y >= M.bas[0] || cote) return dessus(x, y);
-    const v = y < b1b ? Math.max(0, y - b1a) : y < b2a ? b1b - b1a : b1b - b1a + (y - b2a);
-    return papier((x - i0 + periode) % periode, Math.min(face - 1, v));
-  });
+  const murs = peindreMurs(C.murs);
+  const mursZones = new Map();
+  function mursDe(masque) {
+    const Z = zoneDe(cfg, masque.numero);
+    if (!Z?.murs) return murs;
+    const k = numeroZone(cfg, masque.numero);
+    if (!mursZones.has(k)) mursZones.set(k, peindreMurs({ ...C.murs, ...Z.murs }));
+    return mursZones.get(k);
+  }
 
   // Les appliques : une lumière tous les `ecart` px sur les faces des murs
   // (loin des portes), sans lampe dessinée : juste son halo, uni ; leur
@@ -369,9 +382,10 @@ export function creerDecorCasino(cfg, planche, imagesTables = []) {
     const Hh = ny * T;
     const s = C.losange;
     const sel = (graine.x * 31 + graine.y * 17) | 0;
-    // le tapis : celui de CONFIG.casino.tapis, ou l'un puis l'autre d'un étage à l'autre
-    const noms = Object.keys(C.sols);
-    const S = C.sols[C.tapis === 'alterne' ? noms[((masque.numero ?? 1) - 1) % noms.length] : C.tapis];
+    // le tapis : celui de la zone de l'étage (CONFIG.zones), sinon celui de
+    // CONFIG.casino.tapis, ou l'un puis l'autre d'un étage à l'autre
+    const noms = ['vert', 'rouge'];
+    const S = C.sols[zoneDe(cfg, masque.numero)?.tapis ?? (C.tapis === 'alterne' ? noms[((masque.numero ?? 1) - 1) % noms.length] : C.tapis)];
     const Ct = Object.fromEntries(Object.entries(S).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, hex(v)]));
     const solEn = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && masque.sol[j * nx + i] >= 1;
     // distance (px) au mur le plus proche, près des murs (sinon : loin)
@@ -450,14 +464,14 @@ export function creerDecorCasino(cfg, planche, imagesTables = []) {
     }
     return { fond, dessinerHerbe, prairie: null, tables };
   }
-  return { murs, dalles: null, sol, poserAppliques, masqueVu };
+  return { murs, mursDe, dalles: null, sol, poserAppliques, masqueVu };
 }
 
 // Les lumières du casino : les appliques des murs (murs.appliques), et de
 // grandes nappes chaudes tombées des lustres, en grille sur la salle.
 // ajouter(x, y, rayon, couleur, force)
 export function lumieresCasino(cfg, m, murs, ajouter) {
-  const Lu = cfg.casino.lumieres;
+  const Lu = lumieresZone(cfg, m.salle.masque?.numero ?? m.etage?.numero);
   for (const a of murs?.appliques ?? []) ajouter(a.x, a.y, Lu.applique.rayon, Lu.applique.couleur, Lu.applique.force);
   const W = m.salle.W;
   const H = m.salle.H;
@@ -467,4 +481,16 @@ export function lumieresCasino(cfg, m, murs, ajouter) {
   // (une nappe sur chaque table du salon)
   const Ls = cfg.casino.salon?.lumiere;
   if (Ls) for (const t of murs?.tables ?? []) ajouter(t.x, t.y, Ls.rayon, Ls.couleur, Ls.force);
+}
+
+// Les lumières de la zone de l'étage `numero` : celles du casino, avec ce
+// que la zone change (CONFIG.zones[…].lumieres), gardées une fois faites
+const lumieresParZone = new Map();
+function lumieresZone(cfg, numero) {
+  const Z = zoneDe(cfg, numero);
+  const L = cfg.casino.lumieres;
+  if (!Z?.lumieres) return L;
+  const k = numeroZone(cfg, numero);
+  if (!lumieresParZone.has(k)) lumieresParZone.set(k, Object.fromEntries(Object.entries(L).map(([n, v]) => [n, { ...v, ...(Z.lumieres[n] ?? {}) }])));
+  return lumieresParZone.get(k);
 }

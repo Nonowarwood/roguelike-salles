@@ -68,6 +68,23 @@ export function creerSon() {
       souffle({ duree: 1.1, volume: 0.32, filtre: 2600, filtre2: 5200, q: 0.6, type: 'bandpass' });
       bip({ f: 60, f2: 58, duree: 1.2, type: 'sawtooth', volume: 0.05 });
     },
+    // La transmission du début (rendu/briefing.js) : l'appel (deux trilles
+    // montantes), la voix (un bip bref par syllabe, grave pour l'agent), la
+    // réplique suivante, la coupure (un souffle de neige qui retombe)
+    appel() {
+      for (let k = 0; k < 2; k++) {
+        bip({ f: 1180, f2: 1180, duree: 0.05, type: 'square', volume: 0.05, delai: k * 0.32 });
+        bip({ f: 1480, f2: 1480, duree: 0.05, type: 'square', volume: 0.05, delai: k * 0.32 + 0.07 });
+        bip({ f: 1180, f2: 1180, duree: 0.05, type: 'square', volume: 0.05, delai: k * 0.32 + 0.14 });
+      }
+    },
+    voixDame: () => bip({ f: 620 + Math.random() * 120, f2: 560, duree: 0.025, type: 'square', volume: 0.025 }),
+    voixAgent: () => bip({ f: 300 + Math.random() * 60, f2: 260, duree: 0.03, type: 'square', volume: 0.03 }),
+    suite: () => bip({ f: 880, f2: 990, duree: 0.03, type: 'square', volume: 0.04 }),
+    coupure() {
+      souffle({ duree: 0.35, volume: 0.18, filtre: 3200, filtre2: 600, q: 0.7, type: 'bandpass' });
+      bip({ f: 900, f2: 120, duree: 0.25, type: 'square', volume: 0.04 });
+    },
     // Menu : passer d'une option à l'autre, valider
     menu: () => bip({ f: 520, f2: 480, duree: 0.03, volume: 0.06 }),
     valider() {
@@ -133,6 +150,18 @@ export function creerSon() {
     },
     pret: () => bip({ f: 1200, f2: 1600, duree: 0.05, volume: 0.08 }),
     roulade: () => souffle({ duree: 0.22, volume: 0.22, filtre: 700, filtre2: 2400, type: 'bandpass', q: 1.2 }),
+    // Couteau : un sifflement court qui monte ; parade : un « tchang »
+    // métallique ; lame cassée : un craquement sec puis un tintement
+    couteau: () => souffle({ duree: 0.12, volume: 0.24, filtre: 1800, filtre2: 6000, type: 'bandpass', q: 2.5 }),
+    parade() {
+      bip({ f: 2400, f2: 1900, duree: 0.18, type: 'triangle', volume: 0.14 });
+      bip({ f: 3300, f2: 2900, duree: 0.12, type: 'sine', volume: 0.1 });
+      souffle({ duree: 0.05, volume: 0.25, filtre: 5000, filtre2: 2500, type: 'bandpass', q: 3 });
+    },
+    casse() {
+      souffle({ duree: 0.08, volume: 0.3, filtre: 3000, filtre2: 800, type: 'bandpass', q: 1.5 });
+      bip({ f: 1800, f2: 1200, duree: 0.25, type: 'triangle', volume: 0.08, delai: 0.06 });
+    },
     atterrit: () => souffle({ duree: 0.06, volume: 0.15, filtre: 500, filtre2: 200 }),
     // Balle dans le zombie : un « tchk » mou
     chair() {
@@ -228,6 +257,11 @@ export function creerSon() {
     mise() {
       souffle({ duree: 0.06, volume: 0.25, filtre: 1800, filtre2: 600, type: 'bandpass', q: 2 });
       [1047, 1319, 1568, 2093].forEach((f, i) => bip({ f, f2: f, duree: 0.12, type: 'triangle', volume: 0.07, delai: 0.06 + i * 0.05 }));
+    },
+    // La partie gagnée : une fanfare (un arpège qui monte, puis l'accord tenu)
+    victoire() {
+      [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => bip({ f, f2: f, duree: 0.12, type: 'square', volume: 0.06, delai: i * 0.09 }));
+      [1047, 1319, 1568].forEach((f) => bip({ f, f2: f, duree: 0.8, type: 'triangle', volume: 0.05, delai: 0.68 }));
     },
     perdu() {
       [392, 330, 262, 196].forEach((f, i) => bip({ f, f2: f * 0.97, duree: 0.22, type: 'square', volume: 0.07, delai: i * 0.2 }));

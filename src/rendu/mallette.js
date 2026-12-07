@@ -17,10 +17,11 @@
 // charnière court le long du bord arrière du dessus du corps. Le tout est
 // agrandi K fois à l'écran.
 
+import { reserveMax } from '../jeu/munitions.js';
+import { traitArme } from '../jeu/effets-tir.js';
 import { texteNet } from './texte.js';
-import { socle } from './biais.js';
+import { socle, biais, plaque } from './biais.js';
 import { dims, fiche, statsArme, apercu, coinTenu, armesDe, casesPrises, modele, placeLibre } from '../jeu/mallette.js';
-import { cadreProjete } from './projection.js';
 import { IMAGES_SOINS } from './objets.js';
 import { PIECES, COUL_PIECES, piecesVisibles } from './pieces-arme.js';
 
@@ -748,83 +749,169 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
     ctx.drawImage(rendu3D, 0, 0);
   }
 
-  // ----- Panneau de la fiche (à plat, façon Metal Gear) -----
+  // ----- Panneau de la fiche, dans le langage du HUD -----
+  // Comme la carte de l'arme (rendu/dessin.js) : des cartes noires en biais,
+  // rayées, avec leur filet et leur ombre de couleur, le nom sur un ruban à
+  // cheval sur le bord haut. En haut, la carte de la mallette (ruban d'or :
+  // son modèle ; la place prise en barre penchée, graduée tous les 10) ;
+  // dessous, la carte de l'objet visé (ruban vert, or pour une arme
+  // améliorée) : l'objet sur son socle, EN MAIN / AU SOL, ses stats en
+  // crans penchés, sa place en petite grille, ses pièces.
   const petit = (t, couleur, police = 'hud') => texteNet(t, couleur, ENCRE, police);
-  const cadreHud = (x, y, l, h, bord) => cadreProjete(ctx, x, y, l, h, bord, cfg.interface.projection);
-  function barre(x, y, n, total = 10) {
+  const PENTE_FICHE = 0.25;
+  const TEXTE = '#e9eef0';
+  const TERNE = '#7f8b90';
+  const VIDE = '#2c3438';
+  const OR = '#f4d58d';
+  const ROUGE = '#ff4d5e';
+  // Une carte : l × h, son haut décalé vers la droite (comme celle de l'arme)
+  function carte(x, y, l, h, accent) {
+    plaque(ctx, x, y, l, h, PENTE_FICHE, { accent, filet: vert });
+  }
+  // Le ruban d'un nom, à cheval sur le bord haut d'une carte
+  function ruban(x, y, texte, couleur, police = 'hud') {
+    const t = texteNet(texte, ENCRE, couleur, police);
+    biais(ctx, x - 4, y, t.width + 10, t.height + 3, 0.6, couleur);
+    ctx.drawImage(t, x, y + 2);
+    return t;
+  }
+  // n crans penchés sur `total` (les stats)
+  function crans(x, y, n, total = 10, couleur = vert) {
     for (let i = 0; i < total; i++) {
-      ctx.fillStyle = ENCRE;
-      ctx.fillRect(x + i * 4 - 1, y - 1, 5, 6);
-      ctx.fillStyle = i < n ? vert : '#2c3438';
-      ctx.fillRect(x + i * 4, y, 3, 4);
+      biais(ctx, x + i * 7 + 1, y + 1, 5, 5, -0.5, ENCRE);
+      biais(ctx, x + i * 7, y, 5, 5, -0.5, i < n ? couleur : VIDE);
+      if (i < n) {
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(x + i * 7 + 2, y, 4, 1);
+      }
     }
   }
+  // Une barre penchée, part `p` pleine, graduée tous les `pas` sur `total`
+  function barrePenchee(x, y, l, p, couleur, total, pas = 10) {
+    biais(ctx, x + 1, y + 1, l, 5, -0.5, ENCRE);
+    biais(ctx, x, y, l, 5, -0.5, VIDE);
+    const lp = Math.round(l * p);
+    if (lp > 0) {
+      biais(ctx, x, y, lp, 5, -0.5, couleur);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(x + 2, y, Math.max(1, lp - 1), 1);
+    }
+    ctx.fillStyle = ENCRE;
+    for (let c = pas; c < total; c += pas) ctx.fillRect(x + Math.round((l * c) / total), y + 2, 1, 3);
+  }
+  // La place d'un objet : sa forme en petites cases
+  function grillePlace(x, y, [pl, ph]) {
+    for (let j = 0; j < ph; j++)
+      for (let i = 0; i < pl; i++) {
+        ctx.fillStyle = ENCRE;
+        ctx.fillRect(x + i * 5 - 1, y + j * 5 - 1, 6, 6);
+        ctx.fillStyle = vert;
+        ctx.fillRect(x + i * 5, y + j * 5, 4, 4);
+      }
+  }
+
   function panneau(m, E, G, o) {
     const mal = m.mallette;
+    const l = PANNEAU - 10;
+    const dec = (h) => Math.round((h - 1) * PENTE_FICHE);
     const x0 = G.px;
-    const y0 = Math.round(G.haut);
-    const l = PANNEAU;
-    const h = Math.max(100, Math.round(G.bas - G.haut));
-    cadreHud(x0, y0, l, h, vert);
-    const x = x0 + 6;
-    const x1 = x0 + l - 6;
-    let y = y0 + 5;
-    const titre = petit(modele(cfg, mal).nom, '#e9eef0', 'codec');
-    ctx.drawImage(titre, x, y);
-    y += titre.height + 2;
-    const place = petit(`PLACE ${casesPrises(cfg, mal)}/${mal.l * mal.h}`, vert);
-    ctx.drawImage(place, x, y);
-    const taille = petit(`${mal.l}x${mal.h}`, '#7f8b90');
-    ctx.drawImage(taille, x1 - taille.width, y);
-    y += place.height + 3;
-    ctx.fillStyle = '#3a4448';
-    ctx.fillRect(x, y, x1 - x, 1);
-    y += 5;
+    let y = Math.round(G.haut) + 6;
+
+    // La carte de la mallette
+    const h1 = 30;
+    carte(x0, y, l, h1, OR);
+    ruban(x0 + dec(h1) + 4, y - 6, modele(cfg, mal).nom, OR);
+    const prises = casesPrises(cfg, mal);
+    const total = mal.l * mal.h;
+    const gauche = (r) => x0 + Math.round((h1 - 1 - r) * PENTE_FICHE) + 6; // (le bord gauche de la rangée r)
+    const compte = petit(`${prises}/${total}`, TEXTE);
+    const taille = petit(`${mal.l}x${mal.h}`, TERNE);
+    ctx.drawImage(petit('PLACE', TERNE), gauche(9), y + 9);
+    ctx.drawImage(compte, x0 + dec(h1) + l - 8 - compte.width - taille.width - 6, y + 9);
+    ctx.drawImage(taille, x0 + dec(h1) + l - 8 - taille.width, y + 9);
+    barrePenchee(gauche(20), y + 19, l - 22, prises / total, prises < total ? vert : ROUGE, total);
+    y += h1 + 14;
+
+    // La carte de l'objet visé
+    const F = o ? (o.sorte === 'arme' ? statsArme(m, o.ref, E) : fiche(cfg, o)) : null; // (accessoires compris)
+    // (la carte à la hauteur de ce qu'elle montre)
+    const acc = Object.values(o?.accessoires ?? {});
+    const trait = o?.sorte === 'arme' ? traitArme(cfg, o.ref).texte : null; // (CONFIG.traits)
+    const h2 = !o ? 40 : o.sorte === 'arme' ? 44 + 33 + 13 + Math.max(11, F.place[1] * 5 + 5) + (acc.length ? 28 : 0) + (trait ? 13 : 0) + 4 : 44 + 30 + 6;
+    const amelioree = o?.sorte === 'arme' && o.niveau > 1;
+    carte(x0, y, l, h2, amelioree ? OR : vert);
+    const bord = (r) => x0 + Math.round((h2 - 1 - r) * PENTE_FICHE) + 7; // (le bord gauche de la rangée r)
     if (!o) {
-      ctx.drawImage(petit(E.sol ? 'RANGE CE QUE TU RAMASSES' : 'VISE UN OBJET', '#7f8b90'), x, y);
+      const t = petit(E.sol ? 'RANGE CE QUE TU RAMASSES' : 'VISE UN OBJET', TERNE);
+      ctx.drawImage(t, Math.round(x0 + dec(h2) / 2 + (l - t.width) / 2), y + Math.round(h2 / 2) - 4);
       return;
     }
-    const F = o.sorte === 'arme' ? statsArme(m, o.ref, E) : fiche(cfg, o); // (accessoires compris)
-    const nomNiv = o.sorte === 'arme' && o.niveau > 1 ? `${F.nom} +${o.niveau - 1}` : F.nom; // (niveau de l'établi)
-    let nom = petit(nomNiv, '#e9eef0', 'codec');
-    if (nom.width > x1 - x) nom = petit(nomNiv, '#e9eef0');
-    ctx.drawImage(nom, x, y);
-    y += nom.height + 3;
+    const nomNiv = amelioree ? `${F.nom} +${o.niveau - 1}` : F.nom; // (niveau de l'établi)
+    ruban(x0 + dec(h2) + 4, y - 6, nomNiv, amelioree ? OR : vert);
+    // L'objet sur son socle, à gauche ; EN MAIN / AU SOL à côté
+    const im = icone(o);
+    const k = Math.max(1, Math.min(2, Math.floor(60 / im.width), Math.floor(30 / im.height)));
+    let r = 10; // (rangée courante, depuis le haut de la carte)
+    const sx = bord(r + 15) + 30;
+    socle(ctx, sx, y + r + 14, 58, 26, PENTE_FICHE);
+    ctx.drawImage(im, Math.round(sx - (im.width * k) / 2), Math.round(y + r + 14 - (im.height * k) / 2), im.width * k, im.height * k);
     const enMain = o.sorte === 'arme' && o.ref === m.arme.choix;
     const auSol = E.tenu?.o === o && E.tenu.source === 'sol';
     if (enMain || auSol) {
-      const t = enMain ? texteNet('EN MAIN', ENCRE, vert, 'hud') : petit('AU SOL', '#f4d58d');
-      if (enMain) {
-        ctx.fillStyle = vert;
-        ctx.fillRect(x - 1, y - 1, t.width + 2, t.height + 2);
-      }
-      ctx.drawImage(t, x, y);
-      y += t.height + 4;
+      const t = texteNet(enMain ? 'EN MAIN' : 'AU SOL', ENCRE, enMain ? vert : OR, 'hud');
+      const tx = sx + 36;
+      biais(ctx, tx - 3, y + r + 4, t.width + 8, t.height + 3, -0.6, enMain ? vert : OR);
+      ctx.drawImage(t, tx, y + r + 6);
     }
-    const ligne = (etiquette, f) => {
-      const t = petit(etiquette, '#7f8b90');
-      ctx.drawImage(t, x, y);
-      f(x + 56, y + Math.round((t.height - 4) / 2));
-      y += Math.max(10, t.height + 3);
+    r += 34;
+    const ligne = (etiquette, f, haut = 11) => {
+      ctx.drawImage(petit(etiquette, TERNE), bord(r + 3), y + r);
+      f(bord(r + 3) + 52, y + r);
+      r += haut;
     };
     if (o.sorte === 'arme') {
       const tirs = 1 / Math.max(0.04, F.maintenu);
-      ligne('DEGATS', (bx, by) => barre(bx, by, Math.min(10, Math.ceil((F.degats * (F.plombs ?? 1)) / 4))));
-      ligne('CADENCE', (bx, by) => barre(bx, by, Math.min(10, Math.ceil(tirs / 1.8))));
-      ligne('PORTEE', (bx, by) => barre(bx, by, Math.min(10, Math.ceil(F.portee / 90))));
-      ligne('CHARGEUR', (bx, by) => ctx.drawImage(petit(String(F.chargeur).padStart(2, '0'), '#e9eef0'), bx, by - 1));
-      ligne('PLACE', (bx, by) => ctx.drawImage(petit(`${F.place[0]}x${F.place[1]}`, '#e9eef0'), bx, by - 1));
-      const acc = Object.values(o.accessoires ?? {});
+      ligne('DEGATS', (bx, by) => crans(bx, by + 1, Math.min(10, Math.ceil((F.degats * (F.plombs ?? 1)) / 4))));
+      ligne('CADENCE', (bx, by) => crans(bx, by + 1, Math.min(10, Math.ceil(tirs / 1.8))));
+      ligne('PORTEE', (bx, by) => crans(bx, by + 1, Math.min(10, Math.ceil(F.portee / 90))));
+      ligne(
+        'CHARGEUR',
+        (bx, by) => {
+          const c = texteNet(String(F.chargeur).padStart(2, '0'), '#ffffff', ENCRE, 'munitions');
+          ctx.drawImage(c, bx, by - 2);
+          // la réserve (CONFIG.munitions) : INF pour l'arme de départ
+          const max = reserveMax(cfg, o.ref);
+          const res = max === Infinity ? Infinity : o.reserve ?? max;
+          ctx.drawImage(petit(res === Infinity ? '+ INF' : `+ ${res} / ${max}`, res === Infinity ? OR : res <= F.chargeur ? ROUGE : TERNE), bx + c.width + 4, by + 1);
+        },
+        13,
+      );
+      ligne('PLACE', (bx, by) => grillePlace(bx + 1, by + 1, F.place), Math.max(11, F.place[1] * 5 + 5));
+      if (trait) {
+        ctx.drawImage(petit(trait, OR), bord(r + 3), y + r + 1);
+        r += 13;
+      }
       if (acc.length) {
-        ctx.drawImage(petit(acc.map((r) => cfg.accessoires[r].nom.toUpperCase()).join(' · '), '#ff6b75'), x, y);
-        y += 11;
-        ctx.drawImage(petit('R : RETIRER', vert), x, y);
+        ctx.drawImage(petit(acc.map((a) => cfg.accessoires[a].nom.toUpperCase()).join(' · '), '#ff6b75'), bord(r + 3), y + r + 2);
+        r += 13;
+        touche(bord(r + 3), y + r, 'R', 'RETIRER');
       }
     } else {
-      ctx.drawImage(petit(F.texte, '#e9eef0'), x, y);
-      y += 11;
-      ctx.drawImage(petit('E / CLIC D : UTILISER', vert), x, y);
+      ctx.drawImage(petit(F.texte, TEXTE), bord(r + 3), y + r);
+      r += 14;
+      touche(bord(r + 3), y + r, 'E / CLIC D', 'UTILISER');
     }
+  }
+  // Une touche dans sa case (noire, filet vert), puis ce qu'elle fait ;
+  // rend la largeur prise
+  function touche(x, y, cle, texte) {
+    const k = petit(cle, vert);
+    const t = petit(texte, '#9aa5a9');
+    biais(ctx, x - 1, y - 1, k.width + 12, k.height + 4, -0.4, vert);
+    biais(ctx, x, y, k.width + 10, k.height + 2, -0.4, ENCRE);
+    ctx.drawImage(k, x + 4, y + 1);
+    ctx.drawImage(t, x + k.width + 15, y + 1);
+    return k.width + 15 + t.width;
   }
 
   function interface_(m, E, G, souris) {
@@ -852,14 +939,10 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
     }
     // Aide, sous la mallette : touches en vert
     const aide = E.tenu ? [['CLIC', A?.action === 'combiner' ? 'COMBINER' : 'POSER'], ['R / CLIC D', 'TOURNER'], ['X', E.tenu.source === 'sol' ? 'LAISSER' : 'JETER'], ['TAB', 'FERMER']] : [['CLIC', 'PRENDRE'], ['E / CLIC D', 'UTILISER'], ['X', 'JETER'], ['TAB', 'FERMER']];
-    const morceaux = aide.flatMap(([k, t], i) => [petit(k, vert), petit(t + (i < aide.length - 1 ? '   ' : ''), '#9aa5a9')]);
-    const larg = morceaux.reduce((n, c) => n + c.width + 2, 0);
+    const larg = aide.reduce((n, [k, t]) => n + petit(k, vert).width + 15 + petit(t, '#9aa5a9').width + 12, -12);
     let x = Math.round(ecran.width / 2 - larg / 2);
-    const y = Math.min(ecran.height - 12, Math.round(G.bas + 8));
-    for (const c of morceaux) {
-      ctx.drawImage(c, x, y);
-      x += c.width + 2;
-    }
+    const y = Math.min(ecran.height - 14, Math.round(G.bas + 9));
+    for (const [k, t] of aide) x += touche(x, y, k, t) + 12;
     if (E.message) {
       const t = petit(E.message.texte, E.message.couleur, 'codec');
       ctx.globalAlpha = Math.min(1, E.message.t * 3);
@@ -1045,13 +1128,13 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
     dessinerFaces(g, J, corps);
     dessinerFaces(g, J, couvercle);
     pixelsNets(g, MINI.l, MINI.h);
-    const milieu = Math.round(Q.y + (8 + etat.height) / 2); // au milieu du bloc (la barre et l'état dessous)
+    const milieu = Q.socle?.cy ?? Math.round(Q.y + (8 + etat.height) / 2); // au milieu du bloc (la barre et l'état dessous)
     const cx = Math.round((Q.x + bx - 3) / 2); // au milieu de la colonne des étiquettes
     // Centrée sur un socle un peu clair (le noir de la carte du HUD la
     // cacherait) ; son centre : celui de la mallette au repos, gardé
     if (Q.pente != null) {
       H.centre ??= centreMini(H.toile);
-      socle(ctx, cx, milieu, 26, 18, Q.pente);
+      socle(ctx, cx, milieu, Q.socle?.l ?? 26, Q.socle?.h ?? 18, Q.pente);
       ctx.drawImage(H.toile, Math.round(cx - H.centre[0]), Math.round(milieu - H.centre[1]));
     } else ctx.drawImage(H.toile, Math.round(cx - MINI.l / 2), milieu - (MINI.h - 7) + 2);
     ctx.restore();

@@ -138,5 +138,35 @@ export function creerRenduBureau(cfg, img) {
     return { toile: c, x: -cg, y: -haut };
   }
 
-  return { sol, murs, image };
+  // La porte du mur du haut qui s'ouvre (jeu/intro.js) : le battant du
+  // modèle murPorte (ses faces 16 à 90 : panneaux, store, poignées ; avant,
+  // le chambranle) pivote sur ses gonds (à gauche, x = −0.68 bloc) vers la
+  // pièce. Rend { image, ox, oy } (le même point d'ancrage que le panneau du
+  // mur : le milieu de sa base) et `trou` [x0, y0, x1, y1] : l'embrasure, en
+  // px depuis ce point, à peindre dans le noir sous le battant.
+  const BATTANT = [16, 91];
+  const GOND = -0.68;
+  const facesPorte = new Map();
+  function porte(angle) {
+    const q = Math.round(angle * 24);
+    if (!facesPorte.has(q)) {
+      const a = q / 24;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      // (vers la pièce : +z, vers la caméra)
+      const faces = modeles.murPorte.faces.slice(...BATTANT).map((f) => {
+        const g = f.map(([x, y, z, u, v]) => [GOND + (x - GOND) * c - z * s, y, (x - GOND) * s + z * c, u, v]);
+        g.cel = f.cel;
+        return g;
+      });
+      facesPorte.set(q, faces);
+    }
+    const R = moteur.image(facesPorte.get(q), `porte${q}`, { contour: q > 1 });
+    const SOL = Math.sin(0.84);
+    const HAUT = Math.cos(0.84);
+    const sy = (Y) => (0.12 * SOL - Y * HAUT) * 16;
+    return { ...R, trou: [Math.floor(-0.68 * 16), Math.floor(sy(3.46)), Math.ceil(0.68 * 16), Math.ceil(sy(0.16))] };
+  }
+
+  return { sol, murs, image, porte };
 }

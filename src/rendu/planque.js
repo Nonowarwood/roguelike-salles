@@ -5,13 +5,15 @@
 // son prix ; l'enseigne néon au mur). Au-dessus du meuble à portée : sa
 // touche, ce qu'on y fait, son nom (et les touches pour changer d'article).
 
-import { texteNet } from './texte.js';
+import { texteNet, enAscii } from './texte.js';
 import { PLAN, BOUTIQUE, prixNiveau } from '../jeu/planque.js';
+import { prixReparation } from '../jeu/couteau.js';
+import { PORTE } from '../jeu/intro.js';
 import { niveauArme } from '../jeu/mallette.js';
 import { creerModele3D } from './modele3d.js';
 import { creerRenduRuine } from './ruine.js';
 import { deplierModeles } from './meubles-boutique.js';
-import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
+import { IMAGES_SOINS, IMAGE_EXTENSION, IMAGE_MUNITIONS, IMAGE_MUNITIONS_DEMI } from './objets.js';
 import { COEURS } from './portes.js';
 import { creerRenduCarton } from './carton.js';
 import { poseCarton, TAILLES, rayonCarton, hautCarton } from '../jeu/carton.js';
@@ -291,6 +293,25 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     if (m.etage.planque && (d.meubles ?? []).some((M) => M.sorte === 'comptoir')) dessinerEnseigne(m, PLAN.enseigne, enseigne);
     if (m.etage.planque && (d.meubles ?? []).some((M) => M.sorte === 'etabli')) dessinerEnseigne(m, PLAN.atelier, enseigneAtelier, 3.1);
     for (const M of d.meubles ?? []) if (M.sorte === 'trappe') dessinerTrappe(M, m.temps);
+    if (m.etage.planque && m.porte > 0) dessinerPorte(m.porte);
+  }
+
+  // La porte du haut ouverte (jeu/intro.js, m.porte de 0 à 1) : l'embrasure
+  // peinte en noir sur le mur (la porte fermée y est dessinée), un filet de
+  // lumière froide au fond, et le battant qui pivote vers la pièce
+  function dessinerPorte(ouverture) {
+    const R = bureau.porte(ouverture * cfg.intro.angle);
+    const [x0, y0, x1, y1] = R.trou;
+    const X = PORTE.x;
+    ctx.fillStyle = NOIR;
+    ctx.fillRect(X + x0, y0, x1 - x0, y1 - y0);
+    ctx.globalAlpha = Math.min(1, ouverture * 2);
+    ctx.fillStyle = '#0f2a1c';
+    ctx.fillRect(X + x0 + 1, y1 - 6, x1 - x0 - 2, 6);
+    ctx.fillStyle = '#1d4a31';
+    ctx.fillRect(X + x0 + 1, y1 - 2, x1 - x0 - 2, 2);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(R.image, Math.round(X - R.ox), Math.round(-R.oy));
   }
 
   // Présentoir : un carton ouvert (jeu/planque.js, PLAN.cartons), l'arme qui
@@ -300,10 +321,12 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     const T = TAILLES[M.carton];
     const R = cartons.image(M.carton, 'ouvert', { lacet: M.lacet, echelle: PLAN.echelle });
     const r = (Math.max(T[0], T[2]) * 16 * PLAN.echelle) / 2;
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = NOIR;
-    ctx.fillRect(Math.round(M.x - r * 0.9), Math.round(M.y + r * 0.35), Math.round(r * 1.8), 3);
-    ctx.globalAlpha = 1;
+    if (!franches) {
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = NOIR;
+      ctx.fillRect(Math.round(M.x - r * 0.9), Math.round(M.y + r * 0.35), Math.round(r * 1.8), 3);
+      ctx.globalAlpha = 1;
+    }
     const cx = Math.round(M.x - R.ox);
     const cy = Math.round(M.y - R.oy);
     if (ici) {
@@ -347,11 +370,27 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   }
 
   // Meubles debout, à trier avec les personnages : [{ y, f }]
+  // Avec CONFIG.trait.sprites, les meubles de la planque ont la même ombre
+  // que tout le reste : leur silhouette couchée au sol et tramée (dessin.js,
+  // `ombre` et `sil` des éléments de scene) ; sinon une ellipse sous la base
+  const franches = !!cfg.trait?.sprites;
+  // La silhouette seule d'un meuble, pour son ombre : le modèle, sans liseré
+  // ni article, prix ou étiquette
+  function silhouetteMeuble(M, modele = M.modele) {
+    const R = modele === 'carton' ? cartons.image(M.carton, 'ferme', { lacet: M.lacet }) : imageMeuble(modele, { lacet: M.lacet });
+    ctx.drawImage(R.image, Math.round(M.x - R.ox), Math.round(M.y - R.oy - (M.z ?? 0)));
+  }
+  function silhouettePresentoir(M) {
+    const R = cartons.image(M.carton, 'ouvert', { lacet: M.lacet, echelle: PLAN.echelle });
+    ctx.drawImage(R.image, Math.round(M.x - R.ox), Math.round(M.y - R.oy));
+  }
+
   // Meuble du bureau (rendu/bureau.js) : son ombre au sol, puis le modèle 3D
   // Ombre au sol d'un meuble : une ellipse en pixels sous sa base (bloc),
   // un peu plus large et décalée vers le bas ; le modèle en couvre le gros,
   // il en reste un liseré sombre autour du pied
   function ombreMeuble([x0, y0, x1, y1]) {
+    if (franches) return; // (les ombres couchées de dessin.js la remplacent)
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2 + 2;
     const rx = (x1 - x0) / 2 + 2;
@@ -372,12 +411,54 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     ombreMeuble(M.bloc);
     const R = M.modele === 'carton' ? cartons.image(M.carton, 'ferme', { lacet: M.lacet }) : imageMeuble(M.modele, { lacet: M.lacet });
     const x = Math.round(M.x - R.ox);
-    const y = Math.round(M.y - R.oy);
+    const y = Math.round(M.y - R.oy - (M.z ?? 0)); // (z : posé sur un autre)
     if (ici) {
       const v = vertDe(R.image);
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(v, x + dx, y + dy);
     }
     ctx.drawImage(R.image, x, y);
+  }
+
+  // Le jukebox (src/musique.js, m.jukebox posé par main.js) : le meuble ;
+  // quand il joue, des notes montent de son dôme en ondulant et s'effacent
+  const NOTE = ['..##', '..#.', '..#.', '.##.', '###.', '.#..'];
+  const notes = {};
+  function dessinerJukebox(m, M, ici) {
+    dessinerDecor(M, ici);
+    const J = m.jukebox;
+    if (!J?.joue) return;
+    const haut = M.corps[1] + 4;
+    for (let k = 0; k < 4; k++) {
+      const u = (m.temps * 0.45 + k / 4) % 1;
+      const couleur = k % 2 ? VERT : '#ff7eb6';
+      const im = (notes[couleur] ??= motifNote(couleur));
+      const x = Math.round(M.x - 8 + k * 5 + Math.sin(m.temps * 2.2 + k * 1.7) * 4);
+      const y = Math.round(haut - u * 30);
+      ctx.globalAlpha = Math.sin(u * Math.PI);
+      ctx.drawImage(im, x, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function motifNote(couleur) {
+    const c = document.createElement('canvas');
+    c.width = 6;
+    c.height = 8;
+    const g = c.getContext('2d');
+    NOTE.forEach((r, y) =>
+      [...r].forEach((ch, x) => {
+        if (ch !== '#') return;
+        g.fillStyle = NOIR;
+        g.fillRect(x, y + 1, 2, 2);
+      }),
+    );
+    NOTE.forEach((r, y) =>
+      [...r].forEach((ch, x) => {
+        if (ch !== '#') return;
+        g.fillStyle = couleur;
+        g.fillRect(x + 1, y + 1, 1, 1);
+      }),
+    );
+    return c;
   }
 
   // Obstacle d'une salle en ruine : son ombre au sol, puis le modèle
@@ -392,9 +473,11 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     if (art.sorte === 'arme') return { im: iconeArme(art.ref), k: 1 };
     if (art.sorte === 'soin') return { im: IMAGES_SOINS[art.ref], k: 1 };
     if (art.sorte === 'extension') return { im: IMAGE_EXTENSION, k: 1 };
+    if (art.sorte === 'munitions') return { im: IMAGE_MUNITIONS, k: 1 };
+    if (art.sorte === 'munitionsDemi') return { im: IMAGE_MUNITIONS_DEMI, k: 1 };
     return { im: COEURS.plein, k: 2 };
   }
-  const nomArticle = (art) => (art.sorte === 'arme' ? cfg.armes[art.ref].nom : art.sorte === 'soin' ? cfg.soins?.[art.ref]?.nom ?? art.ref : art.sorte === 'extension' ? 'EXTENSION DE MALLETTE' : 'COEUR MAX').toUpperCase();
+  const nomArticle = (art) => (art.sorte === 'arme' ? cfg.armes[art.ref].nom : art.sorte === 'soin' ? cfg.soins?.[art.ref]?.nom ?? art.ref : art.sorte === 'extension' ? 'EXTENSION DE MALLETTE' : art.sorte === 'munitions' ? 'CAISSE DE MUNITIONS' : art.sorte === 'munitionsDemi' ? 'MUNITIONS POUR TOUTES' : 'COEUR MAX').toUpperCase();
 
   // Établi : le meuble (il tremble quand on n'a pas de quoi payer), et l'arme
   // en main posée dessus, qui flotte un peu (elle sursaute à chaque niveau)
@@ -507,6 +590,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     E.allumee = !coupe;
   }
 
+  // (`ombre` : le pied d'où part l'ombre couchée ; `sil` : ce qui la projette)
+  const couche = (x, y, sil) => (franches ? { ombre: [x, y], sil } : {});
   function scene(m) {
     const L = [];
     for (const M of m.salle.descr.meubles ?? []) {
@@ -516,11 +601,13 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
         const y = M.etat === 'casse' ? M.y - 30 : M.y + rayonCarton(M) * 0.74 - 2;
         // (`ombre` : le pied d'où part son ombre portée, dessin.js)
         L.push({ y, f: () => dessinerCarton(M, ici), ombre: M.etat === 'casse' ? null : [M.x, y] });
-      } else if (M.sorte === 'presentoir') L.push({ y: M.y + 6, f: () => dessinerPresentoir(m, M, ici) });
-      else if (M.sorte === 'decor') L.push({ y: M.bloc[3], f: () => dessinerDecor(M) });
-      else if (M.sorte === 'repos') L.push({ y: M.bloc[3], f: () => dessinerDecor(M, ici) });
-      else if (M.sorte === 'etabli') L.push({ y: M.bloc[3], f: () => dessinerEtabli(m, M, ici) });
-      else if (M.sorte === 'comptoir') L.push({ y: M.bloc[3], f: () => dessinerComptoir(m, M, ici) });
+      } else if (M.sorte === 'presentoir') L.push({ y: M.y + 6, f: () => dessinerPresentoir(m, M, ici), ...couche(M.x, M.y + 6, () => silhouettePresentoir(M)) });
+      else if (M.sorte === 'decor') L.push({ y: M.bloc[3] + (M.z ?? 0) * 0.01, f: () => dessinerDecor(M), ...couche(M.x, M.bloc[3], () => silhouetteMeuble(M)) });
+      else if (M.sorte === 'jukebox') L.push({ y: M.bloc[3], f: () => dessinerJukebox(m, M, ici), ...couche(M.x, M.bloc[3], () => silhouetteMeuble(M)) });
+      else if (M.sorte === 'vestiaire') L.push({ y: M.bloc[3], f: () => dessinerDecor(M, ici), ...couche(M.x, M.bloc[3], () => silhouetteMeuble(M)) });
+      else if (M.sorte === 'repos') L.push({ y: M.bloc[3], f: () => dessinerDecor(M, ici), ...couche(M.x, M.bloc[3], () => silhouetteMeuble(M)) });
+      else if (M.sorte === 'etabli') L.push({ y: M.bloc[3], f: () => dessinerEtabli(m, M, ici), ...couche(M.x, M.bloc[3], () => silhouetteMeuble(M, 'etabli')) });
+      else if (M.sorte === 'comptoir') L.push({ y: M.bloc[3], f: () => dessinerComptoir(m, M, ici), ...couche(M.x, M.bloc[3], () => silhouetteMeuble(M, 'comptoir')) });
       else if (M.sorte === 'obstacle') L.push({ y: M.tri, f: () => dessinerObstacle(M), ombre: [M.x, M.tri] });
     }
     return L;
@@ -531,6 +618,8 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     for (const M of m.salle.descr.meubles ?? []) {
       if (M.sorte === 'trappe' && M.apparition > 0) ajouter(M.x, M.y, 46 + 30 * M.ouverture, [0.3, 1, 0.55], (0.45 + 0.9 * M.ouverture) * M.apparition);
       else if (M.sorte === 'presentoir' && M.ref != null && m.essai !== M.ref) ajouter(M.x, M.y - 24, 36, [0.9, 1, 0.95], 0.45);
+      // (le jukebox : une lueur rose qui bat avec les basses quand il joue)
+      else if (M.sorte === 'jukebox') ajouter(M.x, M.y - 14, 34 + 34 * (m.jukebox?.niveau ?? 0), [1, 0.5, 0.75], m.jukebox?.joue ? 0.35 + 0.9 * m.jukebox.niveau : 0.18);
       else if (M.sorte === 'etabli' && m.etage.planque) {
         // Le néon de l'enseigne de l'atelier
         if (PLAN.atelier.allumee !== false) ajouter(PLAN.atelier.x, 4, 90, [0.25, 1, 0.5], 0.7);
@@ -551,6 +640,9 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     for (const cx of fenetres) ajouter(cx + RAYON.profondeur * RAYON.pente * 0.5, RAYON.profondeur * 0.45, 70, [1, 0.94, 0.82], 0.55);
   }
 
+  // (la tenue qu'on porte, sous CHANGER DE TENUE)
+  const NOMS_TENUES = { '': 'COSTUME DE DICEHEAD', commando: 'TENUE COMMANDO' };
+
   // Au-dessus du meuble à portée : [touche] VERBE, puis son nom (et, pour une
   // arme, ses chiffres, et [A] [E] CHANGER). HUD : couleurs de l'interface
   // (dessin.js) ; cles : { action, precedente, suivante } (étiquettes des touches)
@@ -566,6 +658,10 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
         ? ['OUVRIR', 'CARTON']
         : M.sorte === 'repos'
           ? ['SE REPOSER', 'FAUTEUIL']
+        : M.sorte === 'jukebox'
+          ? [!m.jukebox?.nombre ? 'CHARGER UN DOSSIER' : !m.jukebox.joue ? 'METTRE UN DISQUE' : m.jukebox.dernier ? 'ARRETER' : 'DISQUE SUIVANT', 'JUKEBOX']
+        : M.sorte === 'vestiaire'
+          ? ['CHANGER DE TENUE', NOMS_TENUES[m.joueur.skin ?? ''] ?? 'PORTE-MANTEAU']
         : M.sorte === 'trappe'
           ? ['DESCENDRE', E.planque ? `ETAGE ${E.numero}` : cfg.planque.entreEtages ? cfg.planque.nom : `ETAGE ${E.numero + 1}`]
           : [m.essai === M.ref ? 'REPOSER' : 'ESSAYER', A.nom];
@@ -577,6 +673,12 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     }
     lignes.push([cle, t(verbe, HUD.vert)].filter(Boolean));
     lignes.push([t(nom, HUD.texte)]);
+    if (M.sorte === 'jukebox') {
+      const titre = m.jukebox?.titre ? enAscii(m.jukebox.titre) : m.jukebox?.nombre ? null : 'DE MUSIQUES DE TON ORDINATEUR';
+      if (titre) lignes.push([t(titre.length > 32 ? titre.slice(0, 31) + '...' : titre, HUD.terne)]);
+      // (des disques : la touche de recharge pour en charger d'autres)
+      if (m.jukebox?.nombre && cles.recharge) lignes.push([cles.recharge, t('CHARGER UN DOSSIER', HUD.vert)]);
+    }
     if (A) lignes.push([t(`DEG ${A.degats}${A.plombs ? 'X' + A.plombs : ''}  ${A.chargeur} BALLES  R${A.rang}  ${M.i + 1}/${M.armes.length}`, HUD.terne)]);
     // Bas du bloc : au-dessus de l'arme flottante, du carton ou de la trappe
     let bas;
@@ -585,7 +687,7 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
       bas = M.y - R.oy - iconeArme(M.ref).height - 6;
     } else if (M.sorte === 'carton') {
       bas = M.y - Math.round(hautCarton(M) + rayonCarton(M)) - 8;
-    } else if (M.sorte === 'repos') bas = M.corps[1] - 6;
+    } else if (M.sorte === 'repos' || M.sorte === 'jukebox' || M.sorte === 'vestiaire') bas = M.corps[1] - 6;
     else bas = M.y - 18;
     empiler(lignes, M.x, bas);
   }
@@ -609,6 +711,13 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
     if (prix != null) {
       const N = cfg.etabli.parNiveau;
       lignes.push([t(`${prix} $   +${Math.round(N.degats * 100)}% DEG  +${Math.round(N.cadence * 100)}% CADENCE  +${Math.round(N.chargeur * 100)}% BALLES`, HUD.terne)]);
+    }
+    // Le couteau usé (jeu/couteau.js) : [V] REPARER LE COUTEAU, son prix
+    const C = m.P?.couteau;
+    if (C && C.usure < cfg.couteau.usure.max) {
+      const prixC = prixReparation(cfg, C);
+      const assez = m.argent >= prixC;
+      lignes.push([cles.couteau, t(assez ? 'REPARER LE COUTEAU' : 'PAS ASSEZ', assez ? HUD.vert : HUD.rouge ?? '#ff4d5e'), t(`${prixC} $`, HUD.terne)].filter(Boolean));
     }
     // (dans la planque, son texte passe au-dessus de son enseigne, comme celui de la boutique)
     empiler(lignes, M.x, m.etage.planque ? Math.min(M.y - 44, -PLAN.atelier.haut - enseigneAtelier.height - 3) : M.y - 44);

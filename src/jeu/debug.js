@@ -6,13 +6,18 @@
 // `agir` rend le message à afficher ([texte, couleur]). Action principale :
 // Entrée / clic ; secondaire : Espace / clic droit (si l'onglet en a une).
 
+import { creerCouteau } from './couteau.js';
 import { lacherArgent } from './argent.js';
 import { ranger, agrandir, modele, casesPrises, dims, accessoireAuHasard } from './mallette.js';
-import { toucherEnnemi } from './ennemis.js';
+import { toucherEnnemi, creerEnnemi } from './ennemis.js';
+import { zoneDe } from './zones.js';
+import { libre } from './forme.js';
 import { particule } from './particules.js';
 import { nouveauCarton } from './carton.js';
 import { placerScotch } from './scotch.js';
-import { mainEquipe, bonusMain } from './atouts.js';
+import { mainEquipe, bonusMain, niveauAtout } from './atouts.js';
+import { reserveMax } from './munitions.js';
+import { synergiesActives } from './synergies.js';
 
 const VERT = '#3dff7f';
 const JAUNE = '#f4d58d';
@@ -23,6 +28,8 @@ export const ONGLETS = [
   { nom: 'MALLETTE', actions: ['OK'] },
   { nom: 'OBJETS', actions: ['AU SOL'] },
   { nom: 'HEROS', actions: ['OK'] },
+  { nom: 'ATOUTS', actions: ['PRENDRE', 'RETIRER'] },
+  { nom: 'BOSS', actions: ['OK'] },
 ];
 
 // Pose un objet au sol autour du héros (les uns à côté des autres) ; `loin` :
@@ -182,7 +189,7 @@ export function lignes(m, onglet) {
         },
       });
       // Ramassés en marchant dessus : posés un peu plus loin
-      for (const [sorte, nom] of [['coeur', 'COEUR'], ['coeurMax', 'COEUR MAX'], ['jauge', 'JAUGE DU DE'], ['extension', 'EXTENSION DE MALLETTE']])
+      for (const [sorte, nom] of [['coeur', 'COEUR'], ['coeurMax', 'COEUR MAX'], ['jauge', 'JAUGE DU DE'], ['extension', 'EXTENSION DE MALLETTE'], ['munitions', 'CAISSE DE MUNITIONS'], ['munitionsDemi', 'DEMI-CAISSE (TOUTES)']])
         L.push({
           texte: nom,
           info: 'A RAMASSER',
@@ -217,6 +224,70 @@ export function lignes(m, onglet) {
           },
         });
       return L;
+    }
+    case 'ATOUTS': {
+      // Chaque atout : le prendre (un niveau de plus) ou le retirer ; les
+      // synergies actives en tête
+      const syn = synergiesActives(m).map((k) => cfg.synergies[k].nom);
+      return [
+        { texte: syn.length ? `SYNERGIES : ${syn.join(' · ')}` : 'AUCUNE SYNERGIE', info: '', agir: () => ['', VERT] },
+        ...Object.entries(cfg.atouts.liste).map(([ref, A]) => ({
+          texte: A.nom,
+          info: `${niveauAtout(m, ref)}/${A.max}`,
+          allumee: niveauAtout(m, ref) > 0,
+          agir(m, secondaire) {
+            const n = niveauAtout(m, ref);
+            m.atouts ??= {};
+            if (secondaire) {
+              delete m.atouts[ref];
+              return [`${A.nom} RETIRE`, JAUNE];
+            }
+            if (n >= A.max) return [`${A.nom} : DEJA AU MAX`, JAUNE];
+            m.atouts[ref] = n + 1;
+            return [`${A.nom} ${n + 1}/${A.max}`, VERT];
+          },
+        })),
+      ];
+    }
+    // Les boss (bloc 2) : en faire venir un ici, sauter à l'étage d'une
+    // zone, voir l'écran de victoire
+    case 'BOSS': {
+      const boss = Object.keys(cfg.ennemis).filter((k) => cfg.ennemis[k].boss);
+      return [
+        ...boss.map((sorte) => ({
+          texte: `FAIRE VENIR : ${cfg.ennemis[sorte].nom}`,
+          info: m.ennemis.some((e) => e.sorte === sorte && e.etat !== 'meurt') ? 'ICI' : '',
+          agir(m) {
+            if (m.etage.planque) return ['PAS DANS LA PLANQUE', JAUNE];
+            const S = m.salle;
+            const n = m.etage.numero;
+            let [x, y] = [S.W / 2, S.H * 0.35];
+            if (!libre(m, x, y, cfg.ennemis[sorte].rayon)) [x, y] = [m.joueur.x, Math.max(30, m.joueur.y - 90)];
+            m.ennemis.push(creerEnnemi(cfg, sorte, x, y, { pv: 1 + (n - 1) * (cfg.partie?.pvBoss ?? 0.35), etage: n }));
+            return [`${cfg.ennemis[sorte].nom} ARRIVE`, VERT];
+          },
+        })),
+        ...(cfg.zones ?? []).map((Z, i) => ({
+          texte: `ETAGE ${i + 1} : ${Z.nom}`,
+          info: !m.etage.planque && zoneDe(cfg, m.etage.numero) === Z ? 'ICI' : '',
+          allumee: !m.etage.planque && m.etage.numero === i + 1,
+          agir(m) {
+            m.versEtage = i + 1; // (jeu/planque.js, suite)
+            m.changerEtage = true;
+            return [`ETAGE ${i + 1} (A LA FERMETURE)`, VERT];
+          },
+        })),
+        {
+          texte: "ECRAN DE VICTOIRE",
+          info: '',
+          agir(m) {
+            m.stats.fin = m.temps;
+            m.victoire = { t: 0 };
+            m.evenements.push({ type: 'victoire' });
+            return ['VICTOIRE (A LA FERMETURE)', VERT];
+          },
+        },
+      ];
     }
     case 'HEROS': {
       const j = m.joueur;
@@ -268,11 +339,40 @@ export function lignes(m, onglet) {
           },
         },
         {
+          // (munitions limitées : CONFIG.munitions)
+          texte: "ARME EN MAIN A SEC",
+          info: '',
+          agir(m) {
+            const o = m.mallette.objets.find((p) => p.sorte === 'arme' && p.ref === m.arme.choix);
+            if (!o || reserveMax(cfg, o.ref) === Infinity) return ["L'ARME DE DEPART NE MANQUE JAMAIS", JAUNE];
+            o.reserve = 0;
+            m.arme.chargeurs[o.ref] = 1;
+            return ['PLUS QU UNE BALLE', VERT];
+          },
+        },
+        {
+          texte: 'MUNITIONS PLEINES (TOUTES)',
+          info: '',
+          agir(m) {
+            for (const o of m.mallette.objets) if (o.sorte === 'arme') o.reserve = undefined;
+            return ['RESERVES PLEINES', VERT];
+          },
+        },
+        {
           texte: 'JAUGE DU DE PLEINE',
           info: '',
           agir(m) {
             m.charge = cfg.de.charge;
             return ['JAUGE PLEINE', VERT];
+          },
+        },
+        {
+          texte: 'USER LE COUTEAU (-12)',
+          info: m.P?.couteau ? `${m.P.couteau.usure}/${cfg.couteau.usure.max}` : '',
+          agir(m) {
+            const C = (m.P.couteau ??= creerCouteau(cfg));
+            C.usure = Math.max(0, C.usure - 12);
+            return [C.usure ? `COUTEAU ${C.usure}/${cfg.couteau.usure.max}` : 'COUTEAU CASSE', VERT];
           },
         },
         {

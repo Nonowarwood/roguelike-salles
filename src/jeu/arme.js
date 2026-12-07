@@ -14,12 +14,20 @@
 import { particule, douille, nouvelId, impact } from './particules.js';
 import { bonusChance } from './de.js';
 import { armesDe, statsArme, accessoiresArme } from './mallette.js';
-import { modsTir } from './atouts.js';
+import { modsTir, niveauAtout } from './atouts.js';
+import { puiser, reserve, aSec, armeSuivanteChargee, direASec } from './munitions.js';
+import { proprietesBalle, traitArme, rechargeChoc } from './effets-tir.js';
+import { synergie } from './synergies.js';
 
 export function creerArme(armes) {
   return {
     choix: 0,
     chargeurs: armes.map((A) => A.chargeur),
+    rafale: null, // balles d'une rafale qui restent à tirer ({ reste, t })
+    chauffe: 0, // 0 → 1 : la mitrailleuse chauffe en tirant
+    froid: 0, // secondes sans tirer (la chauffe retombe)
+    chargeTir: 0, // secondes de charge (arme à charge, clic gardé)
+    compte: 0, // tirs de l'arme en main (lance-grenade : une sur `tous`)
     attente: 0,
     attenteMaintenu: 0,
     tampon: 0,
@@ -56,6 +64,7 @@ export function pointArme(A, a, px, py) {
 function lancerRecharge(m, a) {
   const A = armeEnMain(m);
   if (a.recharge > 0 || a.chargeurs[a.choix] >= A.chargeur) return;
+  if (reserve(m, a.choix) <= 0) return; // (plus rien en réserve : rien à mettre dedans)
   a.recharge = a.rechargeTotale = A.recharge * bonusChance(m).recharge;
   a.etat = 'recharge';
   a.tEtat = 0;
@@ -70,6 +79,9 @@ export function changerArme(m, a, choix) {
   a.etat = 'repos';
   a.tEtat = 0;
   a.recul = 0;
+  a.rafale = null;
+  a.chauffe = 0;
+  a.chargeTir = 0;
   a.visible = 0; // la nouvelle arme sort en douceur
   a.sortie = 0;
   m.evenements.push({ type: 'changeArme' });
@@ -99,8 +111,9 @@ export function majArme(m, a, j, dt, c) {
   const allonge = G.piecesEnMain && accessoiresArme(m, a.choix).bouche === 'silencieux' ? ALLONGE_SILENCIEUX / (A.taille ?? 1) : 0;
   a.bouche = pointArme(A, a, A.bouche[0] + allonge, A.bouche[1]);
 
-  // Rangée pendant la roulade, en main sinon
-  if (j.roulade) {
+  // Rangée pendant la roulade, le coup de couteau (jeu/couteau.js) et
+  // l'entrée en jeu (m.rangee : jeu/intro.js), en main sinon
+  if (j.roulade || m.P?.couteau?.t != null || m.rangee) {
     a.visible = Math.max(0, a.visible - dt / G.ranger);
     a.sortie = 0;
   } else {
@@ -120,24 +133,90 @@ export function majArme(m, a, j, dt, c) {
     a.recharge -= dt;
     if (a.recharge <= 0) {
       a.recharge = 0;
-      a.chargeurs[a.choix] = A.chargeur;
+      // (la réserve donne ce qu'elle a : CONFIG.munitions)
+      a.chargeurs[a.choix] += puiser(m, a.choix, A.chargeur - a.chargeurs[a.choix]);
       a.etat = 'repos';
       m.evenements.push({ type: 'pret' });
+      rechargeChoc(m); // (atout « recharge choc »)
     }
   }
   if (c.recharger) lancerRecharge(m, a);
   if (c.tirAppui) a.tampon = 0.1;
-  if (j.roulade || a.visible < 0.6) return; // pas de tir arme rangée
+  const Tr = traitArme(m.cfg, a.choix);
+  // Chauffe : elle retombe quand on ne tire plus
+  a.froid += dt;
+  if (Tr.chauffe && a.froid > 0.25) a.chauffe = Math.max(0, a.chauffe - dt / Tr.chauffe.temps);
+  if (j.roulade || a.visible < 0.6) {
+    a.chargeTir = 0;
+    return; // pas de tir arme rangée
+  }
+
+  // Rafale : les balles qui restent partent l'une après l'autre
+  if (a.rafale) {
+    a.rafale.t -= dt;
+    if (a.rafale.t <= 0) {
+      if (a.recharge > 0 || a.chargeurs[a.choix] <= 0) a.rafale = null;
+      else {
+        a.rafale.reste--;
+        a.rafale.t += Tr.rafale.ecart;
+        tirer(m, a, A, j, c, { suite: true });
+        if (a.rafale && a.rafale.reste <= 0) a.rafale = null;
+      }
+    }
+    return;
+  }
+
+  // Arme à charge : on garde le clic (elle se charge), on relâche (elle tire)
+  if (Tr.charge) {
+    a.tampon = 0;
+    if (a.recharge > 0) {
+      a.chargeTir = 0;
+      return;
+    }
+    if (c.tirMaintenu && a.attente <= 0) {
+      if (a.chargeurs[a.choix] <= 0) return aVide(m, a);
+      const avant = a.chargeTir;
+      a.chargeTir = Math.min(Tr.charge.duree, a.chargeTir + dt);
+      const k = a.chargeTir / Tr.charge.duree;
+      // Des étincelles convergent vers le canon ; chargée : elle crépite en blanc
+      if (Math.random() < dt * (10 + 30 * k)) {
+        const an = Math.random() * Math.PI * 2;
+        const r = 10 + Math.random() * 8;
+        particule(m, { x: a.bouche.x + Math.cos(an) * r, y: a.bouche.y + Math.sin(an) * r, vx: -Math.cos(an) * r * 5, vy: -Math.sin(an) * r * 5, vie: 0.18, couleur: k >= 1 ? '#ffffff' : A.balle?.couleur ?? '#7fe9ff', frein: 2 });
+      }
+      if (avant < Tr.charge.duree && a.chargeTir >= Tr.charge.duree) {
+        m.evenements.push({ type: 'pret' });
+        for (let i = 0; i < 10; i++) particule(m, { x: a.bouche.x, y: a.bouche.y, vx: Math.cos((i / 10) * 6.28) * 50, vy: Math.sin((i / 10) * 6.28) * 50, vie: 0.25, couleur: '#ffffff', frein: 5 });
+      }
+      return;
+    }
+    if (a.chargeTir > 0) {
+      const k = a.chargeTir / Tr.charge.duree;
+      a.chargeTir = 0;
+      tirer(m, a, A, j, c, { charge: k });
+    }
+    return;
+  }
 
   const veut = (a.tampon > 0 || c.tirMaintenu) && a.attente <= 0 && (a.tampon > 0 || a.attenteMaintenu <= 0);
   if (!veut || a.recharge > 0) return;
   a.tampon = 0;
-  if (a.chargeurs[a.choix] <= 0) {
-    m.evenements.push({ type: 'vide' });
-    lancerRecharge(m, a);
+  if (a.chargeurs[a.choix] <= 0) return aVide(m, a);
+  tirer(m, a, A, j, c);
+}
+
+// On tire à vide : la recharge part, ou (plus de réserve) on passe à une
+// arme qui a encore des balles
+function aVide(m, a) {
+  m.evenements.push({ type: 'vide' });
+  if (aSec(m, a.choix)) {
+    const ref = armeSuivanteChargee(m, armesDe(m), a.choix);
+    direASec(m);
+    if (ref != null) changerArme(m, a, ref);
+    a.attente = 0.3;
     return;
   }
-  tirer(m, a, A, j, c);
+  lancerRecharge(m, a);
 }
 
 // Genre de tir d'une arme (rendu/tirs.js : la balle, l'éclair, les impacts) :
@@ -145,9 +224,11 @@ export function majArme(m, a, j, dt, c) {
 const GENRES = { plasma: 'plasma', mousse: 'mousse', chevrotine: 'plomb', lourd: 'lourd', sourd: 'sourd' };
 export const genreTir = (A) => GENRES[A.son] ?? (A.famille === 'fusil' ? 'fusil' : 'pistolet');
 
-function tirer(m, a, A, j, c) {
+// o : { suite (une balle de rafale après la 1re), charge (0 à 1 : arme à charge) }
+function tirer(m, a, A, j, c, o = {}) {
   const genre = genreTir(A);
   const b = a.bouche;
+  const Tr = traitArme(m.cfg, a.choix);
   // La balle part de la bouche vers le viseur (le canon est un peu au-dessus
   // de la main : sans ça, elle passerait à côté) ; viseur trop près : droit devant.
   const loin = Math.hypot(c.cx - a.pivot.x, c.cy - a.pivot.y) > 40;
@@ -156,20 +237,64 @@ function tirer(m, a, A, j, c) {
   const plombs = A.plombs ?? 1;
   const B = bonusChance(m);
   // Atouts (jeu/atouts.js) : dernière balle, critique ; rebonds, perce, froid
-  const T = modsTir(m, !B.infini && a.chargeurs[a.choix] === 1);
+  const derniere = !B.infini && a.chargeurs[a.choix] === 1;
+  const T = modsTir(m, derniere);
+  // Lance-grenade : une balle sur `tous`
+  a.compte = (a.compte ?? 0) + 1;
+  const grenade = Tr.grenade && a.compte % Tr.grenade.tous === 0;
+  // Charge : dégâts et taille selon le temps gardé
+  const kCharge = o.charge != null ? 1 + (Tr.charge.max - 1) * o.charge * o.charge : 1;
+  // Double mise (atout) : une 2e balle de temps en temps
+  const dbl = niveauAtout(m, 'double');
+  const double = dbl && !o.suite && Math.random() < m.cfg.atouts.liste.double.chance * dbl;
+  // Double canon : deux balles côte à côte
+  const canons = Tr.jumelle ? [-Tr.jumelle / 2, Tr.jumelle / 2] : [0];
   let angle = vise;
-  const dispersion = A.dispersion; // (accessoires compris, cf. armeEnMain)
-  for (let i = 0; i < plombs; i++) {
-    angle = vise + (Math.random() * 2 - 1) * dispersion;
-    const v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
-    const crit = Math.random() < T.crit;
-    const degats = Math.max(1, Math.round(A.degats * B.degats * T.degats * (crit ? m.cfg.atouts.critique : 1)));
-    m.balles.push({ id: nouvelId(), x: b.x, y: b.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee: A.portee, parcouru: 0, degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, rebonds: T.rebonds, perce: T.perce, froid: T.froid, touches: [], genre }); // (teinte : plasma, mousse… ; genre : rendu/tirs.js)
+  const dispersion = A.dispersion * (Tr.charge && o.charge >= 1 ? 0.3 : 1); // (accessoires compris, cf. armeEnMain)
+  const tirs = [];
+  for (const dec of canons) for (let i = 0; i < plombs; i++) tirs.push({ dec, ecart: 0 });
+  if (double) for (const t of [...tirs]) tirs.push({ ...t, ecart: 0.12, double: true });
+  for (const t of tirs) {
+    angle = vise + t.ecart + (Math.random() * 2 - 1) * dispersion;
+    let v = A.vitesseBalle * (plombs > 1 ? 0.85 + Math.random() * 0.3 : 1);
+    const crit = Math.random() < T.crit + (Tr.crit ?? 0) || (t.double && synergie(m, 'quitte'));
+    let degats = Math.max(1, Math.round(A.degats * B.degats * T.degats * kCharge * (crit ? m.cfg.atouts.critique : 1)));
+    if (synergie(m, 'transperce')) degats = Math.round(degats * 1.5);
+    const { props, effet } = proprietesBalle(m, a.choix, A, T, { derniere });
+    let gB = genre;
+    let gros = o.charge != null ? 1 + (Tr.charge.taille - 1) * o.charge : null;
+    let portee = A.portee;
+    if (grenade) {
+      props.explose = { rayon: Tr.grenade.rayon, part: Tr.grenade.part };
+      gB = 'lourd';
+      v *= 0.55;
+      gros = 1.4;
+      portee = Math.min(portee, 260);
+    }
+    const nx = -Math.sin(vise);
+    const ny = Math.cos(vise);
+    m.balles.push({ id: nouvelId(), x: b.x + nx * t.dec, y: b.y + ny * t.dec, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee, parcouru: 0, degats, base0: degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, touches: [], genre: gB, effet: grenade ? 'explose' : effet, gros, ...props }); // (teinte : plasma, mousse… ; genre : rendu/tirs.js)
   }
+  // Rafale : les autres balles suivent (une seule rafale par appui)
+  if (Tr.rafale && !o.suite) a.rafale = { reste: Tr.rafale.n - 1, t: Tr.rafale.ecart };
+  // Chauffe : plus on tire, plus elle crache
+  a.froid = 0;
+  if (Tr.chauffe) {
+    a.chauffe = Math.min(1, a.chauffe + (A.cadence * 1.5) / Tr.chauffe.temps);
+    // (chaude : le canon fume et rougeoie)
+    if (a.chauffe > 0.6) particule(m, { x: b.x, y: b.y, vx: (Math.random() - 0.5) * 15, vy: -25 - Math.random() * 20, vie: 0.4, couleur: Math.random() < a.chauffe - 0.5 ? '#ff6b3a' : '#8a7f8f', frein: 2 });
+  }
+  const kChauffe = Tr.chauffe ? Tr.chauffe.depart + (1 - Tr.chauffe.depart) * a.chauffe : 1;
+  // Recyclage (atout), tambour (trait) : le tir ne coûte rien
+  const rec = niveauAtout(m, 'recyclage');
+  const gratuit = Math.random() < (Tr.economie ?? 0) || (rec && Math.random() < m.cfg.atouts.liste.recyclage.chance * rec + (synergie(m, 'puits') ? 0.25 : 0));
   angle = vise;
-  if (!B.infini) a.chargeurs[a.choix]--;
-  a.attente = A.cadence * B.cadence;
-  a.attenteMaintenu = A.maintenu * B.cadence;
+  if (!B.infini && !gratuit) a.chargeurs[a.choix]--;
+  if (gratuit) for (let i = 0; i < 4; i++) particule(m, { x: b.x, y: b.y, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 30, vie: 0.35, couleur: i % 2 ? '#7dff8a' : '#ffffff', frein: 3 });
+  if (!o.suite) {
+    a.attente = A.cadence * B.cadence * kChauffe + (Tr.rafale ? Tr.rafale.ecart * (Tr.rafale.n - 1) : 0);
+    a.attenteMaintenu = A.maintenu * B.cadence * kChauffe + (Tr.rafale ? Tr.rafale.ecart * (Tr.rafale.n - 1) : 0);
+  }
   a.recul = A.recul;
   a.etat = 'tir';
   a.tEtat = 0;

@@ -17,8 +17,9 @@
 // couleur, full, carré, quinte flush ; le joker remplace n'importe quelle
 // carte), et donne ses bonus de dégâts et de cadence (statsAtouts).
 
-import { particule, nombre, nouvelId } from './particules.js';
+import { particule, nombre, nouvelId, impact } from './particules.js';
 import { exploser } from './ennemis.js';
+import { synergie } from './synergies.js';
 
 export const niveauAtout = (m, ref) => m.atouts?.[ref] ?? 0;
 
@@ -123,7 +124,15 @@ export function mainPoker(cfg, atouts) {
     return null;
   };
   const couleurs = [0, 1, 2, 3].map((s) => normales.filter((c) => c.s === s));
-  const R = (cle, refs, nom = Mn.liste[cle].nom) => ({ ...Mn.liste[cle], cle, nom, rang: Object.keys(Mn.liste).indexOf(cle) + 1, refs });
+  const R = (cle, refs, nom = Mn.liste[cle].nom) => ({ ...Mn.liste[cle], cle, nom, rang: Object.keys(Mn.liste).indexOf(cle) + 1, refs, couleur: dominante(refs) });
+  // La couleur qui domine les cartes de la main (trèfle, cœur, pique, carreau ; null : rien que des jokers)
+  const SUITES = ['trefle', 'coeur', 'pique', 'carreau'];
+  const dominante = (refs) => {
+    const n = [0, 0, 0, 0];
+    for (const c of normales) if (refs.includes(c.ref)) n[c.s]++;
+    const best = Math.max(...n);
+    return best ? SUITES[n.indexOf(best)] : null;
+  };
   for (const L of couleurs) {
     if (L.length + J < 5) continue;
     const s = suite(L);
@@ -144,12 +153,30 @@ export function mainPoker(cfg, atouts) {
 export function bonusMain(main) {
   if (!main) return '';
   const p = (k) => Math.round((k - 1) * 100);
-  return [main.degats > 1 ? `+${p(main.degats)} % DÉGÂTS` : '', main.cadence > 1 ? `+${p(main.cadence)} % CADENCE` : ''].filter(Boolean).join(' · ');
+  return [main.degats > 1 ? `+${p(main.degats)} % DÉGÂTS` : '', main.cadence > 1 ? `+${p(main.cadence)} % CADENCE` : '', texteCouleur(main)].filter(Boolean).join(' · ');
+}
+
+// Le bonus de la couleur dominante d'une main (CONFIG.atouts.mains.couleurs),
+// × son rang : { chargeur, recharge, soin, crit, argent } (0 sans)
+let cfgMains = null;
+export function bonusCouleur(main, cfg = cfgMains) {
+  const C = main?.couleur && cfg?.atouts.mains.couleurs?.[main.couleur];
+  const r = main?.rang ?? 0;
+  return { chargeur: (C?.chargeur ?? 0) * r, recharge: (C?.recharge ?? 0) * r, soin: (C?.soin ?? 0) * r, crit: (C?.crit ?? 0) * r, argent: (C?.argent ?? 0) * r };
+}
+function texteCouleur(main) {
+  const C = main.couleur && cfgMains?.atouts.mains.couleurs?.[main.couleur];
+  if (!C) return '';
+  const b = bonusCouleur(main);
+  const p = (k) => Math.round(k * 100);
+  const quoi = b.chargeur ? `+${p(b.chargeur)} % CHARGEUR` : b.soin ? `${p(b.soin)} % COEUR/SALLE` : b.crit ? `+${p(b.crit)} % CRITIQUE` : `+${p(b.argent)} % ARGENT`;
+  return `${C.nom} ${quoi}`;
 }
 
 // La main de l'équipe, gardée tant que ses atouts ne changent pas
 let memoMain = { cle: null, main: null };
 export function mainEquipe(m) {
+  cfgMains = m.cfg;
   const cle = JSON.stringify(m.atouts ?? {});
   if (memoMain.cle !== cle) memoMain = { cle, main: mainPoker(m.cfg, m.atouts) };
   return memoMain.main;
@@ -168,6 +195,10 @@ export function statsAtouts(m, S) {
     R.degats *= main.degats;
     R.cadence /= main.cadence;
     R.maintenu /= main.cadence;
+    // Trèfle : chargeur plus grand, recharge plus vive
+    const bc = bonusCouleur(main, m.cfg);
+    if (bc.chargeur) R.chargeur = Math.ceil(R.chargeur * (1 + bc.chargeur));
+    if (bc.recharge) R.recharge /= 1 + bc.recharge;
   }
   if (g) {
     R.cadence /= 1 + 0.2 * g;
@@ -183,7 +214,7 @@ export function statsAtouts(m, S) {
 export function modsTir(m, derniere) {
   return {
     degats: derniere && niveauAtout(m, 'derniere') ? 3 : 1,
-    crit: 0.15 * niveauAtout(m, 'critique'),
+    crit: 0.15 * niveauAtout(m, 'critique') + bonusCouleur(mainEquipe(m), m.cfg).crit, // (pique : la main)
     rebonds: niveauAtout(m, 'ricochet'),
     perce: niveauAtout(m, 'perforant'),
     froid: niveauAtout(m, 'glace') > 0,
@@ -198,8 +229,17 @@ export function glacer(m, e) {
 // Un ennemi vient de mourir
 export function apresMort(m, e) {
   const n0 = m.etage?.numero ?? 1;
+  // Payé comptant : ses bulles éclatent avec lui
+  if (niveauAtout(m, 'comptant') && e.id != null) {
+    for (const p of m.projectiles) {
+      if (p.src !== e.id || p.fini) continue;
+      p.fini = true;
+      impact(m, 'bulle', p.x, p.y, 0, { r: p.r });
+      particule(m, { x: p.x, y: p.y, vx: 0, vy: -20, vie: 0.3, couleur: '#f4d58d', frein: 2 });
+    }
+  }
   const ex = niveauAtout(m, 'explosif');
-  if (ex && e.sorte !== 'boss') exploser(m, e.x, e.y - 6, 30 + 8 * ex, 8 + 3 * n0, false);
+  if (ex && !e.b) exploser(m, e.x, e.y - 6, 30 + 8 * ex, 8 + 3 * n0, false);
   const fr = niveauAtout(m, 'eclats');
   if (fr) {
     const a0 = Math.random() * Math.PI * 2;
@@ -207,7 +247,8 @@ export function apresMort(m, e) {
     for (let k = 0; k < n; k++) {
       const a = a0 + (k / n) * Math.PI * 2;
       const v = 240;
-      m.balles.push({ id: nouvelId(), x: e.x, y: e.y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vitesse: v, portee: 90, parcouru: 0, degats: 5 + 2 * n0, angle: a, teinte: null, tireur: m.P?.id, touches: [e.id] });
+      const artifice = synergie(m, 'artifice'); // (synergie : les éclats explosent)
+      m.balles.push({ id: nouvelId(), x: e.x, y: e.y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vitesse: v, portee: 90, parcouru: 0, degats: 5 + 2 * n0, base0: 5 + 2 * n0, angle: a, teinte: null, tireur: m.P?.id, touches: [e.id], explose: artifice ? { rayon: 18, part: 1 } : undefined, effet: artifice ? 'explose' : undefined });
     }
   }
   const sa = niveauAtout(m, 'sangsue');
@@ -225,6 +266,6 @@ export function apresMort(m, e) {
 
 // Avidité : l'argent lâché, multiplié (arrondi au hasard)
 export function avecAvidite(m, montant) {
-  const k = 1 + 0.4 * niveauAtout(m, 'avidite');
+  const k = 1 + 0.4 * niveauAtout(m, 'avidite') + bonusCouleur(mainEquipe(m), m.cfg).argent; // (carreau : la main)
   return k === 1 ? montant : Math.floor(montant * k + Math.random());
 }

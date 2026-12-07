@@ -2,6 +2,7 @@
 // (invincible au début, impossible à infléchir une fois lancée), orientation
 // d'après le viseur (pas d'après la marche : on peut reculer en tirant).
 
+import { reserve, puiser } from './munitions.js';
 import { effet, particule } from './particules.js';
 import { bonusChance } from './de.js';
 import { glisser } from './forme.js';
@@ -70,8 +71,8 @@ export function majJoueur(m, j, dt, c) {
     const a = m.arme;
     if (niveauAtout(m, 'roulade') && a && m.essai == null && !(j.rouladeArmee > 0)) {
       const A = statsArme(m, a.choix);
-      if (a.chargeurs[a.choix] < A.chargeur) {
-        a.chargeurs[a.choix] = A.chargeur;
+      if (a.chargeurs[a.choix] < A.chargeur && reserve(m, a.choix) > 0) {
+        a.chargeurs[a.choix] += puiser(m, a.choix, A.chargeur - a.chargeurs[a.choix]); // (la réserve paie : CONFIG.munitions)
         a.recharge = 0;
         a.etat = 'repos';
         j.rouladeArmee = m.cfg.atouts.liste.roulade.attente ?? 0;

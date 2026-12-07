@@ -16,11 +16,15 @@ export function remplacerCouleurs(image, de, vers) {
   if (!de?.length) return c;
   const img = g.getImageData(0, 0, c.width, c.height);
   const d = img.data;
-  const table = new Map(de.map((h, i) => [enRVB(h).join(','), enRVB(vers[Math.min(i, vers.length - 1)])]));
+  // (à quelques crans près : Brave brouille un peu les pixels relus d'une
+  // toile, contre le pistage ; une couleur exacte n'y serait pas reconnue)
+  const sources = de.map((h) => enRVB(h));
+  const cibles = de.map((_, i) => enRVB(vers[Math.min(i, vers.length - 1)]));
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
-    const v = table.get(`${d[i]},${d[i + 1]},${d[i + 2]}`);
-    if (!v) continue;
+    const k = sources.findIndex((c) => Math.abs(d[i] - c[0]) <= 3 && Math.abs(d[i + 1] - c[1]) <= 3 && Math.abs(d[i + 2] - c[2]) <= 3);
+    if (k < 0) continue;
+    const v = cibles[k];
     d[i] = v[0];
     d[i + 1] = v[1];
     d[i + 2] = v[2];

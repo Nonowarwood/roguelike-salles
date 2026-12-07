@@ -80,3 +80,16 @@ export const IMAGE_EXTENSION = motif(
   ['....#####....', '....#...#....', '#############', '#ccccc+ccccc#', '#cccc+++cccc#', '#ccc+++++ccc#', '#cccc+++cccc#', '#ccccc+ccccc#', '#mmmmmmmmmmm#', '#############'],
   { '#': NOIR, c: '#5a6b63', m: '#36423d', '+': '#3dff7f' },
 );
+
+// Caisses de munitions (jeu/munitions.js) pour la boutique : une boîte
+// olive, sa bande jaune, des balles de laiton debout dessus (deux pour la
+// demi-caisse, plus petite)
+const COUL_MUN = { '#': NOIR, o: '#4b5a2f', O: '#6d7f45', k: '#2c351b', y: '#f4d58d', l: '#ffc533', L: '#fff3b0', c: '#c96a1e' };
+export const IMAGE_MUNITIONS = motif(
+  ['..c..c..c..c..', '.#L##L##L##L#.', '.#l##l##l##l#.', '.#l##l##l##l#.', '##############', '#OOOOOOOOOOOO#', '#oooooooooooo#', '#yyyyyyyyyyyy#', '#oooooooooooo#', '#oooooooooooo#', '#kkkkkkkkkkkk#', '##############'],
+  COUL_MUN,
+);
+export const IMAGE_MUNITIONS_DEMI = motif(
+  ['...c....c...', '..#L#..#L#..', '..#l#..#l#..', '############', '#OOOOOOOOOO#', '#yyyyyyyyyy#', '#oooooooooo#', '#kkkkkkkkkk#', '############'],
+  COUL_MUN,
+);

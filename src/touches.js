@@ -16,6 +16,7 @@ export const ACTIONS = [
   { id: 'armePrecedente', nom: 'ARME PRÉCÉDENTE', defaut: ['KeyQ', null] },
   { id: 'de', nom: 'LANCER LE DÉ', defaut: ['KeyF', null] },
   { id: 'mallette', nom: 'MALLETTE', defaut: ['Tab', 'KeyI'] }, // (prend aussi l'objet à portée)
+  { id: 'couteau', nom: 'COUTEAU', defaut: ['KeyV', null] }, // (frappe, pare ; à l'établi : le répare)
   { id: 'soin', nom: 'SE SOIGNER', defaut: ['KeyC', null] }, // (un soin de la mallette, sans l'ouvrir)
   { id: 'carte', nom: 'CARTE', defaut: ['Semicolon', null] }, // (la carte de l'étage : voyage rapide ; M en AZERTY)
 ];

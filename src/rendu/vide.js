@@ -21,6 +21,8 @@
 //    face au boss ils virent au rouge sombre ; la lumière du héros et des tirs
 //    éclaire un peu les nuages quand ils passent près du bord.
 
+import { zoneDe } from '../jeu/zones.js';
+
 // Code GLSL inséré dans le shader de la lumière (avant son main). Il utilise
 // uMonde, uTaille, hasard(), bruit() et trame() de ce shader.
 export const VIDE_GLSL = `
@@ -248,7 +250,9 @@ export function creerEtatVide(cfg) {
     etat.agite += ((combat ? 1 : 0) - etat.agite) * k;
     etat.boss += (boss - etat.boss) * k;
     etat.temps += dt * (1 + etat.agite * V.agitation);
-    const P = D ?? V.palettes[Math.min(V.palettes.length - 1, (m.etage?.numero ?? 1) - 1)];
+    // (le casino : les couleurs de la zone de l'étage, CONFIG.zones)
+    const Zv = nom === 'casino' ? zoneDe(cfg, m.etage?.numero)?.vide : null;
+    const P = Zv ? { ...D, ...Zv } : D ?? V.palettes[Math.min(V.palettes.length - 1, (m.etage?.numero ?? 1) - 1)];
     const cible = P.couleurs.map(hexRgb).flat();
     const cibleEclat = hexRgb(P.eclat);
     const B = V.boss.couleurs.map(hexRgb).flat();

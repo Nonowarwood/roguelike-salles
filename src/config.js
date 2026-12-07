@@ -110,6 +110,9 @@ export const CONFIG = {
       // début et de la fin sont brèves, le plongeon dure).
       roulade: { image: 'roulade', images: 6, poids: [0.35, 0.8, 1.15, 1.15, 1.1, 0.7], lignes: { droite: 0, gauche: 1, dos: 2, face: 3 } },
     },
+    // Les tenues, dans l'ordre du porte-manteau de la planque (null : le
+    // costume du pack ; les autres : rendu/skins.js)
+    tenues: [null, 'commando'],
     vitesse: 132, // px/s (un peu plus de 8 tuiles par seconde)
     reactivite: 28, // plus c'est haut, plus il démarre et s'arrête net
     rayon: 5, // cercle de collision autour des pieds
@@ -966,6 +969,109 @@ export const CONFIG = {
     },
   ],
 
+  // Munitions limitées (jeu/munitions.js) : chaque arme trouvée a une réserve
+  // de balles en plus de son chargeur (la recharge y puise) ; l'arme de
+  // départ (rang 0) n'en manque jamais. La réserve est un budget de dégâts :
+  // `budget` / (dégâts × plombs) balles (au moins `min` chargeurs), × `parRang`
+  // par rang au-dessus du 1er ; `reserve` dans une arme la fixe à la main.
+  // À sec, l'arme passe à la suivante qui a des balles.
+  // Caisses (au sol, ramassées en passant dessus) : `pleine` remplit l'arme
+  // en main (l'arme de départ en main : celle qui en a le plus besoin),
+  // `demi` rend `part` de leur réserve à toutes les armes de la mallette.
+  // Une salle de combat vidée en lâche une avec `chance` (+`manque` par salle
+  // vidée sans caisse depuis la dernière ; `demi` : part des caisses qui
+  // sont des demi-caisses) ; boss, mini-boss et défi : une pleine à coup sûr.
+  munitions: {
+    budget: 1500,
+    min: 3,
+    parRang: 0.15,
+    chance: 0.16,
+    manque: 0.07,
+    demiPart: 0.6,
+    demi: { part: 0.4 },
+    couleur: '#f4d58d',
+  },
+
+  // Les traits des armes (jeu/effets-tir.js) : ce qui rend chacune unique,
+  // par nom d'arme. `texte` : ce qu'on lit sur la carte de l'arme et en la
+  // ramassant. Effets d'une balle :
+  //  - rebonds (n), perce (n : ennemis traversés), froid ;
+  //  - chercheuse (rad/s : elle tourne vers l'ennemi le plus proche devant) ;
+  //  - explose { rayon, part (× les dégâts de la balle) } : à l'impact ;
+  //  - eclate { n, part, portee } : au contact, n éclats en étoile ;
+  //  - feu { duree, part (dégâts par seconde, × ceux de la balle) } : brûle ;
+  //  - chaine { n, part, portee } : un arc électrique saute sur n ennemis ;
+  //  - repousse (× le recul de l'ennemi) ; crit (chance de critique en plus) ;
+  //  - distance { max, a } : dégâts × jusqu'à `max` à `a` px parcourus ;
+  //  - onde { amp, freq } : elle ondule ; rebondEnnemi (n) : elle repart
+  //    vers l'ennemi le plus proche après un coup ;
+  //  - colle { delai, rayon, part } : elle se plante dans l'ennemi et explose ;
+  //  - marque { duree, bonus } : l'ennemi touché prend `bonus` de dégâts en plus.
+  // Effets de l'arme : rafale { n, ecart (s) } ; chauffe { depart (× délai
+  // au début), temps (s pour être à fond) } ; roulette (chaque balle : un
+  // effet de `ROULETTE` au hasard) ; charge { duree, max (× dégâts à fond),
+  // taille } : on garde le clic, on relâche ; jumelle (px entre 2 balles
+  // parallèles, pour une seule de chargeur) ; grenade { tous, rayon, part } :
+  // une balle sur `tous` est une grenade ; economie (chance qu'un tir ne
+  // coûte rien).
+  traits: {
+    Pistolet: { texte: 'FIDELE : JAMAIS A SEC' },
+    'Colt M1911': { texte: 'STOPPEUR : REPOUSSE FORT', repousse: 3.5 },
+    'FN 509': { texte: 'RICOCHE UNE FOIS', rebonds: 1 },
+    'Mauser C96': { texte: 'RAFALE DE 3', rafale: { n: 3, ecart: 0.05 } },
+    Mk25: { texte: 'DOUBLE CANON', jumelle: 5 },
+    'A205 silencieux': { texte: 'DISCRETE : 30 % CRITIQUES', crit: 0.3 },
+    'Revolver Colt': { texte: 'ROULETTE : EFFET AU HASARD', roulette: true },
+    'MAC-10': { texte: 'INCENDIAIRE', feu: { duree: 2.5, part: 0.6 } },
+    Vector: { texte: 'TRAVERSE 1 ENNEMI', perce: 1, crit: 0.1 },
+    Prototype: { texte: 'ARC ELECTRIQUE X2', chaine: { n: 2, part: 0.6, portee: 70 } },
+    AR: { texte: 'GRENADE : 1 TIR SUR 6', grenade: { tous: 6, rayon: 34, part: 6 } },
+    Mitrailleuse: { texte: 'CHAUFFE : ACCELERE', chauffe: { depart: 2.6, temps: 1.6 } },
+    Winchester: { texte: 'PLOMBS QUI RICOCHENT', rebonds: 1 },
+    'Calibre .50': { texte: 'TRANSPERCE TOUT', perce: 99 },
+    G18: { texte: 'ECLATE AU CONTACT', eclate: { n: 2, part: 0.5, portee: 70 } },
+    'G18 silencieux': { texte: 'GIVRANTE : RALENTIT', froid: true },
+    'G18 tactique': { texte: 'SERPENT : ONDULE, TRAVERSE', onde: { amp: 9, freq: 15 }, perce: 1 },
+    P320: { texte: 'PLUS FORTE DE LOIN', distance: { max: 2.2, a: 260 } },
+    'Auto silencieux': { texte: 'TETE CHERCHEUSE', chercheuse: 3.5 },
+    'Desert Eagle': { texte: 'BALLES EXPLOSIVES', explose: { rayon: 22, part: 0.7 } },
+    'Desert Eagle laser': { texte: 'LASER : TRES GUIDEE', chercheuse: 8, crit: 0.15 },
+    'Chippa Rhino': { texte: 'REBONDIT SUR 2 ENNEMIS', rebondEnnemi: 2 },
+    'Rhino tactique': { texte: 'TRAVERSE 2 ENNEMIS', perce: 2, repousse: 2 },
+    'PPG-22 plasma': { texte: 'CHARGE : GARDE, RELACHE', charge: { duree: 0.9, max: 4, taille: 2.2 } },
+    'Gerf (mousse)': { texte: 'VENTOUSE EXPLOSIVE', colle: { delai: 0.9, rayon: 26, part: 4 } },
+    TMP: { texte: 'MARQUE : +30 % DEGATS', marque: { duree: 4, bonus: 0.3 } },
+    'PPSh-41': { texte: '1 TIR SUR 3 GRATUIT', economie: 0.33 },
+    ACR: { texte: 'RAFALE DE 3', rafale: { n: 3, ecart: 0.06 } },
+    AUG: { texte: 'ECLATE EN 3', eclate: { n: 3, part: 0.4, portee: 80 } },
+    'PPG-36 plasma': { texte: 'REBONDIT 2 FOIS', rebonds: 2 },
+    SR15: { texte: 'TRAVERSE, FORTE DE LOIN', perce: 1, distance: { max: 1.7, a: 300 } },
+    Vintorez: { texte: 'GIVRANTE ET DISCRETE', froid: true, crit: 0.2 },
+    'KS-23': { texte: 'PLOMBS EXPLOSIFS', explose: { rayon: 14, part: 0.6 } },
+    'Trench gun': { texte: 'SOUFFLE DE DRAGON : FEU', feu: { duree: 2, part: 0.5 } },
+    'Barrett .50': { texte: 'TRAVERSE ET EXPLOSE', perce: 3, explose: { rayon: 30, part: 0.5 } },
+  },
+
+  // Synergies (jeu/synergies.js) : deux choses précises ensemble débloquent un
+  // effet caché, annoncé en grand la première fois. `atouts` : il les faut
+  // tous ; `arme` : l'arme en main doit avoir ce trait (un nom d'effet de
+  // `traits`, ou plombs, sniper, plasma). Leur effet est codé là où il agit
+  // (cherche le nom de la synergie).
+  synergies: {
+    billard: { nom: 'BILLARD', texte: 'APRES UN REBOND : TRAVERSE ET +25 %', atouts: ['ricochet', 'perforant'] },
+    artifice: { nom: "FEU D'ARTIFICE", texte: 'LES ECLATS EXPLOSENT', atouts: ['explosif', 'eclats'] },
+    esprit: { nom: 'ESPRIT FRAPPEUR', texte: 'BALLES FANTOMES TRES GUIDEES', atouts: ['chercheuse', 'fantome'] },
+    tempete: { nom: 'TEMPETE', texte: 'LES ARCS GELENT · UN ARC DE PLUS', atouts: ['arc', 'glace'] },
+    quitte: { nom: 'QUITTE OU DOUBLE', texte: 'LA BALLE DOUBLEE EST CRITIQUE', atouts: ['double', 'critique'] },
+    puits: { nom: 'PUITS SANS FOND', texte: 'RECYCLAGE +25 %', atouts: ['recyclage', 'chargeur'] },
+    coffre: { nom: 'COFFRE-FORT', texte: 'DEUX JETONS GARDES DE PLUS', atouts: ['orbite', 'gilet'] },
+    bille: { nom: 'BILLE EN TETE', texte: 'LES PLOMBS REBONDISSENT 2 FOIS DE PLUS', atouts: ['ricochet'], arme: 'plombs' },
+    transperce: { nom: 'TRANSPERCE-TOUT', texte: 'LE SNIPER TRAVERSE TOUT · +50 %', atouts: ['perforant'], arme: 'sniper' },
+    surcharge: { nom: 'SURCHARGE', texte: 'LE PLASMA FAIT DES ARCS', atouts: ['arc'], arme: 'plasma' },
+    brasier: { nom: 'BRASIER', texte: 'LE FEU SE PROPAGE A LA MORT', atouts: ['tapis'], arme: 'feu' },
+    dernierMot: { nom: 'DERNIER MOT', texte: 'LA DERNIERE BALLE EXPLOSE', atouts: ['derniere'], arme: 'roulette' },
+  },
+
   // La mallette (jeu/mallette.js, rendu/mallette.js) : l'inventaire, façon
   // attaché-case. Une grille de `colonnes` × `rangees` cases ; chaque arme
   // ou objet y prend sa place (`place` des armes et des soins) et peut être
@@ -1120,7 +1226,7 @@ export const CONFIG = {
   // tous seuls.
   argent: {
     // (~100 ennemis par étage : ~130 $ au 1er, de quoi une arme de rang 1-2 ou deux soins)
-    ennemis: { jeton: 0.8, bouteille: 1, cracheur: 1.2, bondisseur: 1.5, fantome: 1.2, boss: 25 },
+    ennemis: { jeton: 0.8, bouteille: 1, cracheur: 1.2, bondisseur: 1.5, fantome: 1.2, boss: 25, golem: 25, crapaud: 25, jackpot: 45 },
     elite: 3,
     parEtage: 0.2,
     billet: 5,
@@ -1134,7 +1240,7 @@ export const CONFIG = {
   boutique: {
     armes: 2,
     soins: 2,
-    prix: { arme: [40, 70, 110, 160, 220], soin: { spray: 20, seringue: 35, trousse: 55 }, extension: 120, coeurMax: 150 },
+    prix: { arme: [40, 70, 110, 160, 220], soin: { spray: 20, seringue: 35, trousse: 55 }, extension: 120, coeurMax: 150, munitions: 30, munitionsDemi: 45 },
   },
 
   // Cartons (jeu/carton.js, rendu/carton.js ; modèles 3D de T4Kum) : dans les
@@ -1305,6 +1411,48 @@ export const CONFIG = {
   // s'approcher du héros en fondant au noir (jusqu'à `zoom` ×), puis `entree`
   // s pour reculer en douceur dans la salle d'arrivée
   transition: { sortie: 0.28, entree: 0.5, zoom: 1.35 },
+  // Le jukebox de la planque (src/musique.js) : les disques du dossier
+  // musique/ ; `volume` (0 à 1), `fondu` : secondes pour s'effacer ou revenir
+  // `melanger` : les disques dans le désordre (mélangés à chaque partie) ;
+  // `partout` : la musique continue dans les étages (sinon : la planque seule)
+  musique: { volume: 0.55, fondu: 1.2, melanger: true, partout: true },
+  // L'entrée en jeu (jeu/intro.js) : la caméra serrée sur la porte du haut
+  // de la planque, des bandes noires ; la porte s'ouvre, le héros sort de
+  // l'ombre et fait quelques pas, la porte se referme derrière lui ; la
+  // transmission (`briefing`), puis la caméra recule et l'interface revient.
+  // Temps en secondes depuis le début ; Échap ou Entrée passent.
+  intro: {
+    actif: true,
+    zoom: 2.2,
+    noir: 0.7, // le noir du début se lève
+    ouvre: [0.75, 0.5], // [début, durée] : la porte s'ouvre
+    angle: 1.85, // (rad) jusqu'où le battant pivote, vers la pièce
+    paraitre: 0.95, // le héros paraît dans l'embrasure
+    marche: [1.3, 0.95, 46], // [début, durée, px] : il avance
+    ferme: [2.3, 0.32], // la porte claque derrière lui
+    attente: 0.35, // avant la transmission
+    dezoom: 1.2, // la caméra recule, l'interface revient
+    bandes: 0.11, // hauteur des bandes noires (part de l'écran)
+  },
+  // La transmission du début (rendu/briefing.js) : la Dame de Pique briefe
+  // l'agent. Une fois par session (pas en recommençant). `lettres` par
+  // seconde ; chaque réplique : `qui` (dame, agent) et son texte, mis en
+  // capitales sans accents par la police codec.
+  briefing: {
+    actif: true,
+    lettres: 42,
+    canal: '777',
+    noms: { dame: 'DAME DE PIQUE', agent: 'DICEHEAD' },
+    repliques: [
+      { qui: 'dame', texte: "Ici la Dame de Pique. Vous m'entendez, agent ?" },
+      { qui: 'agent', texte: '...' },
+      { qui: 'dame', texte: "Je prends ça pour un oui. Écoutez bien : sous la planque, le casino est tombé. Des choses sont sorties du vide et ont pris les salles." },
+      { qui: 'dame', texte: 'Votre mission : descendre par la trappe, nettoyer chaque étage, et me ramener la mise.' },
+      { qui: 'agent', texte: 'Et si je perds ?' },
+      { qui: 'dame', texte: "On ne perd pas, agent. On relance le dé. Armez-vous à la boutique, l'établi est à gauche si votre couteau fatigue." },
+      { qui: 'dame', texte: 'La maison gagne toujours... Sauf ce soir. Terminé.' },
+    ],
+  },
   // Hitstop : le monde se fige un instant (s) sur un coup reçu, un ennemi
   // tué, un boss tué. Coupé (affreux en duo, à retravailler) : actif: true
   // pour le remettre.
@@ -1410,18 +1558,7 @@ export const CONFIG = {
       planches: { marche: { image: '/sprites/garde/marche.png', images: 6, fps: 8 }, repos: { image: '/sprites/garde/repos.png', images: 6, fps: 6 } },
       eclats: ['#e6dfcf', '#a89f8c', '#ffffff'],
     },
-    // Golem (costaud) : lent et très solide, à peine repoussé. Près du héros
-    // il s'arrête, un cercle rouge grandit au sol (`preavis` s), puis il
-    // frappe le sol : ceux dans `rayon` px sont blessés, et un anneau de
-    // `bulles` bulles part de lui.
-    golem: {
-      contour: '#ffffff', nom: 'Golem', pv: 130, vitesse: 30, contact: 1, rayon: 14, corps: [-24, -56, 60, 56], case: 128, pied: [52, 127], regard: 1, lourd: true,
-      frappe: { portee: 62, preavis: 0.85, rayon: 44, bulles: 14, vitesse: 90, recharge: 2.8 },
-      // frappe : images 0 à `leve` - 1 pendant le préavis (il lève les bras), puis
-      // le reste en `apres` s une fois le sol frappé (gollux de Moutons de poussière)
-      planches: { marche: { image: '/sprites/golem/marche.png', images: 8, fps: 9 }, repos: { image: '/sprites/golem/repos.png', images: 5, fps: 6 }, frappe: { image: '/sprites/golem/frappe.png', images: 19, leve: 5, apres: 0.9 } },
-      eclats: ['#6b3a2e', '#a0583f', '#d9b8a0'],
-    },
+    // (le golem est un boss : plus bas, après le Jeton géant)
     // Tireur d'élite (soldat) : il garde ses distances, s'arrête, vise (un
     // laser rouge suit le héros pendant `vise` s, puis se fige `fige` s), et
     // tire une seule balle très rapide. Trois soldats (`variantes`, tiré au
@@ -1476,13 +1613,34 @@ export const CONFIG = {
       salves: { cadence: 3.2, preavis: 0.6, anneau: 12, spirale: { duree: 1.3, cadence: 0.09, bras: 3, pas: 0.32 }, eventail: { bulles: 5, angle: 0.8, fois: 3, ecart: 0.28 }, vitesse: 92, rayon: 5 },
       eclats: ['#ff4d5e', '#f4d58d', '#ffffff', '#3dff7f'],
     },
-    // Le boss de fin d'étage. Il enchaîne des attaques (préavis : il clignote),
-    // marche un peu entre deux, et change de phase à 66 % et 33 % de ses PV :
-    // il rugit (onde qui repousse, bulles effacées), puis attaque plus vite et
-    // plus fort. Phase 2 : il appelle des jetons ; phase 3 : spirale double,
-    // ruées en série. `vitesse` des bulles : px/s.
+    // Les boss (`boss: true` ; CONFIG.zones dit lesquels à chaque étage) :
+    // jeu/ennemis.js majBoss. Chacun tire ses attaques dans `attaques`
+    // (pas deux fois la même de suite), après un préavis (il clignote),
+    // marche un peu entre deux (`marche` s, par phase), et change de phase
+    // à chaque seuil de `phases` (part de ses PV) : il rugit (invulnérable,
+    // bulles effacées, héros repoussé), puis attaque plus vite et plus fort.
+    // Les nombres par phase sont des listes [phase 1, 2, 3]. `taille` : il
+    // est dessiné (et touché) d'autant plus grand. Attaques :
+    // - spirale, eventail, anneaux (un trou pour se glisser), ruee (il vise,
+    //   une ligne au sol, puis fonce ; contre un mur : des éclats) ;
+    // - invocation : `n` ennemis de la sorte `sorte` (s'il en reste moins de `max`) ;
+    // - frappe : un cercle grandit au sol, il frappe (blesse dans `rayon`,
+    //   un anneau de bulles) ; `approche` : s il marche d'abord vers le héros ;
+    // - eboulement / pluie : des cercles au sol (sous les héros et au
+    //   hasard), puis tombe un rocher / une pièce : blesse dans `rayon`,
+    //   `eclats` bulles en étoile ;
+    // - bond : il saute sur le héros (intouchable en l'air), l'ombre au sol,
+    //   un anneau de bulles en retombant ;
+    // - langue : une ligne pointillée, puis sa langue claque jusqu'à `portee` ;
+    // - crachat : de grosses bulles lentes qui éclatent en `eclate.n` bulles ;
+    // - mur : un mur de bulles part d'un bord de la salle, un trou de `trou` px ;
+    // - rouleaux (le Jackpot) : ses rouleaux tournent, s'arrêtent sur trois
+    //   symboles ; chaque symbole lance son attaque (`symboles`), trois
+    //   pareils (chance `triple`, par phase) : JACKPOT, l'attaque deux fois.
+    // `vitesse` des bulles : px/s. Le Jeton géant : spirale, éventails,
+    // ruées, anneaux ; il appelle des jetons dès la phase 2.
     boss: {
-      nom: 'JETON GÉANT', pv: 650, vitesse: 40, contact: 1, rayon: 17, corps: [-26, -58, 52, 58], case: 64, pied: [32, 63],
+      nom: 'JETON GÉANT', boss: true, pv: 1000, vitesse: 40, contact: 1, rayon: 17, corps: [-26, -58, 52, 58], case: 64, pied: [32, 63],
       phases: [0.66, 0.33],
       marche: [1.1, 0.8, 0.5], // pause entre deux attaques, par phase
       attaques: {
@@ -1490,12 +1648,74 @@ export const CONFIG = {
         eventail: { salves: [3, 4, 5], ecart: 0.45, bulles: [5, 7, 7], angle: 0.95, vitesse: 120 },
         ruee: { fois: [2, 3, 4], preavis: 0.55, duree: 0.5, vitesse: 270, eclats: [0, 8, 12] },
         anneaux: { fois: [2, 3, 4], ecart: 0.65, bulles: 26, trou: 4, vitesse: 78 },
-        invocation: { jetons: [0, 2, 3], max: 4 },
+        invocation: { sorte: 'jeton', n: [0, 2, 3], max: 4 },
       },
       preavis: 0.55,
       rayonBulle: 6,
       planches: { marche: { image: '/sprites/casino/Enemies/Poker_Chip_Boss/Boss_Chase.png', images: 8, fps: 8 } },
       eclats: ['#ffffff', '#8b5fbf', '#d9c8ef'],
+    },
+    // Le Videur : le golem (gollux de Moutons de poussière), lent et
+    // massif. Il frappe le sol, fait tomber des rochers du plafond, charge,
+    // et appelle des rats. `frappe` : le cercle et l'animation (images 0 à
+    // `leve` - 1 : il lève les bras ; le reste en `apres` s, une fois le sol
+    // frappé).
+    golem: {
+      contour: '#ffffff', nom: 'LE VIDEUR', boss: true, pv: 1250, vitesse: 34, contact: 1, rayon: 14, corps: [-24, -56, 60, 56], case: 128, pied: [52, 127], regard: 1, lourd: true, taille: 1.3,
+      frappe: { preavis: 0.85, rayon: 44 },
+      phases: [0.66, 0.33],
+      marche: [1.3, 1, 0.7],
+      preavis: 0.6,
+      rayonBulle: 6,
+      attaques: {
+        frappe: { fois: [1, 2, 3], preavis: [0.9, 0.75, 0.6], rayon: 46, bulles: [14, 18, 22], vitesse: 88, approche: 1.4 },
+        eboulement: { n: [6, 9, 12], duree: 1.1, ecart: 0.1, rayon: 18, eclats: [0, 4, 6], vitesse: 80 },
+        ruee: { fois: [1, 2, 3], preavis: 0.75, duree: 0.6, vitesse: 220, eclats: [6, 10, 14] },
+        invocation: { sorte: 'rat', n: [0, 3, 4], max: 6 },
+      },
+      planches: { marche: { image: '/sprites/golem/marche.png', images: 8, fps: 9 }, repos: { image: '/sprites/golem/repos.png', images: 5, fps: 6 }, frappe: { image: '/sprites/golem/frappe.png', images: 19, leve: 5, apres: 0.9 } },
+      eclats: ['#6b3a2e', '#a0583f', '#d9b8a0'],
+    },
+    // Le Crapaud doré : le crapaud porte-bonheur des tripots (Frogger de
+    // Moutons de poussière, passé à l'or par scripts/extraire-golem-crapaud.py ;
+    // `dore` : un éclat le balaie et des étincelles s'y allument, rendu/dessin.js). Il bondit sur le héros, claque sa langue, crache
+    // de grosses pièces qui éclatent, et appelle des jetons.
+    crapaud: {
+      contour: '#ffffff', nom: 'CRAPAUD DORÉ', dore: true, boss: true, pv: 1100, vitesse: 46, contact: 1, rayon: 16, corps: [-34, -56, 68, 56], case: 128, pied: [62, 127], regard: 1, taille: 1.15,
+      phases: [0.66, 0.33],
+      marche: [1.0, 0.8, 0.55],
+      preavis: 0.5,
+      rayonBulle: 6,
+      attaques: {
+        bond: { fois: [1, 2, 3], duree: 0.75, hauteur: 70, portee: 230, rayon: 36, bulles: [10, 14, 18], vitesse: 85 },
+        langue: { fois: [1, 2, 3], preavis: [0.75, 0.6, 0.5], portee: 190, duree: 0.4, largeur: 7 },
+        crachat: { fois: [2, 3, 4], ecart: 0.55, rayon: 11, vitesse: 70, eclate: { t: 0.95, n: [6, 8, 10], vitesse: 85 } },
+        eventail: { salves: [2, 3, 3], ecart: 0.5, bulles: [5, 6, 7], angle: 0.9, vitesse: 110 },
+        invocation: { sorte: 'jeton', n: [0, 2, 3], max: 4 },
+      },
+      planches: { marche: { image: '/sprites/crapaud/marche.png', images: 8, fps: 10 }, repos: { image: '/sprites/crapaud/repos.png', images: 5, fps: 6 }, crachat: { image: '/sprites/crapaud/crachat.png', images: 7 } },
+      eclats: ['#9be35a', '#f4d58d', '#ffffff'],
+    },
+    // Le Jackpot : le boss du dernier étage, une machine à sous géante (le
+    // modèle 3D du bandit manchot, `taille` fois plus grand) qui ne bouge
+    // pas. Ses rouleaux décident de ses attaques.
+    jackpot: {
+      nom: 'LE JACKPOT', boss: true, pv: 1500, vitesse: 0, contact: 1, rayon: 10, corps: [-11, -30, 22, 30], modele: 'machineASous', fixe: true, taille: 2.6,
+      phases: [0.66, 0.33],
+      marche: [1.0, 0.8, 0.6],
+      preavis: 0.45,
+      rayonBulle: 6,
+      tirage: ['rouleaux'], // (les attaques qu'il tire lui-même ; les autres : ses rouleaux)
+      attaques: {
+        rouleaux: { tourne: 1.1, arret: 0.25, triple: [0.08, 0.15, 0.25], symboles: { sept: 'anneaux', cerise: 'eventail', cloche: 'spirale', bar: 'mur', diamant: 'pluie', jeton: 'invocation' } },
+        spirale: { duree: 2.4, cadence: [0.09, 0.07, 0.055], pas: 0.33, vitesse: 85, bras: [2, 3, 3] },
+        eventail: { salves: [3, 4, 5], ecart: 0.4, bulles: [6, 7, 9], angle: 1.0, vitesse: 120 },
+        anneaux: { fois: [2, 3, 4], ecart: 0.6, bulles: 28, trou: 4, vitesse: 80 },
+        mur: { fois: [1, 2, 3], ecart: 1.3, pas: 15, trou: 54, vitesse: 68 },
+        pluie: { n: [7, 10, 14], duree: 1.0, ecart: 0.07, rayon: 15, eclats: [4, 6, 6], vitesse: 75 },
+        invocation: { sorte: 'jeton', n: [2, 3, 3], max: 5 },
+      },
+      eclats: ['#ff4d5e', '#f4d58d', '#ffffff', '#3dff7f'],
     },
   },
   apparition: 0.8, // un ennemi met ce temps à apparaître (inoffensif)
@@ -1506,7 +1726,17 @@ export const CONFIG = {
   // un ennemi ; fin : bouffée en bout de portée ; fumee : à la bouche (pompe,
   // lourd, silencieux) ; souffle : anneau des armes lourdes ; plasma : anneau
   // cyan ; bulle : une bulle ennemie qui éclate
-  tirs: { eclair: 0.1, impacts: { mur: 0.24, chair: 0.14, fin: 0.3, fumee: 0.55, souffle: 0.16, plasma: 0.26, bulle: 0.22 } },
+  tirs: { eclair: 0.1, impacts: { mur: 0.24, chair: 0.14, fin: 0.3, fumee: 0.55, souffle: 0.16, plasma: 0.26, bulle: 0.22, lame: 0.26, parade: 0.3 } },
+
+  // Couteau (jeu/couteau.js, touche V) : toujours sur soi, à part de la
+  // mallette. Un coup en arc devant le viseur (portee : px depuis le héros,
+  // arc : demi-angle), qui frappe entre les instants `frappe` ; pendant
+  // `parade` s après l'appui, il renvoie les bulles ennemies qui arrivent
+  // dans l'arc (elles deviennent des balles du héros : renvoi) et pare les
+  // coups au contact (l'ennemi est sonné `sonne` s). Usure : `max` points ;
+  // un ennemi touché en coûte `coup`, une parade `parade` ; à 0 il casse. À
+  // l'établi, la touche du couteau le répare : `prix` $ par point d'usure.
+  couteau: { degats: 10, portee: 30, arc: 1.15, duree: 0.26, frappe: [0.03, 0.13], recharge: 0.34, parade: 0.16, recul: 260, sonne: 1.1, renvoi: { vitesse: 300, degats: 14, portee: 420 }, usure: { max: 40, coup: 1, parade: 3 }, prix: 1 },
 
   // Étages : un plan de salles en grille, qu'on peut parcourir dans tous les
   // sens (les salles vidées le restent). La 1re salle est un combat ; quand
@@ -1566,6 +1796,89 @@ export const CONFIG = {
     couverture: { motifs: { aucun: 1.2, quatre: 1, rangees: 1, murets: 0.8, centre: 1, eparpilles: 1.2 }, modeles: [6, 1, 3, 2], pv: 20, bulle: 4, billets: 0.25, argent: 4 },
   },
 
+  // La partie (bloc 2, 07/12) : `etages` étages, puis la victoire (le boss
+  // du dernier vaincu, pas de trappe : l'écran de fin et ses chiffres).
+  // `vitesseBulles` : les bulles des boss vont plus vite de cette part à
+  // chaque étage ; `pvBoss` : leurs PV, + cette part à chaque étage.
+  partie: { etages: 5, vitesseBulles: 0.06, pvBoss: 0.35 },
+
+  // Les zones du casino, une par étage (la dernière vaut ensuite) : chacune
+  // a son tapis (CONFIG.casino.sols), ses murs (`murs` : ce qui change de
+  // CONFIG.casino.murs), sa lumière (`lumieres` : ce qui change ; `ciel`),
+  // son vide (`vide` : couleurs et éclat, CONFIG.vide.decors.casino), ses
+  // ennemis (`bestiaire` : sorte → poids ; à la place de etage.bestiaire)
+  // et ses boss (`boss` : on en tire un parmi les moins vaincus de la
+  // partie). `chefs` : les sortes qui peuvent y être mini-boss.
+  zones: [
+    {
+      nom: 'LE HALL',
+      tapis: 'vert',
+      bestiaire: { jeton: 3, bouteille: 2, rat: 1, bombe: 0.5 },
+      chefs: ['jeton', 'bouteille'],
+      boss: ['boss', 'crapaud'],
+    },
+    {
+      nom: 'LE SALON PRIVÉ',
+      tapis: 'rouge',
+      murs: { papier: '#5e1f2e', trame: '#4e1826', point: '#e6904e', ombrePapier: '#3a1019', panneau: '#4a2420' },
+      vide: { couleurs: ['#090406', '#160810', '#220c18', '#301222', '#5a2236'], eclat: '#f4d58d' },
+      bestiaire: { jeton: 2, bouteille: 2, cracheur: 1.2, bondisseur: 1.2, fantome: 0.8, bombe: 0.8 },
+      chefs: ['bouteille', 'cracheur', 'bondisseur', 'fantome'],
+      boss: ['crapaud', 'golem'],
+    },
+    {
+      nom: 'LA SALLE DES MACHINES',
+      tapis: 'bleu',
+      murs: {
+        dessus: '#1c2233', arete: '#3a4a66',
+        corniche: ['#1c2233', '#c9d1d9', '#8a95a8', '#2a3550', '#1c2233'],
+        papier: '#2a3550', trame: '#222b44', point: '#8fd3ff', ombrePapier: '#181f33',
+        cimaise: ['#c9d1d9', '#8a95a8', '#1c2233'],
+        bois: '#1f2a3a', boisClair: '#3a4a60', boisSombre: '#121a26', panneau: '#26334a',
+        plintheHaut: '#2a3348', plinthe: '#1c2233',
+      },
+      lumieres: { applique: { couleur: [0.62, 0.84, 1] }, lustre: { couleur: [0.78, 0.9, 1] } },
+      ciel: [0.42, 0.47, 0.62, 0],
+      vide: { couleurs: ['#03050a', '#070c18', '#0b1426', '#112038', '#24456e'], eclat: '#8fd3ff' },
+      bestiaire: { bandit: 0.8, jeton: 2, rat: 1, fantome: 1, cracheur: 1, soigneur: 0.6 },
+      chefs: ['jeton', 'fantome', 'cracheur'],
+      boss: ['golem', 'boss', 'crapaud'],
+    },
+    {
+      nom: 'LA CHAMBRE FORTE',
+      tapis: 'noir',
+      murs: {
+        dessus: '#1a1814', arete: '#5a4a24',
+        corniche: ['#1a1814', '#f4d58d', '#b07a2c', '#3a2e14', '#1a1814'],
+        papier: '#2c2a26', trame: '#24221e', point: '#f4d58d', ombrePapier: '#1a1814',
+        cimaise: ['#f4d58d', '#b07a2c', '#2a2418'],
+        bois: '#2a2418', boisClair: '#5a4a2a', boisSombre: '#14110c', panneau: '#3a3020',
+        plintheHaut: '#3a3428', plinthe: '#1a1814',
+      },
+      lumieres: { applique: { couleur: [1, 0.86, 0.55] }, lustre: { couleur: [1, 0.92, 0.7], force: 0.6 } },
+      ciel: [0.52, 0.5, 0.47, 0],
+      vide: { couleurs: ['#050504', '#0d0c08', '#16140c', '#211d10', '#4a3c18'], eclat: '#f4d58d' },
+      bestiaire: { garde: 1.4, tireur: 1.2, soigneur: 0.7, bombe: 0.9, bondisseur: 0.8, bandit: 0.5, jeton: 1 },
+      chefs: ['garde', 'tireur', 'bondisseur'],
+      boss: ['boss', 'crapaud', 'golem'],
+    },
+    {
+      nom: 'LE PENTHOUSE',
+      tapis: 'pourpre',
+      murs: {
+        corniche: ['#2e222f', '#f4d58d', '#b07a2c', '#5a2a6e', '#2e222f'],
+        papier: '#3e1f4e', trame: '#331a42', point: '#f4d58d', ombrePapier: '#26122f',
+        cimaise: ['#f4d58d', '#b07a2c', '#2e1a36'],
+      },
+      lumieres: { applique: { couleur: [1, 0.7, 0.9] }, lustre: { couleur: [1, 0.86, 0.8] } },
+      ciel: [0.5, 0.42, 0.58, 0],
+      vide: { couleurs: ['#07040c', '#120a20', '#1c1030', '#2a1646', '#5a2a6e'], eclat: '#ff9ad8' },
+      bestiaire: { jeton: 1.2, bouteille: 1, cracheur: 1, bondisseur: 1, fantome: 1, garde: 1, tireur: 1, soigneur: 0.6, bombe: 0.8, bandit: 0.5, rat: 0.6 },
+      chefs: ['bouteille', 'fantome', 'garde', 'tireur'],
+      boss: ['jackpot'],
+    },
+  ],
+
   // Établi (jeu/planque.js) : dans la planque et les salles de repos, il
   // monte d'un niveau l'arme en main, jusqu'à `max`. `prix` du niveau 2, 3,
   // 4, 5 (+`parRang` × par rang de l'arme au-dessus du 1er) ; chaque niveau
@@ -1585,6 +1898,17 @@ export const CONFIG = {
     // `couleur` : cartes de la même enseigne qu'il faut pour une couleur.
     mains: {
       couleur: 4,
+      // La couleur qui domine la main (le plus de cartes ; jokers à part)
+      // donne un bonus de plus, × le rang de la main (1 : paire … 8 : quinte
+      // flush) : trèfle l'attaque (chargeur, recharge), cœur la survie
+      // (chance de cœur par salle vidée), pique la précision (critiques),
+      // carreau l'argent
+      couleurs: {
+        trefle: { nom: 'TREFLE', chargeur: 0.06, recharge: 0.05 },
+        coeur: { nom: 'COEUR', soin: 0.04 },
+        pique: { nom: 'PIQUE', crit: 0.03 },
+        carreau: { nom: 'CARREAU', argent: 0.08 },
+      },
       liste: {
         paire: { nom: 'PAIRE', degats: 1.1, cadence: 1 },
         deuxPaires: { nom: 'DEUX PAIRES', degats: 1.15, cadence: 1.1 },
@@ -1614,6 +1938,16 @@ export const CONFIG = {
       avidite: { nom: 'AVIDITE', desc: '+40 % d argent', max: 2, couleur: '#f4d58d', carte: 52 },
       gilet: { nom: 'GILET PARE-BALLES', desc: 'Le 1er coup de chaque salle est ignore', max: 1, couleur: '#8fa3b0', carte: 26 },
       glace: { nom: 'BALLES FROIDES', desc: 'Les ennemis touches ralentissent', max: 1, couleur: '#a8e4ff', carte: 40 },
+      // Atouts qui changent les règles (jeu/effets-tir.js, jeu/atouts.js)
+      chercheuse: { nom: 'AS DANS LA MANCHE', desc: 'Tes balles suivent les ennemis', max: 2, couleur: '#ffffff', carte: 1, force: [2.2, 4] },
+      orbite: { nom: 'JETONS GARDES', desc: '2 jetons tournent et bloquent les tirs', max: 2, couleur: '#4aa3df', carte: 25, jetons: [2, 3], rayon: 22, vitesse: 2.6, degats: 6, recharge: 1.5 },
+      arc: { nom: 'ARC ELECTRIQUE', desc: 'Chaque coup saute sur un ennemi proche', max: 2, couleur: '#8fd3ff', carte: 44, part: 0.5, portee: 70 },
+      double: { nom: 'DOUBLE MISE', desc: '25 % de chance de tirer 2 balles', max: 2, couleur: '#f4d58d', carte: 41, chance: 0.25 },
+      recyclage: { nom: 'RECYCLAGE', desc: '25 % de chance qu un tir ne coute rien', max: 2, couleur: '#7dff8a', carte: 9, chance: 0.25 },
+      onde: { nom: 'RECHARGE CHOC', desc: 'Recharger repousse et efface les tirs', max: 1, couleur: '#c98bff', carte: 50, rayon: 48, degats: 8 },
+      fantome: { nom: 'BALLES FANTOMES', desc: 'Tes balles traversent murs et caisses', max: 1, couleur: '#b8aec4', carte: 35 },
+      tapis: { nom: 'TAPIS DE FEU', desc: 'Ta roulade laisse une trainee de feu', max: 1, couleur: '#ff8a2e', carte: 4, duree: 2.2, degats: 4 },
+      comptant: { nom: 'PAYE COMPTANT', desc: 'Les tirs d un ennemi tue disparaissent', max: 1, couleur: '#e0566c', carte: 23 },
     },
   },
 
@@ -1901,6 +2235,10 @@ export const CONFIG = {
     sols: {
       vert: { carreau: [296, 168], clair: '#239063', clairVif: '#2ba06e', sombre: '#1d7c57', trait: '#17624a', figure: '#2a9a6a', figureVif: '#4fd08f', filet: '#e6904e', filetVif: '#f7b56d' },
       rouge: { carreau: [40, 168], clair: '#b33831', clairVif: '#c4453a', sombre: '#9c302c', trait: '#6e2727', figure: '#bf4637', figureVif: '#ee6a4c', filet: '#e6904e', filetVif: '#f7b56d' },
+      // (les zones des étages 3 à 5 : CONFIG.zones)
+      bleu: { carreau: [296, 168], clair: '#24527a', clairVif: '#2c6290', sombre: '#1d4466', trait: '#153550', figure: '#2f6a9a', figureVif: '#5fa8e0', filet: '#c9d1d9', filetVif: '#ffffff' },
+      noir: { carreau: [296, 168], clair: '#34343c', clairVif: '#3e3e48', sombre: '#2a2a32', trait: '#1a1a20', figure: '#46464f', figureVif: '#f4d58d', filet: '#f4d58d', filetVif: '#fff1c1' },
+      pourpre: { carreau: [296, 168], clair: '#5a2a6e', clairVif: '#6a3480', sombre: '#4a2259', trait: '#33163f', figure: '#6e3a85', figureVif: '#c98bff', filet: '#f4d58d', filetVif: '#fff1c1' },
     },
     reflet: { vitesse: 70, periode: 520, paliers: [[34, 0.35], [20, 0.4], [8, 0.5]] },
     // les murs, de haut en bas (`zones` : rangée de fin de la corniche, du

@@ -1,0 +1,18 @@
+Les musiques du jukebox de la planque.
+
+Pose ici tes fichiers audio (.mp3, .ogg, .wav, .m4a, .flac), sous-dossiers
+compris. Un lien vers un dossier de musiques marche aussi : musique/mp3 pointe
+vers ~/Desktop/MP3 (genre/artiste/album/morceau.mp3) ; ce qu'on y ajoute
+arrive dans le jeu tout seul (relancer la page). Le titre affiché en jeu est
+le nom du fichier (sans numéro, guillemets ni extension), précédé de
+l'artiste quand il est rangé dans un dossier d'artiste. Les disques sont
+mélangés à chaque partie (CONFIG.musique.melanger).
+
+Au jukebox, la touche de la mallette (Tab) passe au disque suivant ; après le
+dernier, il s'arrête. La musique continue dans les étages
+(CONFIG.musique.partout : false pour la garder dans la planque).
+
+Ces fichiers ne partent ni dans git (.gitignore) ni dans la version en ligne
+(GitHub Pages) : des chansons dont on n'a pas les droits ne doivent pas être
+publiées. Pour mettre en ligne des musiques libres de droits, construire
+avec MUSIQUE_EN_LIGNE=1 (vite.config.js).

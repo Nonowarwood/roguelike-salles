@@ -4,3 +4,8 @@ dist/
 .avant-16-bits/
 .avant-menus/
 .DS_Store
+# Les musiques du jukebox (musique/LISEZMOI.txt) : pas publiées
+musique/*
+!musique/LISEZMOI.txt
+# Kit pour générer les portraits avec une IA d'images (références d'un pack : pas publiées)
+portraits-ia/

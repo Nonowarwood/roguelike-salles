@@ -15,6 +15,8 @@
 //  - carton (jeu/carton.js) : un objet dedans, à crever ou à ouvrir ;
 //  - decor { modele, x, y, lacet, bloc, corps } : un meuble du bureau
 //    (casiers, étagère…), qui arrête le héros et les balles ;
+//  - vestiaire { …decor } : le porte-manteau ; la touche d'action change la
+//    tenue du héros (j.skin : rendu/skins.js) ;
 //  - etabli { …decor, devant } : l'établi (CONFIG.etabli), dans la planque et
 //    les salles de repos ; la touche d'action y monte d'un niveau l'arme en
 //    main (avec la cagnotte). `devant` : 'haut' ou 'bas', le côté où l'on se tient.
@@ -32,12 +34,14 @@ import { majCarton, ouvrirCarton, majSauts, TAILLES, rayonCarton } from './carto
 import { pourChaque, champ, rangerContexte } from './joueurs.js';
 import { statsArme } from './mallette.js';
 
-// Plan de la planque (salle de 480 × 320) : la trappe au milieu, le stand
-// de tir à gauche (ligne au sol, cibles), à droite la boutique (le comptoir
-// contre le mur du haut, son enseigne néon au-dessus : rendu/planque.js) ;
-// à l'autre bout du même mur, sous la fenêtre de gauche, l'établi et la sienne.
+// Plan de la planque (salle de 480 × 320) : la trappe au centre sous le
+// ventilateur, le stand de tir à gauche (ligne au sol, cibles) ; le mur du
+// haut pour les services : à droite la boutique (le comptoir, son enseigne
+// néon au-dessus : rendu/planque.js), sous la fenêtre de gauche l'établi et
+// la sienne, le jukebox et le porte-manteau de part et d'autre de la porte ;
+// le bas laissé libre, une pile de cartons dans son coin droit.
 export const PLAN = {
-  trappe: [240, 142],
+  trappe: [240, 176],
   ligne: 100, // x de la ligne de tir
   cibles: [[40, 124], [40, 222]],
   comptoir: [402, 0], // (y = 0 : collé au mur du haut)
@@ -63,26 +67,49 @@ export const PLAN = {
   // de modèle en 5e. Ceux de la boutique (BOUTIQUE) viennent de
   // rendu/meubles-boutique.js.
   meubles: [
+    // (le mur du haut : les services, de part et d'autre de la porte)
     ['casiers', 48, 0, 0],
     ['etabli', 144, 0, 0], // (l'établi, sous la fenêtre de gauche, son enseigne au-dessus : jeu/planque.js, ameliorer)
-    ['portemanteau', 296, 14, 0],
-    ['jukebox', 322, 0, 0],
-    ['casiersEmpiles', 355, 0, 0],
+    ['jukebox', 204, 0, 0],
+    ['portemanteau', 278, 14, 0], // (le vestiaire : on y change de tenue)
+    ['casiersEmpiles', 320, 0, 0],
     ['etagere', 454, 0, 0],
-    // (contre le mur du bas : tournés vers le haut de l'écran, on les voit de dos)
-    ['arcade', 200, -1, Math.PI],
-    ['aquarium', 296, -1, Math.PI],
-    // (contre le mur de droite, tourné vers la pièce : le modèle regarde de côté)
-    ['fauteuil', 466, 178, Math.PI],
-    ['machineASous', 366, -1, Math.PI],
-    ['carton', 450, 294, 0.3, 6],
-    ['carton', 422, 304, -0.35, 1],
-    ['carton', 456, 262, 0.5, 3],
-    ['carton', 152, 302, 0.25, 7],
+    // (le long du mur du bas, après le stand de tir : une rangée de cartons,
+    // certains les uns sur les autres ; 6e : posé sur un autre, à tant de px
+    // du sol)
+    ['carton', 150, -1, 0.1, 1],
+    ['carton', 151, -1, -0.4, 0, 10],
+    ['carton', 176, -1, -0.25, 3],
+    ['carton', 206, -1, 0.05, 6],
+    ['carton', 207, -1, 0.45, 2, 15],
+    ['carton', 236, -1, 0.3, 7],
+    ['carton', 262, -1, -0.15, 0],
+    ['carton', 300, -1, 0.2, 2],
+    ['carton', 301, -1, -0.3, 3, 10],
+    ['carton', 302, -1, 0.55, 0, 17],
+    ['carton', 330, -1, -0.1, 1],
+    ['carton', 353, -1, 0.25, 6],
+    ['carton', 370, -1, -0.2, 4],
+    // (et le coin du bas à droite : une grosse pile)
+    ['carton', 456, 308, 0.15, 6],
+    ['carton', 457, 308, 0.5, 1, 15],
+    ['carton', 430, 309, -0.2, 2],
+    ['carton', 431, 309, 0.35, 0, 10],
+    ['carton', 461, 282, -0.1, 3],
+    ['carton', 461, 282, 0.6, 7, 7],
+    ['carton', 470, 258, 0.2, 4],
+    ['carton', 404, 311, 0.4, 1],
+    ['carton', 434, 286, -0.45, 0],
+    ['carton', 410, 290, 0.25, 2],
+    ['carton', 411, 290, -0.3, 3, 10],
+    ['carton', 384, 309, -0.15, 7],
+    ['carton', 466, 236, -0.2, 0],
+    ['carton', 444, 262, 0.3, 1],
   ],
   // Le ventilateur de plafond (rendu/planque.js) : [x, y] de son point au
-  // sol (il pend `hauteur` px au-dessus), et sa lampe, la lumière de la pièce
-  ventilateur: { x: 214, y: 236, hauteur: 46, tours: 0.9 },
+  // sol (il pend `hauteur` px au-dessus), et sa lampe, la lumière de la
+  // pièce : au-dessus de la trappe
+  ventilateur: { x: 240, y: 176, hauteur: 46, tours: 0.9 },
 };
 
 // Taille des meubles du bureau, en blocs de 16 px [largeur x, hauteur y,
@@ -155,7 +182,19 @@ function stockBoutique(m, numero) {
   const [ml, mh] = cfg.mallette.max;
   if (m.joueurs.some((P) => P.mallette.l < ml || P.mallette.h < mh)) articles.push({ sorte: 'extension', ref: null, prix: B.prix.extension });
   articles.push({ sorte: 'coeurMax', ref: null, prix: B.prix.coeurMax });
+  // Munitions (CONFIG.munitions) : une caisse pleine, une demi-caisse
+  articles.push({ sorte: 'munitions', ref: null, prix: B.prix.munitions });
+  articles.push({ sorte: 'munitionsDemi', ref: null, prix: B.prix.munitionsDemi });
   return articles.map((a) => ({ ...a, vendu: false }));
+}
+
+// Un meuble posé sur un autre, à z px du sol : dessiné plus haut, devant
+// celui du dessous, et les balles le touchent plus haut
+function empile(M, z) {
+  if (!z) return M;
+  M.z = z;
+  M.corps[1] -= z;
+  return M;
 }
 
 // La planque d'avant l'étage `numero` (un « étage » d'une seule salle)
@@ -169,7 +208,7 @@ export function creerPlanque(m, numero) {
   const meubles = [nouvelleTrappe(...P.trappe)];
   // La boutique : le comptoir (un meuble qui arrête le héros et les balles), son stock
   meubles.push({ ...nouveauDecor('comptoir', ...P.comptoir), sorte: 'comptoir', articles: stockBoutique(m, numero), i: 0, t: 0, change: 0, refus: 0 });
-  for (const [modele, x, y, lacet, carton] of P.meubles) meubles.push(modele === 'etabli' ? nouvelEtabli(x, y, lacet, y === -1 ? 'haut' : 'bas') : nouveauDecor(modele, x, y, lacet, carton));
+  for (const [modele, x, y, lacet, carton, z] of P.meubles) meubles.push(empile(modele === 'etabli' ? nouvelEtabli(x, y, lacet, y === -1 ? 'haut' : 'bas') : modele === 'jukebox' || modele === 'portemanteau' ? { ...nouveauDecor(modele, x, y, lacet), sorte: modele === 'jukebox' ? 'jukebox' : 'vestiaire' } : nouveauDecor(modele, x, y, lacet, carton), z));
   salle.meubles = meubles;
   // La jauge du dé est rendue telle quelle en partant (pas de dé chargé sur les cibles)
   rangerContexte(m);
@@ -240,6 +279,8 @@ function prise(M) {
   }
   if (M.sorte === 'repos') return M.utilise ? null : [M.x, M.bloc[3] + 10, 34];
   if (M.sorte === 'etabli') return [M.x, M.devant === 'haut' ? M.bloc[1] - 10 : M.bloc[3] + 10, 40];
+  if (M.sorte === 'jukebox') return [M.x, M.bloc[3] + 10, 30]; // (la musique : main.js, src/musique.js)
+  if (M.sorte === 'vestiaire') return [M.x, M.bloc[3] + 8, 26];
   return null;
 }
 
@@ -405,6 +446,7 @@ export function interagir(m) {
   if (M.sorte === 'comptoir') return acheter(m, M);
   if (M.sorte === 'repos') return reposer(m, M);
   if (M.sorte === 'etabli') return ameliorer(m, M);
+  if (M.sorte === 'vestiaire') return changerTenue(m);
   if (M.sorte === 'presentoir') {
     if (m.essai === M.ref) {
       m.essai = null; // reposée (majArme reprend une arme de la mallette)
@@ -416,6 +458,19 @@ export function interagir(m) {
     return null;
   }
   return null;
+}
+
+// Porte-manteau : la tenue suivante (CONFIG.joueur.tenues : null, le
+// costume du pack, puis les tenues de rendu/skins.js), dans un petit nuage
+export function changerTenue(m) {
+  const j = m.joueur;
+  const T = m.cfg.joueur.tenues;
+  j.skin = T[(T.indexOf(j.skin ?? null) + 1) % T.length];
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    particule(m, { x: j.x + Math.cos(a) * 6, y: j.y - 12 + Math.sin(a) * 8, vx: Math.cos(a) * 50, vy: Math.sin(a) * 40 - 15, vie: 0.4, couleur: i % 2 ? m.cfg.interface.vert : '#ffffff', frein: 5 });
+  }
+  return 'changeArme';
 }
 
 // Salle de repos : le fauteuil soigne toute l'équipe (cœurs pleins) et
@@ -457,7 +512,14 @@ export function suite(m) {
   const E = m.etage;
   m.changerEtage = false;
   pourChaque(m, () => (m.descente = null));
-  if (m.versDecor) {
+  if (m.versEtage) {
+    // (F2 › BOSS › ETAGE n : droit à l'étage d'une zone)
+    const n = m.versEtage;
+    m.versEtage = null;
+    if (E.planque) quitterPlanque(m);
+    if (m.stats && m.stats.debut == null) m.stats.debut = m.temps;
+    m.etage = creerEtage(cfg, n);
+  } else if (m.versDecor) {
     // (F2 › HÉROS › BACKROOMS ou CASINO, la porte au scotch : un étage
     // entier dans ce décor)
     const decor = m.versDecor;
@@ -466,6 +528,7 @@ export function suite(m) {
     m.etage = creerEtage(cfg, E.numero, decor);
   } else if (E.planque) {
     quitterPlanque(m);
+    if (m.stats && m.stats.debut == null) m.stats.debut = m.temps; // (le chrono de la partie part)
     m.etage = creerEtage(cfg, E.numero);
   } else if (cfg.planque.entreEtages) m.etage = creerPlanque(m, E.numero + 1);
   else m.etage = creerEtage(cfg, E.numero + 1);

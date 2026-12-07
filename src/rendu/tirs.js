@@ -187,7 +187,8 @@ const gerbe = (E, f, variante) => {
   };
 };
 
-export function creerRenduTirs(cfg) {
+// img.lame : l'arc du coup de couteau (pack PVFX Foundry, CC0), recoloré
+export function creerRenduTirs(cfg, img = {}) {
   const cache = new Map();
   const garde = (cle, faire) => {
     let c = cache.get(cle);
@@ -203,8 +204,23 @@ export function creerRenduTirs(cfg) {
 
   // Une balle du héros : son ombre (8 px plus bas, où elle touche les murs),
   // sa traînée (pas plus longue que le chemin fait), puis la balle
+  // Bulle renvoyée au couteau (jeu/couteau.js) : elle est au héros, en vert
+  const RENVOI = { couleur: '#3dff7f', coeur: '#e0ffea' };
   function balle(g, b, temps) {
     const genre = b.genre ?? (b.teinte ? 'plasma' : 'pistolet');
+    if (genre === 'renvoi') {
+      const n = Math.hypot(b.vx, b.vy) || 1;
+      g.globalAlpha = 0.22;
+      g.fillStyle = '#0a070d';
+      g.fillRect(Math.round(b.x - 3), Math.round(b.y + 8), 6, 1);
+      g.globalAlpha = 0.6;
+      g.fillStyle = RENVOI.couleur;
+      for (let k = 4; k < Math.min(14, (b.parcouru ?? 14) + 4); k += 2) g.fillRect(Math.round(b.x - (b.vx / n) * k), Math.round(b.y - (b.vy / n) * k), 1, 1);
+      g.globalAlpha = 1;
+      const im = spriteBulle(Math.max(3, Math.round(b.r ?? 5)), Math.floor(temps * 12) % 2, RENVOI);
+      g.drawImage(im, Math.round(b.x - im.width / 2), Math.round(b.y - im.height / 2));
+      return;
+    }
     const n = Math.hypot(b.vx, b.vy) || 1;
     const cx = b.vx / n;
     const cy = b.vy / n;
@@ -234,8 +250,10 @@ export function creerRenduTirs(cfg) {
     g.globalAlpha = 1;
     const B = BALLES[genre] ?? BALLES.pistolet;
     const im = spriteBalle(genre, b.angle ?? Math.atan2(b.vy, b.vx), b.crit, B.images ? Math.floor(temps * 16) % B.images : 0);
-    const o = im.width / 2;
-    g.drawImage(im, Math.round(b.x - o), Math.round(b.y - o));
+    // (balle chargée : deux fois plus grosse, en pixels doublés)
+    const k = b.gros >= 1.5 ? 2 : 1;
+    const o = (im.width / 2) * k;
+    g.drawImage(im, Math.round(b.x - o), Math.round(b.y - o), im.width * k, im.height * k);
   }
 
   // L'éclair de bouche (e : { x, y, angle, t, genre, variante })
@@ -339,6 +357,30 @@ export function creerRenduTirs(cfg) {
         g.globalAlpha = 1;
         break;
       }
+      case 'lame': {
+        // La traînée en croissant, autour du héros (12 px derrière le point d'impact)
+        const fs = Math.min(5, Math.floor(u * 6));
+        const tr = trainee(fs, i.angle);
+        g.drawImage(tr, Math.round(i.x - Math.cos(i.angle) * 12 - tr.width / 2), Math.round(i.y - Math.sin(i.angle) * 12 - tr.height / 2));
+        const f = Math.min(LAME.n - 1, Math.floor(u * LAME.n));
+        const im = imageLame(f, i.angle);
+        if (im) g.drawImage(im, Math.round(i.x - im.width / 2), Math.round(i.y - im.height / 2));
+        break;
+      }
+      case 'parade': {
+        // Un éclat blanc, un anneau vert qui s'ouvre, quatre étincelles
+        if (i.t < 0.06) poser(g, etoile(6, '#ffffff', '#d6ffe4'), i.x, i.y);
+        const r = Math.round(3 + u * 11);
+        g.globalAlpha = 1 - u;
+        poser(g, anneau(r, u < 0.3 ? '#ffffff' : '#3dff7f'), i.x, i.y);
+        g.fillStyle = '#d6ffe4';
+        for (let k = 0; k < 4; k++) {
+          const a = i.angle + (k - 1.5) * 0.5;
+          g.fillRect(Math.round(i.x + Math.cos(a) * (r + 3)), Math.round(i.y + Math.sin(a) * (r + 3)), 2, 2);
+        }
+        g.globalAlpha = 1;
+        break;
+      }
       case 'bulle': {
         const C = cfg.bulles;
         const r = Math.round((i.r ?? 5) * 0.8 + u * 5);
@@ -355,11 +397,86 @@ export function creerRenduTirs(cfg) {
     }
   }
 
+  // ---- Le couteau ----
+  // L'arc du coup : la planche (7 images de 48 × 40, tournées vers la droite,
+  // pivot 22, 20) recolorée de bleu en acier blanc frangé de vert néon, puis tournée
+  // pixel par pixel sur 32 angles (le milieu de l'image : le pivot)
+  const LAME = { n: 7, l: 48, h: 40, pivot: [22, 20] };
+  // (de l'acier blanc, une frange vert néon : il ressort sur tous les sols, le tapis vert du casino compris)
+  const TEINTES_LAME = { '31,36,64': [61, 255, 127], '63,85,144': [154, 163, 181], '126,163,216': [216, 222, 232], '198,226,248': [255, 255, 255], '255,255,255': [255, 255, 255] };
+  let pixelsLame = null;
+  function imageLame(f, a) {
+    const src = img.lame;
+    if (!src) return null;
+    if (!pixelsLame) {
+      const c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      const gc = c.getContext('2d', { willReadFrequently: true });
+      gc.drawImage(src, 0, 0);
+      pixelsLame = gc.getImageData(0, 0, c.width, c.height);
+    }
+    const i = indice(a);
+    return garde(`l|${f}|${i}`, () => {
+      const P = pixelsLame;
+      const R = Math.ceil(Math.hypot(LAME.l, LAME.h) / 2) + 2;
+      return tourner(R, i * PAS, (u, v) => {
+        const sx = Math.floor(LAME.pivot[0] + u);
+        const sy = Math.floor(LAME.pivot[1] - v); // (retournée : elle balaie dans le sens de la lame)
+        if (sx < 0 || sy < 0 || sx >= LAME.l || sy >= LAME.h) return null;
+        const k = (sy * P.width + f * LAME.l + sx) * 4;
+        if (P.data[k + 3] < 128) return null;
+        const t = TEINTES_LAME[`${P.data[k]},${P.data[k + 1]},${P.data[k + 2]}`];
+        return t ? [...t, 255] : [P.data[k], P.data[k + 1], P.data[k + 2], 255];
+      });
+    });
+  }
+  // La traînée de lame (6 images) : un croissant blanc autour du héros, qui
+  // suit la lame de -arc à +arc (la tête au bout, épaisse ; la queue qui la
+  // rattrape, fine), frangé de vert, cerné de noir
+  function trainee(f, a) {
+    const K = cfg.couteau;
+    const i = indice(a);
+    return garde(`t|${f}|${i}`, () => {
+      const u = (f + 0.5) / 6;
+      const tete = -K.arc + 2 * K.arc * Math.min(1, u / 0.55);
+      const queue = -K.arc + 2 * K.arc * Math.max(0, (u - 0.25) / 0.6);
+      const R0 = K.portee * 0.62;
+      const W = 3.2 * (u > 0.7 ? (1 - u) / 0.3 : 1);
+      return tourner(Math.ceil(R0 + W) + 2, i * PAS, (x, y) => {
+        const th = Math.atan2(y, x);
+        if (th < queue || th > tete || tete - queue < 0.05) return null;
+        const w = W * Math.pow((th - queue) / (tete - queue), 0.7);
+        const d = Math.hypot(x, y) - R0;
+        if (Math.abs(d) > w) return null;
+        return d > w - 0.9 ? '#3dff7f' : Math.abs(d) < w * 0.45 ? '#ffffff' : '#d8dee8';
+      }, '#0a070d');
+    });
+  }
+  // Le couteau en main : manche noir, garde, lame d'acier au fil clair ; il
+  // balaie l'arc pendant le début du coup (de -arc à +arc autour du viseur)
+  const COUTEAU = (u, v) => {
+    if (u < -1 || u > 11) return null;
+    if (u < 3) return Math.abs(v) <= 1 ? (u > 0.8 && u < 1.6 ? '#4a4256' : '#2a2230') : null; // (le manche, une bague)
+    if (u < 4) return Math.abs(v) <= 2 ? '#5e566a' : null; // (la garde)
+    const w = 1.3 * (1 - Math.max(0, u - 8) / 3.2);
+    if (v < -w - 0.2 || v > 1.3) return null;
+    return v < -w + 0.8 ? '#ffffff' : v > 0.6 ? '#8a93a6' : '#d8dee8';
+  };
+  function couteauEnMain(g, x, y, C) {
+    const K = cfg.couteau;
+    const p = Math.min(1, C.t / (K.duree * 0.55));
+    const e = 1 - (1 - p) ** 3;
+    const a = C.angle - K.arc * 0.9 + e * 2 * K.arc * 0.9;
+    const i = indice(a);
+    const im = garde(`k|${i}`, () => tourner(12, i * PAS, COUTEAU, '#0a070d'));
+    g.drawImage(im, Math.round(x + Math.cos(a) * 4 - im.width / 2), Math.round(y + Math.sin(a) * 4 - im.height / 2));
+  }
+
   // ---- Les bulles des ennemis ----
   // Une bulle de rayon r (image k : le halo pulse) : halo, contour noir, corps
   // ombré (plus sombre en bas à droite), cœur clair, reflet blanc
-  function spriteBulle(r, k) {
-    const C = cfg.bulles;
+  function spriteBulle(r, k, C = cfg.bulles) {
     return garde(`p|${r}|${k}|${C.couleur}`, () => {
       const [cr, cg, cb] = versRgb(C.couleur);
       const sombre = [cr * 0.62, cg * 0.62, cb * 0.62].map(Math.round);
@@ -376,16 +493,20 @@ export function creerRenduTirs(cfg) {
       });
     });
   }
+  // (la pièce crachée par le Crapaud doré : une grosse bulle d'or, qui
+  // palpite de plus en plus vite avant d'éclater)
+  const PIECE = { couleur: '#f4d58d', coeur: '#fff6d8' };
   function bulle(g, p, temps) {
     const naissance = Math.min(1, (p.t ?? 1) / 0.08);
     const r = Math.max(2, Math.round(p.r * (0.5 + 0.5 * naissance)));
-    const k = Math.floor(temps * 10 + (p.id ?? 0)) % 2;
+    const bientot = p.eclate && p.t > p.eclate.t - 0.35;
+    const k = Math.floor(temps * (bientot ? 30 : 10) + (p.id ?? 0)) % 2;
     // Son ombre (8 px plus bas, où elle touche les murs)
     g.globalAlpha = 0.22;
     g.fillStyle = '#0a070d';
     g.fillRect(Math.round(p.x - r * 0.6), Math.round(p.y + 8), Math.max(2, Math.round(r * 1.2)), 1);
     g.globalAlpha = 1;
-    const im = spriteBulle(r, k);
+    const im = spriteBulle(r, k, p.piece ? PIECE : undefined);
     g.drawImage(im, Math.round(p.x - im.width / 2), Math.round(p.y - im.height / 2));
   }
 
@@ -410,5 +531,5 @@ export function creerRenduTirs(cfg) {
     g.drawImage(im, Math.round(d.x - im.width / 2), Math.round(d.y - d.z - im.height / 2 - 1));
   }
 
-  return { balle, eclair, impact, bulle, douille, imageBulle: spriteBulle };
+  return { balle, eclair, impact, bulle, douille, couteauEnMain, imageBulle: spriteBulle };
 }

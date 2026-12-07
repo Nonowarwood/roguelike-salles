@@ -70,6 +70,7 @@ export function majArgent(m, dt) {
       if (d < 7) {
         b.pris = true;
         m.argent += b.valeur;
+        if (m.stats) m.stats.argent = (m.stats.argent ?? 0) + b.valeur; // (l'écran de fin)
         m.evenements.push({ type: 'argent' });
       }
     } else {

@@ -34,6 +34,12 @@ import { heberger, rejoindre, codeAuHasard } from './reseau/session.js';
 import { serialiser, appliquerEtat, MARQUE } from './reseau/etat.js';
 import { creerInvite, etatRecu, avancerInvite } from './reseau/invite.js';
 import { ONGLETS as ONGLETS_DEBUG } from './jeu/debug.js';
+import { creerIntro, majIntro, toucheIntro, PORTE } from './jeu/intro.js';
+import { creerRenduBriefing } from './rendu/briefing.js';
+import { planchesTenues } from './rendu/skins.js';
+import { creerMusique } from './musique.js';
+import { creerDossierMusique } from './dossierMusique.js';
+import { PISTES } from './pistes.js'; // (sans les musiques en ligne : vite.config.js)
 
 policeParDefaut(CONFIG.interface.police); // police MGS1 partout (rendu/texte.js)
 
@@ -70,6 +76,7 @@ const IMAGES = {
   touchesPolice: '/sprites/touches/police.png',
   murs: CONFIG.murs.image,
   cartes: '/sprites/cartes/cartes.png', // (atouts : rendu/atouts.js)
+  lame: '/sprites/effets/lame.png', // (le coup de couteau : rendu/tirs.js)
 };
 
 // Zoom : l'agrandissement entier le plus proche de CONFIG.ecran.hauteur, ou
@@ -101,6 +108,8 @@ async function demarrer() {
   window.addEventListener('resize', ajuster);
   const [paires] = await Promise.all([Promise.all(Object.entries(IMAGES).map(async ([nom, url]) => [nom, await charger(url)])), chargerPolices(RACINE), document.fonts.load('16px "MGS1 HUD"').catch(() => null)]); // (la police MGS1 HUD sert encore à l'aide, en HTML)
   const img = Object.fromEntries(paires);
+  // (les tenues du héros, faites d'après ses planches : rendu/skins.js)
+  img.tenues = planchesTenues(img, CONFIG.joueur);
   // (les murs dans la pierre des dalles du sol : CONFIG.murs.teintes)
   img.murs = remplacerCouleurs(img.murs, Object.keys(CONFIG.murs.teintes), Object.values(CONFIG.murs.teintes));
   // Armes : mains et contours aux couleurs du héros, réduites, liseré blanc
@@ -310,6 +319,31 @@ async function demarrer() {
   // image à l'autre quand il va vite (roulade) ; ainsi il ne bouge à l'écran
   // que quand l'écart lui-même change d'un pixel.
   const vue = { x: Math.round(cam.x), y: Math.round(cam.y) };
+  // L'entrée en jeu (jeu/intro.js) : la porte, la transmission
+  // (rendu/briefing.js) ; null une fois finie. Pas en ligne.
+  const renduBriefing = creerRenduBriefing(toile, CONFIG);
+  // Le jukebox de la planque (src/musique.js) : chez chacun, pas en ligne
+  const musique = creerMusique(CONFIG.musique, PISTES);
+  // (ou le dossier de musiques choisi au jukebox : src/dossierMusique.js)
+  const dossierMusique = creerDossierMusique();
+  function chargerDossierMusique() {
+    son.menu();
+    dossierMusique.choisir((pistes) => {
+      const titre = musique.charger(pistes);
+      options.message = { texte: titre ? `${pistes.length} DISQUE${pistes.length > 1 ? 'S' : ''} : ${enAscii(titre)}` : 'AUCUNE MUSIQUE DANS CE DOSSIER', t: 3 };
+    });
+  }
+  let intro = null;
+  function lancerIntro(avecBriefing) {
+    if (!CONFIG.intro.actif || reseau || new URLSearchParams(location.search).has('sansintro')) return null;
+    const j = monde.joueur;
+    j.x = PORTE.x;
+    j.y = PORTE.seuil + CONFIG.intro.marche[2];
+    j.cache = true;
+    cam.x = PORTE.x;
+    cam.y = PORTE.seuil + 4;
+    return creerIntro(CONFIG, avecBriefing);
+  }
 
   const changerZoom = (n) => {
     zoomChoisi = n;
@@ -463,7 +497,7 @@ async function demarrer() {
       C[id] = { ...D };
       const P = monde.joueurs.find((Q) => Q.id === id);
       if (P) P.ack = D.seq; // (sa dernière commande jouée, renvoyée avec l'état)
-      D.roulade = D.tirAppui = D.recharger = false;
+      D.roulade = D.tirAppui = D.recharger = D.couteau = false;
       D.arme = -1;
       D.armeSuivante = 0;
     }
@@ -478,12 +512,13 @@ async function demarrer() {
     if (!P || !o) return;
     if (o.c) {
       const c = o.c;
-      const n = { dx: signe(c.dx), dy: signe(c.dy), cx: nombreOu(c.cx, P.joueur.x + 1), cy: nombreOu(c.cy, P.joueur.y - 11), roulade: !!c.roulade, tirAppui: !!c.tirAppui, tirMaintenu: !!c.tirMaintenu, recharger: !!c.recharger, arme: Number.isInteger(c.arme) ? c.arme : -1, armeSuivante: signe(c.armeSuivante) };
+      const n = { dx: signe(c.dx), dy: signe(c.dy), cx: nombreOu(c.cx, P.joueur.x + 1), cy: nombreOu(c.cy, P.joueur.y - 11), roulade: !!c.roulade, tirAppui: !!c.tirAppui, tirMaintenu: !!c.tirMaintenu, recharger: !!c.recharger, couteau: !!c.couteau, arme: Number.isInteger(c.arme) ? c.arme : -1, armeSuivante: signe(c.armeSuivante) };
       const D = distants.get(id);
       if (D) {
         n.roulade ||= D.roulade;
         n.tirAppui ||= D.tirAppui;
         n.recharger ||= D.recharger;
+        n.couteau ||= D.couteau;
         if (n.arme < 0) n.arme = D.arme;
         n.armeSuivante ||= D.armeSuivante;
       }
@@ -496,7 +531,7 @@ async function demarrer() {
     pourChaque(
       monde,
       () => {
-        const libre = !monde.perdu && !transition && !monde.descente && !monde.chute && !P.aTerre;
+        const libre = !monde.perdu && !monde.victoire && !transition && !monde.descente && !monde.chute && !P.aTerre;
         switch (o.action) {
           case 'miser': // (la mise proposée en début de combat : jeu/mise.js)
             if (libre) {
@@ -691,7 +726,7 @@ async function demarrer() {
   const optionsPause = () => {
     const L = [['reprendre', 'REPRENDRE']];
     if (!invite()) L.push(['recommencer', 'RECOMMENCER']);
-    L.push(['son', `SON : ${son.estMuet() ? 'NON' : 'OUI'}`], ['touches', 'TOUCHES'], ['plein', `PLEIN ÉCRAN : ${plein() ? 'OUI' : 'NON'}`]);
+    L.push(['son', `SON : ${son.estMuet() ? 'NON' : 'OUI'}`], ['musique', `MUSIQUE : ${musique.coupee() ? 'NON' : 'OUI'}`], ['touches', 'TOUCHES'], ['plein', `PLEIN ÉCRAN : ${plein() ? 'OUI' : 'NON'}`]);
     // (déjà en ligne : on peut quand même passer à une autre partie)
     if (!reseau) L.push(['heberger', 'HEBERGER EN LIGNE'], ['rejoindre', 'REJOINDRE EN LIGNE']);
     else if (reseau.hote) L.push(['quitter', 'FERMER LA PARTIE EN LIGNE'], ['rejoindre', 'REJOINDRE UNE AUTRE PARTIE']);
@@ -716,6 +751,7 @@ async function demarrer() {
     renduMallette.effacer();
     cam.x = monde.joueur.x;
     cam.y = monde.joueur.y - 30;
+    intro = lancerIntro(false);
     // (en ligne : les invités restent, avec un héros neuf)
     if (reseau?.hote) for (const id of distants.keys()) ajouterJoueur(monde, id, `J${id + 1}`);
     cleEnvoyee = '';
@@ -734,6 +770,9 @@ async function demarrer() {
       case 'son':
         son.basculer();
         son.valider();
+        break;
+      case 'musique':
+        musique.basculer();
         break;
       case 'touches':
         ecranTouches.ouvrir();
@@ -766,7 +805,8 @@ async function demarrer() {
     if (pause.deplacer(n, libellesPause())) son.menu();
   }
   window.addEventListener('blur', () => {
-    if (!pause.etat.ouverte && !mallette) pause.ouvrir();
+    // (pas pendant le choix d'un dossier de musiques au jukebox)
+    if (!pause.etat.ouverte && !mallette && !dossierMusique.ouvert()) pause.ouvrir();
   });
 
   // Mallette : clavier et souris pendant qu'elle est ouverte
@@ -940,6 +980,8 @@ async function demarrer() {
       toucheEcranTouches(code);
       return;
     }
+    // L'entrée en jeu : Entrée / clic font avancer, Échap passe
+    if (intro && !pause.etat.ouverte && !debug && toucheIntro(intro, CONFIG, code)) return;
     if (mallette && !pause.etat.ouverte) {
       toucheMallette(code);
       return;
@@ -995,7 +1037,7 @@ async function demarrer() {
     if (code === 'KeyN' && !invite()) salleRendu();
   });
 
-  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige', main: 'main', mise: 'mise' };
+  const SONS = { couteau: 'couteau', parade: 'parade', casse: 'casse', changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', victoire: 'victoire', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige', main: 'main', mise: 'mise' };
 
   const sourisPause = { x: -1, y: -1 };
   let avant = performance.now();
@@ -1007,6 +1049,10 @@ async function demarrer() {
     rendu.panneauOpacite(pause.etat.ouverte || debug || carte || mallette ? 0 : 1);
     const dt = Math.min(1 / 30, (maintenant - avant) / 1000);
     avant = maintenant;
+    // La musique du jukebox (CONFIG.musique.partout : aussi dans les étages,
+    // sinon elle s'efface hors de la planque) ; m.jukebox pour le rendu
+    musique.maj(dt, (CONFIG.musique.partout || !!monde.etage?.planque) && !monde.perdu);
+    monde.jukebox = { joue: musique.joue(), niveau: musique.niveau(), titre: musique.titre(), nombre: musique.nombre(), dernier: musique.dernier() };
     images++;
     chrono += dt;
     if (chrono >= 0.5) {
@@ -1107,7 +1153,7 @@ async function demarrer() {
       carte.survol = survol;
       if (s.dansFenetre) dessinerCurseur(g, s.x, s.y, !!(survol && peutVoyager(monde, survol)), entrees.enfoncee('SourisGauche'), 1);
       // (la partie a changé sous nos yeux, en ligne : on referme)
-      if (monde.etage.planque || monde.perdu) carte = null;
+      if (monde.etage.planque || monde.perdu || monde.victoire) carte = null;
       entrees.finImage();
       requestAnimationFrame(boucle);
       return;
@@ -1138,13 +1184,20 @@ async function demarrer() {
     // Commandes d'après les touches configurées
     const tenue = (id) => touches.liaisons[id].some((c) => c && entrees.enfoncee(c));
     const appuyee = (id) => touches.liaisons[id].some((c) => c && entrees.appui(c));
-    // Perdu : Entrée, Espace ou clic pour recommencer (en ligne : l'hôte)
-    if (monde.perdu && monde.perdu.t > 1.2 && !invite() && ['Enter', 'NumpadEnter', 'Space', 'SourisGauche'].some((c) => entrees.appui(c))) {
+    if (intro) {
+      jouerIntro(dt, s);
+      entrees.finImage();
+      requestAnimationFrame(boucle);
+      return;
+    }
+    // Perdu ou gagné : Entrée, Espace ou clic pour recommencer (en ligne : l'hôte)
+    const fini = (monde.perdu && monde.perdu.t > 1.2) || (monde.victoire && monde.victoire.t > 2.5);
+    if (fini && !invite() && ['Enter', 'NumpadEnter', 'Space', 'SourisGauche'].some((c) => entrees.appui(c))) {
       recommencer();
       son.valider();
     }
     // Dé de chance : lancé avec sa touche (pas pendant le dé de destin)
-    if (appuyee('de') && !monde.perdu && !monde.descente && !monde.P.aTerre) {
+    if (appuyee('de') && !monde.perdu && !monde.victoire && !monde.descente && !monde.P.aTerre) {
       if (!etatDestin.lancer && lancerDe(etatDe, monde, CONFIG.de, toile.width, toile.height)) {
         monde.evenements.push({ type: 'deLance' });
         if (invite()) {
@@ -1155,13 +1208,22 @@ async function demarrer() {
     }
     // Touche de la mallette : se sert du meuble à portée (trappe, soin,
     // présentoir : jeu/planque.js), sinon ouvre la mallette (et prend l'objet à portée)
-    const libreMain = !monde.perdu && !transition && !monde.descente && !monde.chute && !monde.P.aTerre && !etatDe.lancer && !etatDestin.lancer;
+    const libreMain = !monde.perdu && !monde.victoire && !transition && !monde.descente && !monde.chute && !monde.P.aTerre && !etatDe.lancer && !etatDestin.lancer;
     if (appuyee('mallette') && libreMain && peutMiser(monde)) {
       // La mise proposée en début de combat : on l'accepte, puis on la monte (jeu/mise.js)
       if (invite()) reseau.envoyer({ action: 'miser' });
       else {
         const nom = accepterMise(monde);
         if (nom) son[nom]?.();
+      }
+    } else if ((appuyee('mallette') || appuyee('recharge')) && libreMain && monde.interactif?.sorte === 'jukebox') {
+      // (la musique est à chacun : rien ne part chez l'hôte.) Recharge, ou
+      // pas encore de disque : charger un dossier de musiques de l'ordinateur
+      if (appuyee('recharge') || !musique.nombre()) chargerDossierMusique();
+      else {
+        const titre = musique.suivante();
+        son.menu();
+        options.message = { texte: titre ? `DISQUE : ${enAscii(titre)}` : 'JUKEBOX ARRETE', t: 2.5 };
       }
     } else if (appuyee('mallette') && libreMain && monde.interactif) {
       if (invite()) reseau.envoyer({ action: 'interagir' });
@@ -1192,7 +1254,7 @@ async function demarrer() {
       sourisPause.x = sourisPause.y = -1; // (ses sons : rendu/mallette.js)
     }
     // Carte de l'étage (voyage rapide), pas dans la planque
-    if (appuyee('carte') && !monde.etage.planque && !monde.perdu && !transition) {
+    if (appuyee('carte') && !monde.etage.planque && !monde.perdu && !monde.victoire && !transition) {
       carte = { survol: null };
       sourisPause.x = sourisPause.y = -1;
       son.menu();
@@ -1242,7 +1304,8 @@ async function demarrer() {
         roulade: appuyee('roulade'),
         tirAppui: appuyee('tir'),
         tirMaintenu: tenue('tir'),
-        recharger: appuyee('recharge'),
+        recharger: appuyee('recharge') && monde.interactif?.sorte !== 'jukebox', // (au jukebox : charger un dossier)
+        couteau: appuyee('couteau'),
         arme: [1, 2, 3, 4, 5, 6, 7, 8, 9].findIndex((n) => entrees.appui(`Digit${n}`) || entrees.appui(`Numpad${n}`)),
         armeSuivante: Math.sign(entrees.molette() + sensArme),
       },
@@ -1263,6 +1326,8 @@ async function demarrer() {
     if (options.message && (options.message.t -= dt) <= 0) options.message = null;
     options.cleMallette = monde.aPortee || monde.interactif || peutMiser(monde) ? cleMallette() : null;
     options.clesPresentoir = defilant(monde.interactif) ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
+    options.cleCouteau = monde.interactif?.sorte === 'etabli' ? cleAction('couteau') : null; // (V à l'établi : réparer le couteau)
+    options.cleRecharge = monde.interactif?.sorte === 'jukebox' ? cleAction('recharge') : null; // (R au jukebox : charger un dossier)
     options.zoom = zoomTransition();
     rendu.dessiner(monde, vue, s, options);
     renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
@@ -1283,6 +1348,62 @@ async function demarrer() {
     }
     requestAnimationFrame(boucle);
   }
+  // Une image de l'entrée en jeu (jeu/intro.js) : le héros mené par la
+  // scène (sans commandes), la caméra sur la porte, zoomée, des bandes
+  // noires, l'interface cachée ; la transmission par-dessus
+  function jouerIntro(dt, s) {
+    const E = majIntro(intro, CONFIG, dt);
+    for (const n of intro.sons) son[n]?.();
+    const j = monde.joueur;
+    monde.porte = E.porte;
+    monde.rangee = !E.fini; // (l'arme rangée pendant la scène : elle ressort à la fin)
+    j.cache = E.cache;
+    const placer = () => {
+      if (E.y == null) return;
+      j.x = PORTE.x;
+      j.y = E.y;
+      j.vx = j.vy = 0;
+    };
+    placer();
+    avancer(dt, { dx: 0, dy: E.marche ? 1 : 0, cx: j.x, cy: j.y + 200, roulade: false, tirAppui: false, tirMaintenu: false, recharger: false, couteau: false, arme: -1, armeSuivante: 0 });
+    placer();
+    if (E.camera) {
+      cam.x = E.camera.x;
+      cam.y = E.camera.y;
+    } else {
+      const k = 1 - Math.exp(-CONFIG.camera.lissage * dt);
+      cam.x += (j.x - cam.x) * k;
+      cam.y += (j.y - 12 - cam.y) * k;
+    }
+    vue.x = Math.round(cam.x);
+    vue.y = Math.round(cam.y);
+    options.cinema = true;
+    options.zoom = { k: E.zoom, x: vue.x, y: vue.y };
+    aide.style.visibility = 'hidden';
+    rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
+    renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
+    renduDe.dessiner(etatDe, monde, dt, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
+    rendu.panneauOpacite(E.hud);
+    const g = toile.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const hb = Math.round(toile.height * CONFIG.intro.bandes * E.bandes);
+    g.fillStyle = '#0a070d';
+    g.fillRect(0, 0, toile.width, hb);
+    g.fillRect(0, toile.height - hb, toile.width, hb);
+    renduBriefing.dessiner(intro, toile.width, toile.height);
+    if (E.noir > 0) {
+      g.globalAlpha = E.noir;
+      g.fillRect(0, 0, toile.width, toile.height);
+      g.globalAlpha = 1;
+    }
+    if (E.fini) {
+      intro = null;
+      j.cache = false;
+      monde.porte = 0;
+      options.cinema = false;
+      options.zoom = null;
+    }
+  }
   // Le zoom du passage d'une salle à l'autre (CONFIG.transition) : on
   // s'approche du héros en sortant (de plus en plus vite), et l'on recule
   // en douceur dans la salle d'arrivée ; null hors des passages
@@ -1302,7 +1423,7 @@ async function demarrer() {
     // vers cette partie, peut-être fermée depuis)
     history.replaceState(null, '', location.pathname);
     rejoindrePartie(codeAdresse);
-  }
+  } else intro = lancerIntro(true);
   requestAnimationFrame(boucle);
 }
 
