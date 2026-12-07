@@ -40,6 +40,9 @@ uniform vec3 uLisSombre;      //           les points côté vide
 uniform float uLisLargeur;    // largeur moyenne du rebord (pixels ; 0 : pas de lisière)
 uniform float uLisOnde;       // la largeur ondule de ± uLisOnde px au fil du temps
 uniform float uLisReflet;     // force des reflets qui courent le long du bord (0 à 1)
+uniform vec3 uLisVif;         //           la couleur de ces reflets
+uniform float uVideFigures;   // 1 : des enseignes de cartes à la place des poussières (le casino)
+uniform vec3 uVideRouge;      // la couleur des cœurs et des carreaux
 uniform vec2 uSalleTaille;    // W, H de la salle (pixels du monde)
 uniform sampler2D uMasque;    // sol de la salle (1 = sol), une case par texel, 2 cases de bord vides
 uniform vec2 uMasqueTaille;   // texels (nx + 4, ny + 4)
@@ -107,6 +110,32 @@ vec3 poussieres(vec2 g, float s, float vitesse, float sel, float force) {
   return k * force * vec3(1.0);
 }
 
+// Les enseignes de cartes, en 7 × 7 : une rangée (0 en haut) de l'enseigne
+// e (0 cœur, 1 carreau, 2 pique, 3 trèfle), ses pixels en bits (64 : à gauche)
+float rangeeEnseigne(float e, float y) {
+  if (e < 0.5) { if (y < 0.5) return 54.0; if (y < 2.5) return 127.0; if (y < 3.5) return 62.0; if (y < 4.5) return 28.0; if (y < 5.5) return 8.0; return 0.0; }
+  if (e < 1.5) { if (y < 0.5) return 8.0; if (y < 1.5) return 28.0; if (y < 2.5) return 62.0; if (y < 3.5) return 127.0; if (y < 4.5) return 62.0; if (y < 5.5) return 28.0; return 8.0; }
+  if (e < 2.5) { if (y < 0.5) return 8.0; if (y < 1.5) return 28.0; if (y < 2.5) return 62.0; if (y < 3.5) return 127.0; if (y < 4.5) return 91.0; if (y < 5.5) return 8.0; return 28.0; }
+  if (y < 1.5) return 28.0; if (y < 2.5) return 91.0; if (y < 3.5) return 127.0; if (y < 4.5) return 91.0; if (y < 5.5) return 8.0; return 28.0;
+}
+// Une couche d'enseignes : une sur quelques cases de s pixels, qui monte en
+// ondulant et scintille (rgb : sa couleur, a : sa présence)
+vec4 enseignes(vec2 g, float s, float vitesse, float sel, float force) {
+  g.y += uVideTemps * vitesse;
+  vec2 cell = floor(g / s);
+  float h = hasard(cell + sel);
+  if (h > 0.2) return vec4(0.0);
+  vec2 pos = floor(vec2(hasard(cell + sel + 3.1), hasard(cell + sel + 7.7)) * (s - 12.0)) + 2.0;
+  pos.x += floor(sin(uVideTemps * 0.5 + h * 40.0) * 2.0 + 0.5);
+  vec2 f = floor(g - cell * s) - pos;
+  if (f.x < 0.0 || f.y < 0.0 || f.x > 6.0 || f.y > 6.0) return vec4(0.0);
+  float e = floor(hasard(cell + sel + 1.7) * 4.0);
+  float bit = mod(floor(rangeeEnseigne(e, f.y) / pow(2.0, 6.0 - f.x) + 0.001), 2.0);
+  if (bit < 0.5) return vec4(0.0);
+  float sc = 0.5 + 0.5 * sin(uVideTemps * (0.9 + h * 3.0) + h * 70.0);
+  return vec4(e < 1.5 ? uVideRouge : uVideEclat, (0.2 + 0.8 * sc) * force);
+}
+
 // pix : pixel de la toile (y vers le bas) ; origine : où tombe l'origine du monde
 vec3 couleurVide(vec2 pix, vec2 origine, vec2 taille) {
   if (uVide < 0.5) return uFondVide;
@@ -123,6 +152,15 @@ vec3 couleurVide(vec2 pix, vec2 origine, vec2 taille) {
   // Poussières : deux plans (les plus proches suivent plus la caméra)
   float om = 1.0 - os * 0.9;
   vec3 e = uVideEclat - c; // vers la couleur des poussières
+  if (uVideFigures > 0.5) {
+    // (le casino : des enseignes sur deux plans, et quelques poussières d'or)
+    c += e * poussieres(pix - origine * 0.45, 29.0, 5.0 + uVideAgite * 4.0, 0.0, 0.3) * om;
+    vec4 a = enseignes(pix - origine * 0.55, 47.0, 4.0 + uVideAgite * 3.0, 5.0, 0.45);
+    c = mix(c, a.rgb, a.a * om);
+    vec4 b = enseignes(pix - origine * 0.8, 61.0, 7.0 + uVideAgite * 5.0, 19.0, 0.9);
+    c = mix(c, b.rgb, b.a * om);
+    return c;
+  }
   c += e * poussieres(pix - origine * 0.45, 29.0, 5.0 + uVideAgite * 4.0, 0.0, 0.45) * om;
   c += e * poussieres(pix - origine * 0.75, 41.0, 9.0 + uVideAgite * 6.0, 13.0, 0.9) * om;
   return c;
@@ -161,7 +199,7 @@ vec4 lisiere(vec2 p, vec2 w) {
   // et des reflets clairs courent tout autour, en bandes diagonales
   float vague = smoothstep(0.82, 1.0, sin((w.x - w.y) * 0.03 - t * 2.2) * 0.5 + 0.5)
               + smoothstep(0.9, 1.0, sin((w.x + w.y * 0.7) * 0.018 + t * 1.3) * 0.5 + 0.5) * 0.6;
-  vec3 clair = mix(uLisClair, vec3(0.93, 1.0, 0.95), min(1.0, vague) * uLisReflet);
+  vec3 clair = mix(uLisClair, uLisVif, min(1.0, vague) * uLisReflet);
   float damier = mod(floor(w.x) + floor(w.y), 2.0);
   if (d < l) return vec4(clair, 1.0);
   if (d < l + 0.5) return vec4(mix(clair, uLisGris, damier), 1.0);
@@ -178,21 +216,36 @@ export function creerEtatVide(cfg) {
   const V = cfg.vide;
   const pal = V.palettes[0].couleurs.map(hexRgb).flat();
   const eclat = hexRgb(V.palettes[0].eclat);
-  const etat = { pal: new Float32Array(pal), eclat, agite: 0, boss: 0, temps: 0 };
+  // les lisières, en couleurs 0 → 1 : celle de la planque, celle de chaque décor
+  const lis = (L) => ({ largeur: L.largeur, clair: hexRgb(L.clair), gris: hexRgb(L.gris), sombre: hexRgb(L.sombre), onde: L.onde ?? 0, reflet: L.reflet ?? 0, vif: hexRgb(L.vif ?? '#edfff2') });
+  const lisBase = lis(V.lisiere);
+  const lisDecors = Object.fromEntries(Object.entries(V.decors ?? {}).map(([k, D]) => [k, lis(D.lisiere ?? V.lisiere)]));
+  const rouges = Object.fromEntries(Object.entries(V.decors ?? {}).map(([k, D]) => [k, hexRgb(D.rouge ?? '#e0566c')]));
+  // actif : le vide est peint (la planque, un décor de CONFIG.vide.decors)
+  const etat = { pal: new Float32Array(pal), eclat, agite: 0, boss: 0, temps: 0, actif: false, cle: null, lisiere: lisBase, figures: 0, rouge: hexRgb('#e0566c') };
   // m : le monde ; dt : secondes
   etat.maj = (m, dt) => {
     const d = m.salle.descr;
+    const nom = m.etage?.planque ? null : m.etage?.decor;
+    const D = nom ? V.decors?.[nom] : null;
+    etat.actif = !!m.etage?.planque || !!D;
+    etat.lisiere = D ? lisDecors[nom] : lisBase;
+    etat.figures = D?.figures ? 1 : 0;
+    if (D) etat.rouge = rouges[nom];
     const combat = m.salle.etat === 'combat' && !d?.videe;
     const boss = combat && d?.type === 'boss' ? 1 : 0;
     const k = 1 - Math.exp(-dt * 1.5);
     etat.agite += ((combat ? 1 : 0) - etat.agite) * k;
     etat.boss += (boss - etat.boss) * k;
     etat.temps += dt * (1 + etat.agite * V.agitation);
-    const P = V.palettes[Math.min(V.palettes.length - 1, (m.etage?.numero ?? 1) - 1)];
+    const P = D ?? V.palettes[Math.min(V.palettes.length - 1, (m.etage?.numero ?? 1) - 1)];
     const cible = P.couleurs.map(hexRgb).flat();
     const cibleEclat = hexRgb(P.eclat);
     const B = V.boss.couleurs.map(hexRgb).flat();
-    const kp = 1 - Math.exp(-dt * 0.8); // fondu de palette (changement d'étage)
+    // fondu de palette (changement d'étage) ; d'un décor à l'autre : d'un coup
+    const cle = nom && D ? nom : 'base';
+    const kp = cle !== etat.cle ? 1 : 1 - Math.exp(-dt * 0.8);
+    etat.cle = cle;
     for (let i = 0; i < 15; i++) {
       const c = cible[i] + (B[i] - cible[i]) * etat.boss;
       etat.pal[i] += (c - etat.pal[i]) * kp;

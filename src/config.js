@@ -45,6 +45,20 @@ export const CONFIG = {
     // { nom: 'orchidée', couleurs: ['#08060e', '#130c22', '#22123a', '#371a52', '#5a2a6e'], eclat: '#ff9ad8' },
     // { nom: 'nuit', couleurs: ['#040509', '#080b16', '#0d1427', '#15203c', '#223860'], eclat: '#a8dcff' },
     boss: { couleurs: ['#080406', '#170609', '#280a10', '#3d0f18', '#ff3b4f'], eclat: '#ff8a6a' },
+    // Le vide des étages, selon leur décor (un décor absent d'ici : un aplat
+    // sombre) : sa palette, sa lisière (`vif` : la couleur des reflets qui
+    // courent dessus), et `figures` : les poussières deviennent des
+    // enseignes de cartes qui montent en scintillant (♥ ♦ en `rouge`, ♠ ♣
+    // dans la couleur des éclats).
+    decors: {
+      casino: {
+        couleurs: ['#06040a', '#100a18', '#181024', '#211630', '#40274f'], // (une fumée de velours prune, plus sombre que la salle)
+        eclat: '#f4d58d',
+        rouge: '#e0566c',
+        figures: true,
+        lisiere: { largeur: 2, clair: '#f4d58d', gris: '#b07a2c', sombre: '#0a070d', onde: 0.9, reflet: 0.7, vif: '#fff6d8' },
+      },
+    },
   },
 
   // Les salles : l'étage est une grille de « modules » de `module` tuiles
@@ -1586,16 +1600,20 @@ export const CONFIG = {
   // La mise (jeu/mise.js) : au début d'un combat ordinaire, `chance` qu'on
   // propose à l'équipe de miser `base` $ (+ `parEtage` par étage, au plus
   // tout son argent, au moins `minimum`) sur un défi ; `fenetre` secondes
-  // pour accepter (touche de la mallette). Tenu jusqu'à la salle vidée : la
-  // mise revient × `gain`. `defis` : son texte ({s} : la limite du chrono,
-  // `base` + `parEnnemi` × les ennemis, en secondes).
+  // pour accepter (touche de la mallette). Puis, `relance` s après chaque
+  // appui, la même touche monte la mise : ×2, ×3 (`paliers` : ce que rend
+  // la mise à chaque palier, × ; plus on risque, mieux ça paie). Tenu
+  // jusqu'à la salle vidée : la mise revient × son palier. `defis` : son
+  // texte ({s} : la limite du chrono, `base` + `parEnnemi` × les ennemis, en
+  // secondes).
   mise: {
     chance: 0.45,
     base: 30,
     parEtage: 20,
     minimum: 15,
     fenetre: 4,
-    gain: 2,
+    relance: 3,
+    paliers: [2, 2.25, 2.5],
     defis: {
       intouchable: { nom: 'NE PAS ÊTRE TOUCHÉ' },
       chrono: { nom: 'FINIR EN {s} S', base: 6, parEnnemi: 2.2 },
@@ -1861,7 +1879,7 @@ export const CONFIG = {
     // jeu du pack (`tables`) tous les `ecart` [x, y] px là où elles tiennent,
     // à `marge` px du bord ; une nappe de lumière sur chacune.
     salon: {
-      actif: true,
+      actif: false, // (essayé le 07/12 : les salles en L restent des L)
       losange: 32,
       sol: { clair: '#4a2a55', sombre: '#3e2347', trait: '#2e1a36', point: '#a5664f' },
       poteaux: { ecart: 32, hauteur: 10, or: ['#fff1c1', '#f4d58d', '#b07a2c', '#5a3a14'], cordon: ['#e0566c', '#b3263a', '#5e1020'], affaisse: 3 },

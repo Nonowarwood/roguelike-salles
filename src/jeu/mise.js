@@ -5,8 +5,13 @@
 // accepterMise). La salle vidée sans avoir raté le défi : la mise revient
 // multipliée par `gain`, en billets. Raté : elle est perdue.
 //
+// Mise ×1, ×2, ×3 : `relance` s après l'acceptation (puis après chaque
+// relance), la même touche monte d'un palier (CONFIG.mise.paliers : ce que
+// rend la mise à chaque palier).
+//
 // m.salle.mise = { etat ('offerte' | 'engagee' | 'perdue' | 'gagnee' |
-//   'refusee'), t, montant, defi, limite (s, pour le chrono), pv (cœurs de
+//   'refusee'), t, montant (la mise ×1), fois (palier : 1 à 3), relance (s
+//   pour monter encore), defi, limite (s, pour le chrono), pv (cœurs de
 //   l'équipe au dernier coup d'œil), debut (S.t à l'acceptation) }
 
 import { nombre, particule } from './particules.js';
@@ -27,23 +32,38 @@ export function proposerMise(m, n) {
   const defi = noms[Math.floor(Math.random() * noms.length)];
   const D = C.defis[defi];
   const limite = D.base != null ? Math.round(D.base + n * D.parEnnemi) : null;
-  S.mise = { etat: 'offerte', t: 0, montant: Math.max(C.minimum, Math.floor(montant / 5) * 5), defi, limite, pv: 0, debut: 0 };
+  S.mise = { etat: 'offerte', t: 0, montant: Math.max(C.minimum, Math.floor(montant / 5) * 5), fois: 0, relance: 0, defi, limite, pv: 0, debut: 0 };
+}
+
+// Ce que rend la mise au palier `fois` (le total, en $)
+export const gainMise = (cfg, M, fois = M.fois) => Math.round(M.montant * fois * cfg.mise.paliers[fois - 1]);
+
+// La touche de la mallette sert-elle à miser (accepter, ou monter d'un palier) ?
+export function peutMiser(m) {
+  const M = m.salle.mise;
+  if (!M) return false;
+  if (M.etat === 'offerte') return true;
+  return M.etat === 'engagee' && M.relance > 0 && M.fois < m.cfg.mise.paliers.length && (m.argent ?? 0) >= M.montant;
 }
 
 // Le texte du défi : « NE PAS ÊTRE TOUCHÉ », « FINIR EN 20 S »…
 export const texteDefi = (cfg, M) => cfg.mise.defis[M.defi].nom.replace('{s}', M.limite ?? '');
 
-// Un joueur accepte (touche de la mallette) ; rend '' (le son part avec
-// l'événement 'mise'), ou null si ce n'est pas possible
+// Un joueur accepte, ou monte d'un palier (touche de la mallette) ; rend ''
+// (le son part avec l'événement 'mise'), ou null si ce n'est pas possible
 export function accepterMise(m) {
   const M = m.salle.mise;
-  if (!M || M.etat !== 'offerte' || (m.argent ?? 0) < M.montant) return null;
+  if (!peutMiser(m) || (m.argent ?? 0) < M.montant) return null;
   m.argent -= M.montant;
-  M.etat = 'engagee';
-  M.t = 0;
-  M.pv = pvEquipe(m);
-  M.debut = m.salle.t;
-  pourChaque(m, (P) => nombre(m, P.joueur.x, P.joueur.y - 34, `-${M.montant} $`, '#f4d58d'));
+  if (M.etat === 'offerte') {
+    M.etat = 'engagee';
+    M.t = 0;
+    M.pv = pvEquipe(m);
+    M.debut = m.salle.t;
+  }
+  M.fois++;
+  M.relance = M.fois < m.cfg.mise.paliers.length ? m.cfg.mise.relance : 0;
+  pourChaque(m, (P) => nombre(m, P.joueur.x, P.joueur.y - 34, M.fois > 1 ? `x${M.fois}  -${M.montant} $` : `-${M.montant} $`, '#f4d58d'));
   m.evenements.push({ type: 'mise' }); // (le son, chez tout le monde)
   return '';
 }
@@ -51,7 +71,8 @@ export function accepterMise(m) {
 function perdre(m, M) {
   M.etat = 'perdue';
   M.t = 0;
-  m.annonce = { titre: 'MISE PERDUE', sous: texteDefi(m.cfg, M), couleur: '#e0566c', t: 0 };
+  M.relance = 0;
+  m.annonce = { titre: 'MISE PERDUE', sous: `${texteDefi(m.cfg, M)} · -${M.montant * M.fois} $`, couleur: '#e0566c', t: 0 };
   m.evenements.push({ type: 'vide' });
 }
 
@@ -60,6 +81,7 @@ export function majMise(m, dt) {
   const M = m.salle.mise;
   if (!M) return;
   M.t += dt;
+  M.relance = Math.max(0, (M.relance ?? 0) - dt);
   if (M.etat === 'offerte' && M.t > m.cfg.mise.fenetre) M.etat = 'refusee';
   if (M.etat !== 'engagee') return;
   const pv = pvEquipe(m);
@@ -75,8 +97,9 @@ export function reglerMise(m) {
   if (!M) return;
   if (M.etat === 'offerte') M.etat = 'refusee';
   if (M.etat !== 'engagee') return;
-  const gain = Math.round(M.montant * m.cfg.mise.gain);
+  const gain = gainMise(m.cfg, M);
   M.etat = 'gagnee';
+  M.relance = 0;
   M.t = 0;
   const j = m.joueur;
   lacherArgent(m, j.x, j.y - 6, gain, null, 1.6);
@@ -84,7 +107,7 @@ export function reglerMise(m) {
     const a = (k / 24) * Math.PI * 2;
     particule(m, { x: j.x, y: j.y - 12, vx: Math.cos(a) * 90, vy: Math.sin(a) * 70 - 20, vie: 0.6, couleur: k % 2 ? '#f4d58d' : '#ffffff', frein: 3 });
   }
-  m.annonce = { titre: 'MISE GAGNÉE', sous: `+${gain} $`, couleur: '#f4d58d', t: 0 };
+  m.annonce = { titre: M.fois > 1 ? `MISE x${M.fois} GAGNÉE` : 'MISE GAGNÉE', sous: `+${gain} $`, couleur: '#f4d58d', t: 0 };
   m.secousse = Math.max(m.secousse, 3);
   m.evenements.push({ type: 'mise' });
 }

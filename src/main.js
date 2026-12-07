@@ -26,7 +26,7 @@ import { creerRenduMallette } from './rendu/mallette.js';
 import { creerRenduDebug } from './rendu/debug.js';
 import { creerDecorBackrooms } from './rendu/backrooms.js';
 import { creerDecorCasino } from './rendu/casino.js';
-import { accepterMise } from './jeu/mise.js';
+import { accepterMise, peutMiser } from './jeu/mise.js';
 import { creerSoins3D } from './rendu/soins3d.js';
 import { IMAGES_SOINS } from './rendu/objets.js';
 import { contexte, pourChaque, ajouterJoueur, retirerJoueur } from './jeu/joueurs.js';
@@ -1154,8 +1154,8 @@ async function demarrer() {
     // Touche de la mallette : se sert du meuble à portée (trappe, soin,
     // présentoir : jeu/planque.js), sinon ouvre la mallette (et prend l'objet à portée)
     const libreMain = !monde.perdu && !transition && !monde.descente && !monde.chute && !monde.P.aTerre && !etatDe.lancer && !etatDestin.lancer;
-    if (appuyee('mallette') && libreMain && monde.salle.mise?.etat === 'offerte') {
-      // La mise proposée en début de combat : on l'accepte (jeu/mise.js)
+    if (appuyee('mallette') && libreMain && peutMiser(monde)) {
+      // La mise proposée en début de combat : on l'accepte, puis on la monte (jeu/mise.js)
       if (invite()) reseau.envoyer({ action: 'miser' });
       else {
         const nom = accepterMise(monde);
@@ -1259,7 +1259,7 @@ async function demarrer() {
     vue.x = Math.round(j.x) + Math.round(cam.x - j.x + monde.coup.x);
     vue.y = Math.round(j.y) + Math.round(cam.y - j.y + monde.coup.y);
     if (options.message && (options.message.t -= dt) <= 0) options.message = null;
-    options.cleMallette = monde.aPortee || monde.interactif || monde.salle.mise?.etat === 'offerte' ? cleMallette() : null;
+    options.cleMallette = monde.aPortee || monde.interactif || peutMiser(monde) ? cleMallette() : null;
     options.clesPresentoir = defilant(monde.interactif) ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
     options.zoom = zoomTransition();
     rendu.dessiner(monde, vue, s, options);

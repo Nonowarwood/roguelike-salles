@@ -67,43 +67,68 @@ export function dessinerCarte(ctx, m, L, H, souris, vert) {
   let survol = null;
   for (const s of liste) {
     const [x, y] = pos(s.x, s.y);
-    const w = (s.l ?? 1) * pas[0] - ECART;
-    const h = (s.h ?? 1) * pas[1] - ECART;
     const ici = s.cle === E.cle;
     const vue = s.visitee || ici;
     const M = s.masque;
-    // Le sol (sa forme, case par case), ou une salle inconnue toute sombre
+    const l = s.l ?? 1;
+    const hm = s.h ?? 1;
+    // Ses modules (un L en a un de moins : `manque`), et le morceau de carte
+    // qu'elle couvre : chaque module, les écarts entre deux de ses modules
+    // voisins, et le coin entre quatre (rectangles [x, y, l, h])
     const q = s.manque;
-    const dansModule = (c, r) => !(q && Math.floor(c / MX) === q[0] && Math.floor(r / MY) === q[1]);
-    const nx = (s.l ?? 1) * MX;
-    const ny = (s.h ?? 1) * MY;
+    const a = (i, j) => i >= 0 && j >= 0 && i < l && j < hm && !(q && q[0] === i && q[1] === j);
+    const mk = [MX * k, MY * k];
+    const zone = [];
+    for (let j = 0; j < hm; j++)
+      for (let i = 0; i < l; i++) {
+        if (!a(i, j)) continue;
+        const mx = x + i * pas[0];
+        const my = y + j * pas[1];
+        zone.push([mx, my, mk[0], mk[1]]);
+        if (a(i + 1, j)) zone.push([mx + mk[0], my, ECART, mk[1]]);
+        if (a(i, j + 1)) zone.push([mx, my + mk[1], mk[0], ECART]);
+        if (a(i + 1, j) && a(i, j + 1) && a(i + 1, j + 1)) zone.push([mx + mk[0], my + mk[1], ECART, ECART]);
+      }
+    const ok = peutVoyager(m, s.cle);
+    const dessus = !!souris && zone.some(([zx, zy, zl, zh]) => souris.x >= zx && souris.x < zx + zl && souris.y >= zy && souris.y < zy + zh);
+    if (dessus) survol = s.cle;
+    // Cadre : vert si on peut y aller (et sous la souris), blanc qui clignote
+    // pour la salle actuelle ; il suit la forme (chaque morceau élargi d'un
+    // pixel, sous le sol)
+    const couleurType = (vue || E.revele || s.type === 'boss' || s.type === 'or') && COULEURS[s.type];
+    const bord = ici ? (Math.floor(m.temps * 3) % 2 ? '#ffffff' : '#f1e6cf') : dessus && ok ? vert : couleurType || (vue ? '#8d8299' : '#3b3446');
+    ctx.fillStyle = bord;
+    for (const [zx, zy, zl, zh] of zone) ctx.fillRect(zx - 1, zy - 1, zl + 2, zh + 2);
+    // Le sol (sa forme, case par case), ou une salle inconnue toute sombre
+    const nx = l * MX;
+    const ny = hm * MY;
     // (les modules sont espacés de ECART : une case (c, r) tombe dans son module)
     const px = (c) => x + c * k + Math.floor(c / MX) * ECART;
     const py = (r) => y + r * k + Math.floor(r / MY) * ECART;
     for (let r = 0; r < ny; r++)
       for (let c = 0; c < nx; c++) {
-        if (!dansModule(c, r)) continue;
+        const i = Math.floor(c / MX);
+        const j = Math.floor(r / MY);
+        if (!a(i, j)) continue;
         const v = M ? M.sol[r * M.nx + c] : 1;
         ctx.fillStyle = v === 0 ? '#16121c' : vue ? (s.videe ? '#4a4256' : '#5a3a46') : '#241f2c';
-        ctx.fillRect(px(c), py(r), k + (c % MX === MX - 1 && c < nx - 1 && dansModule(c + 1, r) ? ECART : 0), k + (r % MY === MY - 1 && r < ny - 1 && dansModule(c, r + 1) ? ECART : 0));
+        // (la dernière case d'un module déborde sur l'écart, si le module voisin est à la salle)
+        const dx = c % MX === MX - 1 && a(i + 1, j) ? ECART : 0;
+        const dy = r % MY === MY - 1 && a(i, j + 1) ? ECART : 0;
+        ctx.fillRect(px(c), py(r), k + dx, k);
+        if (dy) ctx.fillRect(px(c), py(r), k, k + dy);
+        if (dx && dy && a(i + 1, j + 1)) ctx.fillRect(px(c), py(r), k + dx, k + dy);
       }
-    const ok = peutVoyager(m, s.cle);
-    const dessus = souris && souris.x >= x && souris.x < x + w && souris.y >= y && souris.y < y + h;
-    if (dessus) survol = s.cle;
-    // Cadre : vert si on peut y aller (et sous la souris), blanc qui clignote pour la salle actuelle
-    const couleurType = (vue || E.revele || s.type === 'boss' || s.type === 'or') && COULEURS[s.type];
-    const bord = ici ? (Math.floor(m.temps * 3) % 2 ? '#ffffff' : '#f1e6cf') : dessus && ok ? vert : couleurType || (vue ? '#8d8299' : '#3b3446');
-    ctx.fillStyle = bord;
-    ctx.fillRect(x - 1, y - 1, w + 2, 1);
-    ctx.fillRect(x - 1, y + h, w + 2, 1);
-    ctx.fillRect(x - 1, y, 1, h);
-    ctx.fillRect(x + w, y, 1, h);
     if (dessus && ok) {
       ctx.globalAlpha = 0.18 + 0.1 * Math.sin(m.temps * 8);
       ctx.fillStyle = vert;
-      ctx.fillRect(x, y, w, h);
+      for (const [zx, zy, zl, zh] of zone) ctx.fillRect(zx, zy, zl, zh);
       ctx.globalAlpha = 1;
     }
+    // Le milieu de ce qu'elle couvre (dans un L : vers son coin, pas dans le vide)
+    const mods = zone.filter(([, , zl, zh]) => zl === mk[0] && zh === mk[1]);
+    const w = Math.round(mods.reduce((n, z) => n + z[0] + mk[0] / 2, 0) / mods.length - x) * 2;
+    const h = Math.round(mods.reduce((n, z) => n + z[1] + mk[1] / 2, 0) / mods.length - y) * 2;
     // Nom des salles spéciales (repérées)
     const nom = couleurType && s.type !== 'combat' ? TITRES(cfg, s)[s.type] : !vue ? '?' : null;
     if (nom) {

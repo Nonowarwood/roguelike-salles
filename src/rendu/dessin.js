@@ -11,7 +11,7 @@ import { hacher } from './sol.js';
 import { neonsBackrooms } from './backrooms.js';
 import { lumieresCasino } from './casino.js';
 import { mainEquipe, mainPoker, bonusMain, niveauAtout } from '../jeu/atouts.js';
-import { texteDefi } from '../jeu/mise.js';
+import { texteDefi, gainMise, peutMiser } from '../jeu/mise.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
@@ -144,8 +144,9 @@ export function creerRendu(toile, cfg, img) {
       const maintenant = performance.now();
       vide.maj(m, Math.min(0.1, (maintenant - videAvant) / 1000));
       videAvant = maintenant;
-      // (le vide vert néon : la planque seulement ; ailleurs, un fond sombre)
-      Object.assign(ciel.vide, { actif: !!m.etage.planque, temps: vide.temps, agite: vide.agite, masque: m.salle.masque });
+      // (le vide vert néon dans la planque ; celui de leur décor dans les
+      // étages qui en ont un, CONFIG.vide.decors ; ailleurs, un fond sombre)
+      Object.assign(ciel.vide, { actif: vide.actif, temps: vide.temps, agite: vide.agite, masque: m.salle.masque, lisiere: vide.lisiere, figures: vide.figures, rouge: vide.rouge });
       ciel.vide.salle[0] = m.salle.W;
       ciel.vide.salle[1] = m.salle.H;
     }
@@ -1704,30 +1705,38 @@ export function creerRendu(toile, cfg, img) {
     const y0 = 20;
     const defi = texteDefi(cfg, M);
     const morceaux = [];
+    // (encore un appui possible : accepter, ou monter d'un palier)
+    const relance = M.etat === 'engagee' && peutMiser(m);
     if (M.etat === 'offerte') {
       if (cle) morceaux.push(cle);
-      morceaux.push(texteNet(`MISER ${M.montant} $`, HUD.vert, HUD.ombre, 'hud'), texteNet(`· ${defi} ·`, '#f1e6cf', HUD.ombre, 'hud'), texteNet(`GAIN ${Math.round(M.montant * cfg.mise.gain)} $`, '#f4d58d', HUD.ombre, 'hud'));
+      morceaux.push(texteNet(`MISER ${M.montant} $`, HUD.vert, HUD.ombre, 'hud'), texteNet(`· ${defi} ·`, '#f1e6cf', HUD.ombre, 'hud'), texteNet(`GAIN ${gainMise(cfg, M, 1)} $`, '#f4d58d', HUD.ombre, 'hud'));
     } else {
       const reste = M.defi === 'chrono' ? Math.max(0, Math.ceil(M.limite - (m.salle.t - M.debut))) : null;
       // (le chrono : le temps qui reste à la place de la consigne)
-      morceaux.push(texteNet(`MISE ${M.montant} $`, '#f4d58d', HUD.ombre, 'hud'), texteNet(reste != null ? '· CHRONO' : `· ${defi}`, '#f1e6cf', HUD.ombre, 'hud'));
+      morceaux.push(texteNet(`MISE x${M.fois} ${M.montant * M.fois} $`, '#f4d58d', HUD.ombre, 'hud'), texteNet(reste != null ? '· CHRONO' : `· ${defi}`, '#f1e6cf', HUD.ombre, 'hud'));
       if (reste != null) morceaux.push(texteNet(`${reste} S`, reste <= 3 && Math.floor(m.temps * 4) % 2 ? '#ffffff' : '#ffb347', HUD.ombre, 'hud'));
+      if (relance) {
+        morceaux.push(texteNet('·', '#f1e6cf', HUD.ombre, 'hud'));
+        if (cle) morceaux.push(cle);
+        morceaux.push(texteNet(`x${M.fois + 1} : GAIN ${gainMise(cfg, M, M.fois + 1)} $`, HUD.vert, HUD.ombre, 'hud'));
+      }
     }
     const h = Math.max(...morceaux.map((t) => t.height));
     const l = morceaux.reduce((a, t) => a + t.width, 0) + (morceaux.length - 1) * 4;
     let x = Math.round(L / 2 - l / 2);
+    const barre = M.etat === 'offerte' || relance;
     ctx.globalAlpha = 0.7;
     ctx.fillStyle = '#0a070d';
-    ctx.fillRect(x - 4, y0 - 3, l + 8, h + 6 + (M.etat === 'offerte' ? 3 : 0));
+    ctx.fillRect(x - 4, y0 - 3, l + 8, h + 6 + (barre ? 3 : 0));
     ctx.globalAlpha = 1;
     for (const t of morceaux) {
       ctx.drawImage(t, x, y0 + Math.round((h - t.height) / 2));
       x += t.width + 4;
     }
-    // (le temps qui reste pour accepter : une barre qui fond)
-    if (M.etat === 'offerte') {
-      const u = Math.max(0, 1 - M.t / cfg.mise.fenetre);
-      ctx.fillStyle = '#f4d58d';
+    // (le temps qui reste pour accepter, ou pour monter : une barre qui fond)
+    if (barre) {
+      const u = M.etat === 'offerte' ? Math.max(0, 1 - M.t / cfg.mise.fenetre) : M.relance / cfg.mise.relance;
+      ctx.fillStyle = M.etat === 'offerte' ? '#f4d58d' : HUD.vert;
       ctx.fillRect(Math.round(L / 2 - (l / 2) * u), y0 + h + 2, Math.round(l * u), 1);
     }
   }
