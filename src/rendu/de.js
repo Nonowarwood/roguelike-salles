@@ -414,8 +414,9 @@ export function creerRenduDe(toile, D, options = {}) {
     socle(g, cx, cy, P.col - 4, P.h - 4, P.pente);
     const tremble = de.refus > 0 ? Math.round(Math.sin(de.refus * 70) * 2 * (de.refus / 0.35)) : 0;
     const pop = popHud > 0 ? Math.sin((popHud / 0.25) * Math.PI) * 0.2 : 0;
-    const angle = 0.45 + (pret ? Math.sin(tempsHud * 1.7) * 0.25 : 0);
-    const penche = pret ? Math.sin(tempsHud * 2.3) * 0.12 : 0;
+    // (il se balance toujours un peu, comme la mallette et la liasse ; plus fort prêt)
+    const angle = 0.45 + Math.sin(tempsHud * 1.7) * (pret ? 0.25 : 0.1);
+    const penche = Math.sin(tempsHud * 2.3) * (pret ? 0.12 : 0.05);
     rendre(qFace(de.derniere, angle, penche), kHud * 0.85 + pop);
     const sautille = pret ? Math.round(Math.abs(Math.sin(tempsHud * 3.4)) * 1.5) : 0;
     g.globalAlpha = pret || c ? 1 : 0.85;

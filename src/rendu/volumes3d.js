@@ -32,7 +32,7 @@ function hasard(graine) {
 }
 
 // L'atelier : les faces d'un modèle, et sa palette (une case par teinte)
-function atelier() {
+export function atelier() {
   // Palette : une case de texture par teinte
   const noms = [];
   const cases = {};

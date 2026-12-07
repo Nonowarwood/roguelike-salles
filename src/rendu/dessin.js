@@ -25,6 +25,7 @@ import { armesDe, fiche, accessoiresArme, statsArme, niveauArme } from '../jeu/m
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
 import { cadreProjete } from './projection.js';
 import { biais, plaque, boiteOpaque, socle } from './biais.js';
+import { creerObjets3D } from './objets3d.js';
 import { creerEtatVide } from './vide.js';
 import { plancheAvecPieces, ALLONGE_SILENCIEUX } from './pieces-arme.js';
 import { avecPieces } from './mallette.js';
@@ -1091,7 +1092,7 @@ export function creerRendu(toile, cfg, img) {
 
     // Personnages et fumées, triés par leurs pieds (une fumée passe derrière
     // ce qui est posé à la même hauteur)
-    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y + (o.sorte === 'atout' && m.aPortee === o ? 0.5 : 0), f: () => (o.sorte === 'atout' ? dessinerAtout(m, o) : BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
+    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y + (o.sorte === 'atout' && m.aPortee === o ? 0.5 : 0), f: () => (o.sorte === 'atout' ? dessinerAtout(m, o) : OBJETS3D.has(o.sorte) ? dessinerObjet3D(m, o) : BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...planque.scene(m), ...m.joueurs.map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
     scene.sort((p, q) => p.y - q.y);
     // Héros à terre : couché sur le côté, il clignote doucement
     function dessinerATerre(P) {
@@ -1355,11 +1356,8 @@ export function creerRendu(toile, cfg, img) {
     if (V.pv === null || j.pv > V.pv) V.pv = j.pv;
     while (V.pv > j.pv) V.pertes.push({ i: --V.pv, t: 0 });
     V.pertes = V.pertes.filter((p) => (p.t += dt) < 0.6);
-    const I = cfg.interface;
     const dernier = j.pv === 1;
     const clign = Math.floor(m.temps * 4) % 2 === 0;
-    const nom = texteNet(I.nom, HUD.ombre, HUD.vert, 'hud');
-    const life = texteNet('LIFE', HUD.terne, HUD.ombre, 'hud');
     const x = B.x;
     const y = B.y;
     const bx = x + B.col;
@@ -1367,19 +1365,35 @@ export function creerRendu(toile, cfg, img) {
     const lv = j.pvMax * B.pas - 2;
     const Q = V.place;
     Object.assign(Q, { x: x + 1, bx, l: Math.max(44, lv), yVie, y: y + 27 });
-    const l = Math.max(bx - x + Q.l + 10, nom.width + 24);
+    const l = bx - x + Q.l + 10;
     // La carte
     surFond(() => plaque(ctx, x, y, l, B.h, B.pente, { accent: dernier ? HUD.rouge : HUD.vert, filet: HUD.vert }));
     V.boite = [x + Math.round((B.h - 1) * B.pente), y, l - Math.round((B.h - 1) * B.pente), B.h];
     V.bas = y + B.h;
     V.largeur = l;
     Q.pente = B.pente; // (rendu/mallette.js : le socle de la petite mallette)
-    // Le ruban du nom, à cheval sur le bord haut
-    const rx = x + Math.round((B.h - 1) * B.pente) + 4;
-    biais(ctx, rx, y - 6, nom.width + 10, nom.height + 3, -0.6, HUD.vert);
-    ctx.drawImage(nom, rx + 3, y - 5);
-    // LIFE et les crans
-    ctx.drawImage(life, x + 4, yVie);
+    // (plus de ruban du nom : le cœur dit déjà que c'est la vie, et le coin
+    // était le plus chargé de l'écran)
+    // Le cœur qui bat, sur son socle (à la place de « LIFE ») : il bat plus
+    // vite quand la vie baisse, s'emballe au dernier cran (comme l'ECG de
+    // Resident Evil), flashe quand on perd un cran ; il se tourne et se
+    // balance avec la mallette et la liasse (Q.lacet, rendu/mallette.js)
+    const T = dernier ? 0.36 : 0.45 + 0.55 * Math.max(0, Math.min(1, (j.pv - 1) / Math.max(1, j.pvMax - 1)));
+    V.bat = ((V.bat ?? 0) + dt / T) % 1;
+    const bosse = (p, a, d) => (p > a && p < a + d ? Math.sin(((p - a) / d) * Math.PI) : 0);
+    const pouls = 0.2 * bosse(V.bat, 0, 0.14) + 0.12 * bosse(V.bat, 0.2, 0.14); // (toc-toc)
+    const flash = V.pertes.some((p) => p.t < 0.1) ? 1 : 0;
+    const e = Math.round((1.05 + pouls) * 40) / 40;
+    const R = objets3d.coeur({ lacet: -(Q.lacet ?? cfg.mallette.hud.lacet), echelle: e, flash }); // (tourné comme la petite mallette et la liasse)
+    const cx = Math.round((Q.x + bx - 3) / 2);
+    const cy = yVie + 3;
+    socle(ctx, cx, cy, 26, 16, B.pente);
+    // (le moteur grandit depuis la base : on garde le milieu du cœur au repos en place, qu'il batte sur place)
+    const repos = objets3d.coeur({ echelle: 1.05 });
+    const [hcx, hcy] = boiteOpaque(repos.image);
+    const k = e / 1.05;
+    ctx.drawImage(R.image, Math.round(cx - (hcx - repos.ox) * k - R.ox), Math.round(cy - (hcy - repos.oy) * k - R.oy));
+    // Les crans
     for (let i = 0; i < j.pvMax; i++) {
       const cx = bx + i * B.pas;
       const perte = V.pertes.find((p) => p.i === i);
@@ -1454,33 +1468,23 @@ export function creerRendu(toile, cfg, img) {
     }
   }
 
-  // Un billet (jeu/argent.js) : son ombre au sol, puis le billet vert qui
-  // tourne sur lui-même (il s'amincit quand on le voit de profil)
+  // Un billet (jeu/argent.js), en 3D : une vraie coupure. En l'air (lancé,
+  // ou attiré vers un héros), il tournoie et bascule ; posé, il reste à plat,
+  // tourné comme il est tombé. Son ombre au sol, plus petite quand il monte
   function dessinerBillet(b) {
     const x = Math.round(b.x);
     const y = Math.round(b.y);
-    ctx.globalAlpha = 0.35;
+    const vol = b.z > 0.3 || b.vz !== 0;
+    if (vol) b.pose = null;
+    else b.pose ??= quantTour(b.tour * 0.7);
+    ctx.globalAlpha = 0.3;
     ctx.fillStyle = '#0a070d';
-    ctx.fillRect(x - 3, y, 6, 1);
+    const lo = Math.max(3, 8 - Math.round(b.z / 4));
+    ctx.fillRect(x - (lo >> 1), y, lo, 2);
     ctx.globalAlpha = 1;
-    const l = Math.max(1, Math.round(Math.abs(Math.cos(b.tour)) * 7));
-    const by = Math.round(y - 3 - b.z);
-    const bx = x - (l >> 1);
-    ctx.fillStyle = '#0a070d';
-    ctx.fillRect(bx - 1, by - 1, l + 2, 6);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(bx - 2, by, 1, 4);
-    ctx.fillRect(bx + l + 1, by, 1, 4);
-    ctx.fillRect(bx - 1, by - 2, l + 2, 1);
-    ctx.fillRect(bx - 1, by + 5, l + 2, 1);
-    ctx.fillStyle = '#2fb86a';
-    ctx.fillRect(bx, by, l, 4);
-    ctx.fillStyle = '#8affb8';
-    ctx.fillRect(bx, by, l, 1);
-    if (l >= 5) {
-      ctx.fillStyle = '#145c33';
-      ctx.fillRect(x - 1, by + 1, 2, 2);
-    }
+    const pose = vol ? { lacet: quantTour(b.tour * 0.7), penche: Math.round((Math.sin(b.tour) * 0.9) / 0.15) * 0.15 } : { lacet: b.pose };
+    const R = objets3d.billet(pose);
+    ctx.drawImage(R.image, Math.round(x - R.ox), Math.round(y - R.oy - b.z) - 1);
   }
 
   // Nom de la salle (gros en arrivant), barre du boss, écran de défaite
@@ -1553,6 +1557,53 @@ export function creerRendu(toile, cfg, img) {
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // Les petits objets en 3D (rendu/objets3d.js) : cœur, cœur max (en or),
+  // recharge du dé (un dé blanc), extension de mallette. Ils flottent et
+  // tournent (ou se balancent) au-dessus de leur ombre, cernés de noir (le moteur) puis de
+  // blanc comme les sprites ; de vert à portée
+  const objets3d = creerObjets3D();
+  const OBJETS3D = new Set(['coeur', 'coeurMax', 'jauge', 'extension']);
+  const PAS_TOUR = (Math.PI * 2) / 32; // (32 poses par tour : le cache du moteur)
+  const quantTour = (a) => Math.round(a / PAS_TOUR) * PAS_TOUR;
+  const blancs3d = new WeakMap(); // (les images tournent : gardées tant qu'elles vivent)
+  function anneau(im, couleur) {
+    let parIm = blancs3d.get(im);
+    if (!parIm) blancs3d.set(im, (parIm = {}));
+    if (parIm[couleur]) return parIm[couleur];
+    const c = document.createElement('canvas');
+    c.width = im.width;
+    c.height = im.height;
+    const g = c.getContext('2d');
+    g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = couleur;
+    g.fillRect(0, 0, c.width, c.height);
+    return (parIm[couleur] = c);
+  }
+  function dessinerObjet3D(m, o) {
+    const z = 5 + Math.round(Math.sin(o.t * 3) * 2 + (o.haut ?? 0));
+    const balance = Math.round(Math.sin(o.t * 1.8) * 10) * 0.05; // (les cœurs se balancent, de face)
+    const R =
+      o.sorte === 'coeur'
+        ? objets3d.coeur({ lacet: balance })
+        : o.sorte === 'coeurMax'
+          ? objets3d.coeurOr({ lacet: balance, echelle: 1.3 })
+          : o.sorte === 'jauge'
+            ? objets3d.de({ lacet: 0.6 + balance * 0.5 })
+            : objets3d.extension({ lacet: Math.round(Math.sin(o.t * 1.4) * 10) * 0.05 });
+    const l = Math.max(6, R.image.width - 6);
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#0a070d';
+    ctx.fillRect(Math.round(o.x - l / 2), Math.round(o.y), l, 2);
+    ctx.fillRect(Math.round(o.x - l / 2) + 1, Math.round(o.y) - 1, l - 2, 4);
+    ctx.globalAlpha = 1;
+    const x = Math.round(o.x - R.ox);
+    const y = Math.round(o.y - R.oy - z);
+    const bord = anneau(R.image, m.aPortee === o ? cfg.interface.vert : '#ffffff');
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(bord, x + dx, y + dy);
+    ctx.drawImage(R.image, x, y);
   }
 
   // Armes, soins et extensions posés au sol : ils flottent au-dessus de leur

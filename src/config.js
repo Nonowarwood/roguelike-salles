@@ -1219,7 +1219,6 @@ export const CONFIG = {
     police: 'codec',
     vert: '#3dff7f',
     vertSombre: '#0f4f2a',
-    nom: 'MR. DICE',
     projection: { opacite: 0.58, couleur: '#3dff7f', lignes: 0.045, bande: 0.07, balayage: 4.5 },
   },
 
