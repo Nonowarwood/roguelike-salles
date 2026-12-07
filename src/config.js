@@ -1740,21 +1740,28 @@ export const CONFIG = {
     porte: { chance: 0.35, largeur: 26, hauteur: 50, seuil: 10, loinDesPortes: 50, brouillage: 0.75, apres: 1.1, approche: 90, scotch: ['#6cb2ff', '#2f78f0', '#1c4fc0'], depasse: 3, reprise: 0.6 },
     neons: { ecart: [112, 96], rayon: 84, couleur: [1, 0.98, 0.86], force: 0.75, eteints: 0.08, gresillent: 0.12 },
   },
-  // Le casino (rendu/casino.js) : prototype d'une direction stylisée, par
-  // F2 › HÉROS › CASINO. `tapis` : 'vert' ou 'rouge' ; `carreaux` : coin
-  // (px) d'un carreau de 32 px de chaque tapis dans la planche du pack ;
-  // `fonds` : leur couleur unie ; `filet` : le double filet le long des murs,
-  // à `marge` px d'eux ; `blocs` : dessus des murs (contour, filet, pierre) ;
-  // `ciel` : la lumière ambiante (plein jour : pas d'ambiance, des aplats)
+  // Le casino (rendu/casino.js) : direction stylisée, par F2 › HÉROS ›
+  // CASINO. Le sol : `tapis` ('vert' ou 'rouge', dans `sols`) — de grands
+  // losanges de `losange` px, `clair` / `sombre` ; dans les sombres une
+  // figure du carreau du pack (`carreau` : son coin dans la planche ;
+  // `trait`, `figure`), sauf une part `vides` ; le double `filet` le long des
+  // murs à `marge` px. Les tons « Vif » : sous le reflet, des bandes en
+  // diagonale qui avancent de `vitesse` px/s, toutes les `periode` px,
+  // `paliers` : [demi-largeur, opacité]. Les murs : `dessus` et son `arete`
+  // côté salle ; la face : `filet` doré, `bandes` du haut vers le bas,
+  // plinthe de `hautPlinthe` px. `ciel` : la lumière ambiante.
   casino: {
     nom: 'CASINO',
     tapis: 'vert',
-    carreaux: { rouge: [40, 168], vert: [296, 168] },
-    fonds: { rouge: '#b33831', vert: '#239063' },
-    filet: '#e6904e',
+    losange: 64,
+    vides: 0.25,
     marge: 3,
-    calme: 0.5, // (0 : le motif du pack tel quel ; 1 : un aplat)
-    blocs: ['#2e222f', '#3e3546', '#7f708a'],
+    sols: {
+      vert: { carreau: [296, 168], clair: '#239063', clairVif: '#2ba06e', sombre: '#1d7c57', trait: '#17624a', figure: '#2a9a6a', figureVif: '#4fd08f', filet: '#e6904e', filetVif: '#f7b56d' },
+      rouge: { carreau: [40, 168], clair: '#b33831', clairVif: '#c4453a', sombre: '#9c302c', trait: '#6e2727', figure: '#bf4637', figureVif: '#ee6a4c', filet: '#e6904e', filetVif: '#f7b56d' },
+    },
+    reflet: { vitesse: 70, periode: 520, paliers: [[34, 0.35], [20, 0.4], [8, 0.5]] },
+    murs: { dessus: '#2e222f', arete: '#4f3f5c', filet: '#e6904e', sousFilet: '#9e4539', bandes: ['#5d3566', '#52305b', '#472a50'], plintheHaut: '#3e3546', plinthe: '#2e222f', hautPlinthe: 7 },
     ciel: [1, 1, 1, 0],
   },
   // Ombres portées des sprites dans les rayons (rendu/dessin.js, shader de

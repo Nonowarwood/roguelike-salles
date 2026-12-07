@@ -300,7 +300,8 @@ export function creerRendu(toile, cfg, img) {
     // (un service de la tour de bureaux : ses dalles et ses murs)
     const service = img.bureau3d.services[masque.decor];
     if (service) {
-      sol = bureau.sol(masque.nx, masque.ny, S.tuile, graine, service.dalles, masque);
+      // (le casino peint son sol lui-même : rendu/casino.js)
+      sol = service.sol ? service.sol(masque, graine, S.tuile) : bureau.sol(masque.nx, masque.ny, S.tuile, graine, service.dalles, masque);
       murs = construireMurs(cfg, service.murs, masque);
       return;
     }
