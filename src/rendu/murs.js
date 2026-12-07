@@ -124,7 +124,91 @@ export function construireMurs(cfg, gabarit, masque, details = null) {
     habillerDePierre(cfg, g, c.width, c.height, faces, details.graine);
     detaillerMurs(cfg.murs.details, g, c.width, c.height, faces, details.portes, details.graine, X);
   }
+  if (cfg.trait) tracerMurs(cfg.trait, g, c.width, c.height, masque, T, X, Y, sol);
   return { toile: c, x: -cg, y: -haut };
+}
+
+// La direction assumée (CONFIG.trait) : un contour noir épais autour des
+// murs (`contour` : épaisseur, couleur), puis leur ombre portée sur le sol,
+// franche et tramée (`ombre` : le pied de chaque bloc de mur balayé de
+// [dx, dy] px, un damier de deux opacités), sous les murs.
+function tracerMurs(Tr, g, L, H, masque, T, X, Y, sol) {
+  const { nx, ny } = masque;
+  if (Tr.contour?.epaisseur > 0) {
+    const im = g.getImageData(0, 0, L, H);
+    const d = im.data;
+    let plein = new Uint8Array(L * H);
+    for (let i = 0; i < L * H; i++) plein[i] = d[i * 4 + 3] > 200 ? 1 : 0;
+    const coul = [1, 3, 5].map((k) => parseInt(Tr.contour.couleur.slice(k, k + 2), 16));
+    for (let n = 0; n < Tr.contour.epaisseur; n++) {
+      const suite = plein.slice();
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < L; x++) {
+          const i = y * L + x;
+          if (plein[i]) continue;
+          if ((x > 0 && plein[i - 1]) || (x < L - 1 && plein[i + 1]) || (y > 0 && plein[i - L]) || (y < H - 1 && plein[i + L])) {
+            suite[i] = 1;
+            d[i * 4] = coul[0];
+            d[i * 4 + 1] = coul[1];
+            d[i * 4 + 2] = coul[2];
+            d[i * 4 + 3] = 255;
+          }
+        }
+      plein = suite;
+    }
+    g.putImageData(im, 0, 0);
+  }
+  const O = Tr.ombre;
+  if (!O) return;
+  const [dx, dy] = O.balayage;
+  const s = document.createElement('canvas');
+  s.width = L;
+  s.height = H;
+  const gs = s.getContext('2d');
+  gs.fillStyle = '#000';
+  // le pied de chaque bloc de mur, balayé dans le sens de la lumière
+  gs.beginPath();
+  for (let r = -1; r <= ny; r++)
+    for (let k = -1; k <= nx; k++) {
+      if (sol(k, r)) continue;
+      const x0 = X(k * T);
+      const y0 = Y(r * T);
+      const x1 = x0 + T;
+      const y1 = y0 + T;
+      gs.moveTo(x0, y0);
+      gs.lineTo(x1, y0);
+      gs.lineTo(x1 + dx, y0 + dy);
+      gs.lineTo(x1 + dx, y1 + dy);
+      gs.lineTo(x0 + dx, y1 + dy);
+      gs.lineTo(x0, y1);
+      gs.closePath();
+    }
+  gs.fill();
+  // seulement sur le sol
+  gs.globalCompositeOperation = 'destination-in';
+  gs.beginPath();
+  for (let r = 0; r < ny; r++) for (let k = 0; k < nx; k++) if (sol(k, r)) gs.rect(X(k * T), Y(r * T), T, T);
+  gs.fill();
+  // le damier : deux opacités en quinconce
+  const motif = document.createElement('canvas');
+  motif.width = motif.height = 2;
+  const gm = motif.getContext('2d');
+  gm.fillStyle = O.couleur;
+  gm.globalAlpha = O.clair;
+  gm.fillRect(0, 0, 2, 2);
+  gm.globalAlpha = 1;
+  gm.clearRect(0, 0, 1, 1);
+  gm.clearRect(1, 1, 1, 1);
+  gm.globalAlpha = O.fonce;
+  gm.fillRect(0, 0, 1, 1);
+  gm.fillRect(1, 1, 1, 1);
+  gs.globalCompositeOperation = 'source-in';
+  gs.fillStyle = gs.createPattern(motif, 'repeat');
+  gs.fillRect(0, 0, L, H);
+  g.save();
+  g.globalCompositeOperation = 'destination-over';
+  g.drawImage(s, 0, 0);
+  g.restore();
 }
 
 // La ruine : les murs dans la même pierre que les dalles du sol (rendu/

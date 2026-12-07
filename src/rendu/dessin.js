@@ -193,6 +193,46 @@ export function creerRendu(toile, cfg, img) {
     palCache.trame = P.trame;
     return palCache;
   }
+  // Les ombres franches des sprites (CONFIG.trait.sprites) : leurs
+  // silhouettes couchées (toileSil) remplies d'un damier sombre de deux
+  // opacités, calé sur le monde (il ne glisse pas avec la caméra)
+  let toileOmbre = null;
+  let motifOmbre = null;
+  function ombresTramees(Ts, ox, oy) {
+    const L = toile.width;
+    const Hh = toile.height;
+    if (!toileOmbre || toileOmbre.width !== L || toileOmbre.height !== Hh) {
+      toileOmbre = document.createElement('canvas');
+      toileOmbre.width = L;
+      toileOmbre.height = Hh;
+    }
+    if (!motifOmbre) {
+      const mo = document.createElement('canvas');
+      mo.width = mo.height = 2;
+      const gm = mo.getContext('2d');
+      gm.fillStyle = Ts.couleur;
+      gm.globalAlpha = Ts.clair;
+      gm.fillRect(1, 0, 1, 1);
+      gm.fillRect(0, 1, 1, 1);
+      gm.globalAlpha = Ts.fonce;
+      gm.fillRect(0, 0, 1, 1);
+      gm.fillRect(1, 1, 1, 1);
+      motifOmbre = mo;
+    }
+    const g = toileOmbre.getContext('2d');
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, L, Hh);
+    g.drawImage(toileSil, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    const pat = g.createPattern(motifOmbre, 'repeat');
+    pat.setTransform?.(new DOMMatrix([1, 0, 0, 1, ox & 1, oy & 1]));
+    g.fillStyle = pat;
+    g.fillRect(0, 0, L, Hh);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(toileOmbre, 0, 0);
+    ctx.restore();
+  }
   let murs = null;
   let toileSil = null; // ombres portées des sprites (dessiner)
 
@@ -909,13 +949,19 @@ export function creerRendu(toile, cfg, img) {
     // le sens de la lumière des rayons, dessinée seule dans la toile puis
     // recopiée à part ; le shader des rayons s'en sert pour couper le
     // faisceau (rendu/lumiere.js) : une ombre ne se voit que là où il tombe.
+    // Avec CONFIG.trait.sprites, ces silhouettes font aussi une ombre franche
+    // et tramée sur le sol, partout (sous les murs, dessinée après le sol).
     ciel.silhouettes = null;
     const Om = cfg.ombres;
-    if (Om?.force > 0 && lumiere.pret && ciel.rayons?.force > 0 && !m.etage.planque) {
+    const Ts = cfg.trait?.sprites;
+    const rayonsLa = Om?.force > 0 && lumiere.pret && ciel.rayons?.force > 0;
+    let ombresFranches = false;
+    if ((rayonsLa || Ts) && !m.etage.planque) {
       ctx.clearRect(0, 0, L, Hh);
-      const an = (ciel.rayons.angle * Math.PI) / 180;
-      const cx = -Om.longueur * Math.cos(an);
-      const cy = -Om.longueur * Math.sin(an);
+      const an = ((rayonsLa ? ciel.rayons.angle : Ts.angle) * Math.PI) / 180;
+      const lg = Ts?.longueur ?? Om.longueur;
+      const cx = -lg * Math.cos(an);
+      const cy = -lg * Math.sin(an);
       const coucher = (fx, fy, f) => {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, ox, oy);
@@ -938,7 +984,8 @@ export function creerRendu(toile, cfg, img) {
       const gs = toileSil.getContext('2d');
       gs.clearRect(0, 0, L, Hh);
       gs.drawImage(toile, 0, 0);
-      ciel.silhouettes = { toile: toileSil, force: Om.force };
+      if (rayonsLa) ciel.silhouettes = { toile: toileSil, force: Om.force };
+      ombresFranches = !!Ts;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (vide) ctx.clearRect(0, 0, L, Hh);
       else {
@@ -958,6 +1005,7 @@ export function creerRendu(toile, cfg, img) {
       if (!lumiere.pret) sol.prairie?.dessinerNuages(ctx, ox, oy, m.temps); // sinon : le shader
     }
 
+    if (ombresFranches) ombresTramees(Ts, ox, oy);
     ctx.setTransform(1, 0, 0, 1, ox, oy);
     if (murs) ctx.drawImage(murs.toile, murs.x, murs.y);
     if (m.salle.masque?.scotch) dessinerScotch(m, m.salle.masque.scotch, ox, oy);

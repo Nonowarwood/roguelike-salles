@@ -1784,6 +1784,18 @@ export const CONFIG = {
   // lumière (`longueur` : px d'ombre par px de hauteur), qui coupe le
   // faisceau de `force` (0 : pas d'ombres). Hors des rayons, rien.
   ombres: { longueur: 0.9, force: 0.85 },
+  // La direction assumée (rendu/murs.js, rendu/dessin.js) : un contour noir
+  // épais autour des murs (`contour.epaisseur` px) ; leur ombre portée sur
+  // le sol, franche et tramée (`ombre` : le pied de chaque bloc balayé de
+  // `balayage` px, un damier de `couleur` aux opacités `clair` / `fonce`) ;
+  // les ombres des personnages, monstres, cartons pareilles (`sprites` :
+  // couchées de `longueur` px par px de hauteur, lumière venant de `angle`°
+  // hors des rayons). null pour s'en passer.
+  trait: {
+    contour: { epaisseur: 2, couleur: '#0a070d' },
+    ombre: { balayage: [26, 32], couleur: '#0a070d', clair: 0.38, fonce: 0.62 },
+    sprites: { angle: 52, longueur: 0.6, couleur: '#0a070d', clair: 0.38, fonce: 0.62 },
+  },
   // Ambiance de chaque étage (rendu/lumiere.js ; le dernier vaut ensuite ;
   // pas dans la planque) :
   // - `rayons` : la lumière tombe en faisceaux parallèles depuis le haut et
