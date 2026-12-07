@@ -18,6 +18,7 @@
 // agrandi K fois à l'écran.
 
 import { texteNet } from './texte.js';
+import { socle } from './biais.js';
 import { dims, fiche, statsArme, apercu, coinTenu, armesDe, casesPrises, modele, placeLibre } from '../jeu/mallette.js';
 import { cadreProjete } from './projection.js';
 import { IMAGES_SOINS } from './objets.js';
@@ -921,6 +922,21 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
       return c;
     });
 
+  // Le milieu des pixels pleins de la petite mallette (lu une fois, au repos)
+  const centreMini = (c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let [x0, y0, x1, y1] = [c.width, c.height, -1, -1];
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++)
+        if (d[(y * c.width + x) * 4 + 3]) {
+          x0 = Math.min(x0, x);
+          y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x);
+          y1 = Math.max(y1, y);
+        }
+    return x1 < 0 ? [c.width / 2, c.height / 2] : [(x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2];
+  };
+
   // Ligne CASE du bloc en haut à gauche, sur la grille de LIFE (Q =
   // rendu.placeHud() : x des étiquettes, x et largeur des barres, haut de la
   // barre LIFE, haut de cette ligne).
@@ -948,7 +964,10 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
       H.saut = 1;
       H.force = 1;
     }
-    if (H.modele && H.modele !== M) H.force = 1.8;
+    if (H.modele && H.modele !== M) {
+      H.force = 1.8;
+      H.centre = null; // (un autre modèle : son milieu change)
+    }
     H.prises = prises;
     H.total = total;
     H.modele = M;
@@ -1028,7 +1047,13 @@ export function creerRenduMallette(ecran, cfg, iconeArme, jouer) {
     pixelsNets(g, MINI.l, MINI.h);
     const milieu = Math.round(Q.y + (8 + etat.height) / 2); // au milieu du bloc (la barre et l'état dessous)
     const cx = Math.round((Q.x + bx - 3) / 2); // au milieu de la colonne des étiquettes
-    ctx.drawImage(H.toile, Math.round(cx - MINI.l / 2), milieu - (MINI.h - 7) + 2);
+    // Centrée sur un socle un peu clair (le noir de la carte du HUD la
+    // cacherait) ; son centre : celui de la mallette au repos, gardé
+    if (Q.pente != null) {
+      H.centre ??= centreMini(H.toile);
+      socle(ctx, cx, milieu, 26, 18, Q.pente);
+      ctx.drawImage(H.toile, Math.round(cx - H.centre[0]), Math.round(milieu - H.centre[1]));
+    } else ctx.drawImage(H.toile, Math.round(cx - MINI.l / 2), milieu - (MINI.h - 7) + 2);
     ctx.restore();
   }
 

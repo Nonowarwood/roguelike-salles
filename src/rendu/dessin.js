@@ -24,7 +24,7 @@ import { creerLumiere, MAX_LUMIERES } from './lumiere.js';
 import { armesDe, fiche, accessoiresArme, statsArme, niveauArme } from '../jeu/mallette.js';
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
 import { cadreProjete } from './projection.js';
-import { creerCoups, biais } from './coups.js';
+import { biais, plaque, boiteOpaque, socle } from './biais.js';
 import { creerEtatVide } from './vide.js';
 import { plancheAvecPieces, ALLONGE_SILENCIEUX } from './pieces-arme.js';
 import { avecPieces } from './mallette.js';
@@ -1273,7 +1273,7 @@ export function creerRendu(toile, cfg, img) {
     if (!m.etage.planque) dessinerMinimap(ctx, m, L, 22, m.temps);
     dessinerSalle(m, L, Hh);
     dessinerMise(m, L, options.cleMallette);
-    if (!cfg.interface.coups.actif) dessinerAnnonce(m, L, Hh); // (sinon : un coup de texte, declencherCoups)
+    dessinerAnnonce(m, L, Hh);
     if (options.fps) texte(`${options.fps} i/s`, L - 24, 10, '#9a90a8');
     // Partie en ligne : son code et le nombre de joueurs, en bas
     if (options.reseau) texte(options.reseau, L / 2, Hh - 10, cfg.interface.vert);
@@ -1331,89 +1331,126 @@ export function creerRendu(toile, cfg, img) {
     ctx.globalAlpha = 1;
   }
 
-  // Cœurs en haut à gauche
-  // En haut à gauche, façon Metal Gear : le nom de code du héros, puis LIFE
-  // et sa barre, un cran par cœur (vert néon). Un cran perdu vire au rouge
-  // puis s'éteint ; au dernier cran, la barre clignote en rouge.
-  // place : la grille du bloc en haut à gauche, reprise par la ligne CASE de la
-  // mallette (rendu/mallette.js) : x des étiquettes, x et largeur des barres,
-  // haut de la barre LIFE, haut de la ligne suivante
-  const vieHud = { pv: null, pertes: [], avant: 0, place: { x: 7, bx: 30, l: 44, yVie: 18, y: 27 } };
+  // ----- Le bloc en haut à gauche -----
+  // Dans le langage de la carte de l'arme, en miroir (ses cartes penchent
+  // dans l'autre sens) : une carte noire en biais avec son filet vert et son
+  // ombre de couleur, le nom du héros sur un ruban à cheval sur son bord
+  // haut ; dedans, la vie en crans penchés (un par cœur ; un cran perdu
+  // flashe puis rougit et s'éteint ; au dernier, l'ombre rougit et le cran
+  // clignote) et la ligne de la mallette (rendu/mallette.js : la petite
+  // mallette en 3D, ses cases, les cases libres). Dessous, décalée, une
+  // petite carte de l'argent : la liasse en 3D, la somme en gros chiffres
+  // penchés qui débordent, les clés. Puis les atouts.
+  // place : la grille de la grande carte, reprise par la ligne de la
+  // mallette : x de la colonne de gauche, x et largeur des barres, haut des
+  // crans de vie, haut de la ligne de la mallette
+  const BLOC = { x: 12, y: 11, pente: -0.25, h: 44, cran: 12, pas: 14, col: 34 };
+  const vieHud = { pv: null, pertes: [], avant: 0, place: { x: 11, bx: 36, l: 44, yVie: 17, y: 27 }, bas: 0 };
   function dessinerVie(m) {
     const j = m.joueur;
     const V = vieHud;
+    const B = BLOC;
     const dt = Math.min(0.1, Math.max(0, m.temps - V.avant));
     V.avant = m.temps;
     if (V.pv === null || j.pv > V.pv) V.pv = j.pv;
     while (V.pv > j.pv) V.pertes.push({ i: --V.pv, t: 0 });
     V.pertes = V.pertes.filter((p) => (p.t += dt) < 0.6);
     const I = cfg.interface;
-    const x = 7;
-    const nom = texteNet(I.nom, HUD.texte, HUD.ombre, 'codec');
-    ctx.drawImage(nom, x, 5);
+    const dernier = j.pv === 1;
+    const clign = Math.floor(m.temps * 4) % 2 === 0;
+    const nom = texteNet(I.nom, HUD.ombre, HUD.vert, 'hud');
     const life = texteNet('LIFE', HUD.terne, HUD.ombre, 'hud');
-    const yb = 5 + nom.height + 3;
-    ctx.drawImage(life, x, yb);
-    // Les barres partent toutes du même x (après la plus longue étiquette)
-    const bx = x + Math.max(life.width, 20) + 3; // (20 : la place de la petite mallette sous LIFE)
-    const by = yb + 1;
-    const cran = 14;
-    const l = j.pvMax * (cran + 1) - 1;
-    Object.assign(V.place, { x, bx, l, yVie: by, y: by + 9 });
-    etendre(x + nom.width, 5 + nom.height);
-    etendre(bx + l + 1, by + 6);
-    const dernier = j.pv === 1 && Math.floor(m.temps * 4) % 2 === 0;
-    ctx.fillStyle = HUD.ombre;
-    ctx.fillRect(bx - 1, by - 1, l + 2, 7);
+    const x = B.x;
+    const y = B.y;
+    const bx = x + B.col;
+    const yVie = y + 7;
+    const lv = j.pvMax * B.pas - 2;
+    const Q = V.place;
+    Object.assign(Q, { x: x + 1, bx, l: Math.max(44, lv), yVie, y: y + 27 });
+    const l = Math.max(bx - x + Q.l + 10, nom.width + 24);
+    // La carte
+    surFond(() => plaque(ctx, x, y, l, B.h, B.pente, { accent: dernier ? HUD.rouge : HUD.vert, filet: HUD.vert }));
+    V.boite = [x + Math.round((B.h - 1) * B.pente), y, l - Math.round((B.h - 1) * B.pente), B.h];
+    V.bas = y + B.h;
+    V.largeur = l;
+    Q.pente = B.pente; // (rendu/mallette.js : le socle de la petite mallette)
+    // Le ruban du nom, à cheval sur le bord haut
+    const rx = x + Math.round((B.h - 1) * B.pente) + 4;
+    biais(ctx, rx, y - 6, nom.width + 10, nom.height + 3, -0.6, HUD.vert);
+    ctx.drawImage(nom, rx + 3, y - 5);
+    // LIFE et les crans
+    ctx.drawImage(life, x + 4, yVie);
     for (let i = 0; i < j.pvMax; i++) {
-      const cx = bx + i * (cran + 1);
+      const cx = bx + i * B.pas;
       const perte = V.pertes.find((p) => p.i === i);
-      let c = i < j.pv ? (dernier ? HUD.rouge : I.vert) : HUD.vide;
+      let c = i < j.pv ? (dernier && clign ? HUD.rouge : HUD.vert) : HUD.vide;
       if (perte) c = perte.t < 0.08 ? '#ffffff' : HUD.rouge;
       ctx.globalAlpha = perte ? Math.max(0.25, 1 - perte.t / 0.6) : 1;
-      ctx.fillStyle = c;
-      ctx.fillRect(cx, by, cran, 5);
+      biais(ctx, cx + 1, yVie + 1, B.cran, 6, -0.5, HUD.ombre);
+      biais(ctx, cx, yVie, B.cran, 6, -0.5, c);
       if (i < j.pv || perte) {
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fillRect(cx, by, cran, 1);
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.fillRect(cx, by + 4, cran, 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillRect(cx - 2, yVie, B.cran, 1);
       }
       ctx.globalAlpha = 1;
     }
   }
 
-  // La cagnotte (jeu/argent.js), sous la ligne CASE : une liasse de billets
-  // en 3D (le modèle de la boutique) tournée et balancée exactement comme la
-  // petite mallette au-dessus (Q.lacet, posé par rendu/mallette.js ; le
-  // lacet de modele3d.js tourne dans l'autre sens), puis la somme en vert ;
-  // quand elle change, la liasse et la somme font un petit saut
+  // La petite carte de l'argent (jeu/argent.js), sous la grande, décalée :
+  // la liasse en 3D (le modèle de la boutique) tournée et balancée comme la
+  // petite mallette (Q.lacet, posé par rendu/mallette.js), la somme en gros
+  // chiffres penchés qui débordent par le bas ; quand elle change, elle
+  // saute et flashe. Les clés de l'équipe (salle au coffre) à droite.
   const argentHud = { avant: null, saut: 0, t: 0 };
   function dessinerArgent(m) {
     const A = argentHud;
+    const B = BLOC;
     const dt = Math.min(0.1, Math.max(0, m.temps - A.t));
     A.t = m.temps;
     if (A.avant !== null && m.argent !== A.avant) A.saut = 1;
     A.avant = m.argent;
     A.saut = Math.max(0, A.saut - dt * 4);
     const Q = vieHud.place;
-    const lacet = -(Q.lacet ?? cfg.mallette.hud.lacet);
-    const R = planque.imageMeuble('liasses', { lacet, echelle: 0.85 });
-    const saut = Math.round(Math.sin(A.saut * Math.PI) * 2);
-    ctx.drawImage(R.image, Math.round(Q.x + 8 - R.ox), Math.round(Q.y + 29 - R.oy) - saut);
-    const y = Q.y + 21 - Math.round(Math.sin(A.saut * Math.PI) * 2);
-    const n = texteNet(String(m.argent ?? 0), A.saut > 0.5 ? '#ffffff' : cfg.interface.vert, HUD.ombre, 'hud');
-    ctx.drawImage(n, Q.bx, y);
-    etendre(Q.bx + n.width, Q.y + 30);
-    // Les clés de l'équipe (salle au coffre : jeu/etage.js), à droite
+    const h = 22;
+    const x = B.x + 18;
+    const y = vieHud.bas + 9;
+    const somme = texteNet(String(m.argent ?? 0), A.saut > 0.5 ? '#ffffff' : '#ffffff', HUD.ombre, 'munitions');
+    const ombreSomme = texteNet(String(m.argent ?? 0), HUD.vert, HUD.vert, 'munitions');
+    const dollar = texteNet('$', HUD.vert, HUD.ombre, 'hud');
     const cles = m.etage?.cles ?? 0;
-    if (cles > 0 && portes.cle) {
-      const x = Q.bx + n.width + 10;
-      // (centrée sur la ligne de l'argent, sous le texte de la mallette)
-      ctx.drawImage(portes.cle, x, Math.max(Q.y + 16, y + Math.round((n.height - portes.cle.height) / 2)));
-      const fois = cles > 1 ? texteNet(`X${cles}`, cfg.interface.vert, HUD.ombre, 'hud') : null;
-      if (fois) ctx.drawImage(fois, x + portes.cle.width + 1, y);
-      etendre(x + portes.cle.width + (fois ? fois.width + 1 : 0), Q.y + 30);
+    const fois = cles > 1 ? texteNet(`X${cles}`, HUD.vert, HUD.ombre, 'hud') : null;
+    const kg = 2;
+    const largCles = cles > 0 && portes.cle ? portes.cle.width + (fois ? fois.width + 1 : 0) + 6 : 0;
+    const l = 34 + somme.width * kg + 3 + dollar.width + 8 + largCles;
+    surFond(() => plaque(ctx, x, y, l, h, B.pente, { accent: HUD.vert, filet: HUD.vert, ombre: [3, 3] }));
+    vieHud.basArgent = y + h + 5; // (les chiffres débordent)
+    // La liasse
+    const lacet = -(Q.lacet ?? cfg.mallette.hud.lacet);
+    const R = planque.imageMeuble('liasses', { lacet, echelle: 1 });
+    const saut = Math.round(Math.sin(A.saut * Math.PI) * 2);
+    // (centrée, sur un socle un peu clair à gauche de la carte, qu'on la voie sur le noir)
+    const [bcx, bcy] = boiteOpaque(R.image);
+    const cx = x + 14;
+    const cy = y + h / 2;
+    socle(ctx, cx, cy, 24, h - 6, B.pente);
+    ctx.drawImage(R.image, Math.round(cx - bcx), Math.round(cy - bcy) - saut);
+    // La somme, penchée, qui déborde par le bas
+    const sx = x + 32;
+    const by = y + h + 2 - saut;
+    const sw = somme.width * kg;
+    const sh = somme.height * kg;
+    ctx.save();
+    ctx.setTransform(1, 0, -0.2, 1, 0.2 * by, 0); // (italique : le bas reste en place)
+    ctx.drawImage(ombreSomme, sx + 2, by - sh + 2, sw, sh);
+    ctx.drawImage(somme, sx, by - sh, sw, sh);
+    ctx.restore();
+    ctx.drawImage(dollar, sx + sw + 3, by - dollar.height - 3);
+    // Les clés
+    if (largCles) {
+      const kx = sx + sw + 3 + dollar.width + 6;
+      const ky = y + Math.round((h - portes.cle.height) / 2);
+      ctx.drawImage(portes.cle, kx, ky);
+      if (fois) ctx.drawImage(fois, kx + portes.cle.width + 1, ky + portes.cle.height - fois.height);
     }
   }
 
@@ -1667,38 +1704,42 @@ export function creerRendu(toile, cfg, img) {
     if (mieux) ctx.drawImage(mieux, Math.round(o.x - mieux.width / 2), y + h1 + nom.height + desc.height + 6);
   }
 
-  // Atouts de l'équipe sous l'argent : chaque carte entière, réduite (la
-  // même qu'au sol), et son niveau dans le coin s'il y en a plusieurs
-  // Les cartes de la main de poker (jeu/atouts.js) sont levées, liserées
-  // d'or, et le nom de la main est écrit dessous.
+  // Atouts de l'équipe sous la carte de l'argent : chaque carte entière,
+  // réduite (la même qu'au sol), un peu en quinconce, et son niveau dans le
+  // coin s'il y en a plusieurs. Les cartes de la main de poker
+  // (jeu/atouts.js) sont levées et liserées d'or ; le nom de la main est
+  // sur un ruban d'or dessous, son bonus à côté.
   function dessinerAtoutsHud(m) {
     const liste = Object.entries(m.atouts ?? {}).filter(([, n]) => n > 0);
     if (!liste.length) return;
-    const Q = vieHud.place;
     const main = mainEquipe(m);
-    let x = Q.x;
-    const y = Q.y + 39;
-    for (const [ref, n] of liste) {
+    let x = BLOC.x + 2;
+    const y = (vieHud.basArgent ?? vieHud.bas + 36) + 10;
+    let bas = y;
+    liste.forEach(([ref, n], k) => {
       const im = atouts.carte(ref);
       const dedans = main?.refs.includes(ref);
+      const cy = dedans ? y - 3 : y + (k % 2);
       if (dedans) {
-        ctx.fillStyle = '#f4d58d';
-        ctx.fillRect(x - 1, y - 4, im.width + 2, im.height + 2);
+        ctx.fillStyle = HUD.or;
+        ctx.fillRect(x - 1, cy - 1, im.width + 2, im.height + 2);
       }
-      ctx.drawImage(im, x, dedans ? y - 3 : y);
+      ctx.drawImage(im, x, cy);
       if (n > 1) {
         const t = texteNet(`X${n}`, cfg.interface.vert, HUD.ombre, 'hud');
-        ctx.drawImage(t, x + im.width - t.width + 1, y + im.height - t.height + 2);
+        ctx.drawImage(t, x + im.width - t.width + 1, cy + im.height - t.height + 2);
       }
-      etendre(x + im.width + 1, y + im.height + 2);
+      bas = Math.max(bas, cy + im.height);
       x += im.width + 3;
-    }
+    });
     if (main) {
-      const t = texteNet(main.nom, '#f4d58d', HUD.ombre, 'hud');
-      ctx.drawImage(t, Q.x, y + 34);
+      const t = texteNet(main.nom, HUD.ombre, HUD.or, 'hud');
+      const ry = bas + 7;
+      biais(ctx, BLOC.x + 3, ry + 1, t.width + 10, t.height + 3, -0.6, HUD.ombre);
+      biais(ctx, BLOC.x + 2, ry, t.width + 10, t.height + 3, -0.6, HUD.or);
+      ctx.drawImage(t, BLOC.x + 4, ry + 1);
       const b = texteNet(bonusMain(main), HUD.terne, HUD.ombre, 'hud');
-      ctx.drawImage(b, Q.x, y + 34 + t.height + 1);
-      etendre(Q.x + Math.max(t.width, b.width), y + 34 + t.height + 1 + b.height);
+      ctx.drawImage(b, BLOC.x + t.width + 16, ry + 1);
     }
   }
 
@@ -1749,22 +1790,81 @@ export function creerRendu(toile, cfg, img) {
 
 
 
-  // Une annonce en grand au milieu : une main de poker, une mise gagnée ou
-  // perdue (quand les coups de texte sont coupés : CONFIG.interface.coups.actif)
+  // L'annonce d'une mise gagnée ou perdue, d'une nouvelle main de poker
+  // (m.annonce, ~3 s) : une carte dans le langage de celle de l'arme, qui
+  // arrive de la droite de l'écran (avec un petit dépassement), tient, puis
+  // repart. Le titre sur un ruban de sa couleur, à cheval sur le bord haut.
+  // Une mise : le montant en gros chiffres penchés qui débordent par le bas
+  // (le défi sur une étiquette dessous) ; une main : ses cartes en éventail qui débordent par
+  // le haut, son nom, son bonus.
   function dessinerAnnonce(m, L, Hh) {
     const A = m.annonce;
     if (!A) return;
-    const u = Math.min(1, A.t * 4);
-    ctx.globalAlpha = Math.min(u, Math.max(0, (3 - A.t) * 2));
-    const t = texteNet(A.titre, A.couleur, '#0a070d');
-    const k = 2;
-    const y = Math.round(Hh * 0.3 + (1 - u) * 8);
-    ctx.drawImage(t, Math.round(L / 2 - (t.width * k) / 2), y, t.width * k, t.height * k);
-    if (A.sous) {
-      const s = texteNet(A.sous, '#f1e6cf', '#0a070d', 'hud');
-      ctx.drawImage(s, Math.round(L / 2 - s.width / 2), y + t.height * k + 3);
+    const t = A.t ?? 0;
+    const N = HUD.ombre;
+    const acc = A.couleur ?? HUD.or;
+    const pente = 0.25;
+    const h = 30;
+    const dec = Math.round((h - 1) * pente);
+    const ruban = texteNet(A.genre === 'main' ? 'MAIN DE POKER' : A.titre, N, acc, 'hud');
+    const petit = A.genre === 'mise' ? A.defi : A.sous;
+    const pt = petit ? texteNet(petit, HUD.terne, N, 'hud') : null;
+    // Le contenu, et la largeur qu'il demande
+    let l;
+    let contenu;
+    if (A.genre === 'mise' && A.montant != null) {
+      const kg = 3;
+      const chiffres = texteNet(String(Math.abs(A.montant)), '#ffffff', N, 'munitions');
+      const ombre = texteNet(String(Math.abs(A.montant)), acc, acc, 'munitions');
+      const signe = texteNet(A.montant < 0 ? '-' : '+', acc, N, 'hud');
+      const dollar = texteNet('$', acc, N, 'hud');
+      const cw = chiffres.width * kg;
+      l = Math.max(ruban.width + 30, cw + signe.width * 2 + dollar.width * 2 + 30);
+      contenu = (x, y) => {
+        // (le défi sur une étiquette noire sous la carte, à gauche)
+        if (pt) {
+          biais(ctx, x - 2, y + h + 3, pt.width + 10, pt.height + 3, 0.6, N);
+          ctx.drawImage(pt, x + 3, y + h + 4);
+        }
+        const bx = x + l - 8 - dollar.width * 2;
+        const by = y + h + 2;
+        ctx.drawImage(dollar, bx + 2, by - dollar.height * 2 - 3, dollar.width * 2, dollar.height * 2);
+        ctx.save();
+        ctx.setTransform(1, 0, -0.2, 1, 0.2 * by, 0);
+        ctx.drawImage(ombre, bx - cw + 2, by - chiffres.height * kg + 2, cw, chiffres.height * kg);
+        ctx.drawImage(chiffres, bx - cw, by - chiffres.height * kg, cw, chiffres.height * kg);
+        ctx.restore();
+        ctx.drawImage(signe, bx - cw - signe.width * 2 - 3, by - chiffres.height * kg + 2, signe.width * 2, signe.height * 2);
+      };
+    } else {
+      const cartes = (A.refs ?? []).map((ref) => atouts.carte(ref)).filter(Boolean);
+      const larg = cartes.reduce((s, c) => s + c.width - 3, cartes.length ? 6 : 0);
+      const nom = texteNet(A.genre === 'main' ? A.titre : A.sous ?? '', '#ffffff', N, 'hud');
+      const pt2 = A.genre === 'main' ? pt : null;
+      l = Math.max(ruban.width + 30, larg + Math.max(nom.width * 2, pt2?.width ?? 0) + 22);
+      contenu = (x, y) => {
+        let cx = x + dec / 2 + 6;
+        cartes.forEach((c, i) => {
+          ctx.drawImage(c, Math.round(cx), Math.round(y + h / 2 - c.height / 2 - 4 + (i % 2 ? 2 : -1)));
+          cx += c.width - 3;
+        });
+        const nx = Math.round(x + dec / 2 + 6 + larg + 4);
+        ctx.drawImage(nom, nx, y + 7, nom.width * 2, nom.height * 2);
+        if (pt2) ctx.drawImage(pt2, nx, y + 9 + nom.height * 2);
+      };
     }
-    ctx.globalAlpha = 1;
+    // Où elle est : elle entre (petit dépassement), tient, repart
+    const e = Math.min(1, t / 0.28);
+    const rebond = 1 + 2.70158 * Math.pow(e - 1, 3) + 1.70158 * Math.pow(e - 1, 2);
+    const s = Math.max(0, Math.min(1, (t - 2.6) / 0.35));
+    const fin = L - 12 - dec - l;
+    const depart = L + 8;
+    const x = Math.round(depart + (fin - depart) * rebond + (depart - fin) * s * s);
+    const y = Math.round(Hh * 0.3);
+    plaque(ctx, x, y, l, h, pente, { accent: acc, filet: t < 0.12 ? '#ffffff' : acc });
+    contenu(x, y);
+    biais(ctx, x + dec - 4, y - 6, ruban.width + 10, ruban.height + 3, 0.6, acc);
+    ctx.drawImage(ruban, x + dec, y - 5);
   }
 
   // Icône d'une arme : son dessin sans les mains (CONFIG.armes[i].icone), ou à
@@ -1839,34 +1939,12 @@ export function creerRendu(toile, cfg, img) {
     for (const c of couches) el.appendChild(c);
     const menu = document.getElementById('menu');
     (menu?.parentNode ?? document.body).insertBefore(el, menu);
-    return { P, droite: cote === 'droite', W0, H0, el, tranches, fond, devant, couches, vu: false, style: '', echelle: 0, reflet: 0, boite: null };
+    // (coin : 'basDroite', 'hautGauche' ou 'basGauche' de l'écran)
+    return { P, droite: cote.endsWith('Droite'), bas: cote.startsWith('bas'), W0, H0, el, tranches, fond, devant, couches, vu: false, style: '', echelle: 0, reflet: 0, boite: null };
   }
-  const panneaux = INC ? { arme: creerPanneau(INC.arme, 'droite'), bloc: creerPanneau(INC.bloc, 'gauche') } : null;
+  const panneaux = INC ? { arme: creerPanneau(INC.arme, 'basDroite'), bloc: creerPanneau(INC.bloc, 'hautGauche'), de: creerPanneau(INC.de, 'basGauche') } : null;
   let fondCourant = null; // (la plaque du panneau en cours : surFond)
 
-  // Les coups de texte (rendu/coups.js) : lancés par ce qui se passe —
-  // une annonce du jeu (m.annonce : mise, main de poker…), une salle vidée,
-  // un boss abattu ; « VIDE ! » vient de dessinerMunitions
-  const coups = creerCoups(toile, cfg);
-  const suiviCoups = { annonce: '', t: 0, salle: null, etat: null };
-  function declencherCoups(m) {
-    if (!cfg.interface.coups.actif) return;
-    const S = suiviCoups;
-    const A = m.annonce;
-    const cle = A ? `${A.titre}|${A.sous ?? ''}` : '';
-    // (en ligne, l'annonce arrive recopiée à chaque état : on la reconnaît à son texte et à son âge)
-    const nouvelle = A && (cle !== S.annonce || A.t < S.t);
-    S.annonce = cle;
-    S.t = A?.t ?? 0;
-    const videe = m.salle === S.salle && S.etat === 'combat' && m.salle.etat === 'videe' && !m.etage?.planque;
-    S.salle = m.salle;
-    S.etat = m.salle.etat;
-    if (videe && !nouvelle && cfg.interface.coups.salle) {
-      const boss = m.salle.descr?.type === 'boss';
-      coups.lancer({ texte: boss ? 'BOSS ABATTU' : 'SALLE VIDÉE', couleur: boss ? HUD.or : HUD.vert });
-    }
-    if (nouvelle) coups.lancer({ texte: A.titre, sous: A.sous, couleur: A.couleur });
-  }
 
   // Dessine f() dans la toile `c` à la place de l'écran
   function dans(c, f) {
@@ -1969,10 +2047,10 @@ export function creerRendu(toile, cfg, img) {
     const yaw = V.yaw + souffle * Math.sin(m.temps * 0.9);
     const pitch = V.pitch + souffle * 0.6 * Math.sin(m.temps * 0.7 + 1);
     const left = r.left + ((p.droite ? L - p.W0 : 0) + V.dx + decal[0]) * px;
-    const top = r.top + ((p.droite ? Hh - p.H0 : 0) + V.dy + decal[1]) * px;
+    const top = r.top + ((p.bas ? Hh - p.H0 : 0) + V.dy + decal[1]) * px;
     const ry = (p.droite ? -angle : angle) + yaw;
-    const rx = (p.droite ? P.pente : -P.pente) + pitch;
-    const origine = p.droite ? `100% ${(((p.H0 - P.axe) / p.H0) * 100).toFixed(1)}%` : `0% ${((P.axe / p.H0) * 100).toFixed(1)}%`;
+    const rx = (p.bas ? P.pente : -P.pente) + pitch;
+    const origine = `${p.droite ? 100 : 0}% ${((p.bas ? (p.H0 - P.axe) / p.H0 : P.axe / p.H0) * 100).toFixed(1)}%`;
     const style = [
       'position:fixed;left:0;top:0;pointer-events:none;transform-style:preserve-3d',
       `width:${(p.W0 * px).toFixed(2)}px`,
@@ -1995,23 +2073,14 @@ export function creerRendu(toile, cfg, img) {
     }
   }
 
-  // Le bloc en haut à gauche (nom, LIFE, argent, atouts ; la ligne de la
-  // mallette vient ensuite de rendu/mallette.js, dans hudCible) : jusqu'où
-  // il va, pour sa plaque
-  const etendue = { x: 0, y: 0 };
-  const etendre = (x, y) => {
-    etendue.x = Math.max(etendue.x, x);
-    etendue.y = Math.max(etendue.y, y);
-  };
   function dessinerHud(m, a, L, Hh, souris) {
     majVisiere(m, souris);
-    declencherCoups(m);
-    coups.maj(visiere.dt, L, Hh);
     if (!panneaux) {
       dessinerMunitions(m, a, L, Hh);
       dessinerVie(m);
       dessinerArgent(m);
       dessinerAtoutsHud(m);
+      dessinerPlaqueDe(m, Hh);
       return;
     }
     // L'arme, en bas à droite
@@ -2030,26 +2099,35 @@ export function creerRendu(toile, cfg, img) {
     }
     const tr = hudArme.tremble * INC.tremble;
     finirPanneau(pa, m, L, Hh, INC.arme.angle + hudArme.recul * INC.recul, [tr * Math.sin(m.temps * 47), tr * Math.cos(m.temps * 41)]);
-    // Le bloc, en haut à gauche
+    // Le bloc, en haut à gauche (ses cartes sur la plaque, le reste devant)
     const pb = panneaux.bloc;
     commencerPanneau(pb);
-    etendue.x = etendue.y = 0;
-    dans(pb.devant, () => {
-      dessinerVie(m);
-      dessinerArgent(m);
-      dessinerAtoutsHud(m);
-    });
-    if (INC.bloc.cadre) {
-      const Q = vieHud.place;
-      const boite = [Q.x - 4, 2, etendue.x + 5 - (Q.x - 4), etendue.y + 4 - 2];
-      dans(pb.fond, () => cadre(...boite, HUD.vert));
-      pb.boite = boite;
+    fondCourant = pb.fond;
+    try {
+      dans(pb.devant, () => {
+        dessinerVie(m);
+        dessinerArgent(m);
+        dessinerAtoutsHud(m);
+      });
+    } finally {
+      fondCourant = null;
     }
+    pb.boite = vieHud.boite;
     finirPanneau(pb, m, L, Hh, INC.bloc.angle);
+    // Le dé, en bas à gauche (sa plaque ici ; rendu/de.js y pose le dé, son ruban, sa jauge : deCible)
+    const pd = panneaux.de;
+    commencerPanneau(pd);
+    fondCourant = pd.fond;
+    try {
+      dans(pd.devant, () => dessinerPlaqueDe(m, pd.H0));
+    } finally {
+      fondCourant = null;
+    }
+    pd.boite = deHud.boite;
+    finirPanneau(pd, m, L, Hh, INC.de.angle);
   }
   // (main.js) L'opacité des panneaux inclinés : 0 sous un menu, le fondu des passages
   function panneauOpacite(o) {
-    coups.opacite(Math.max(0, Math.min(1, o)));
     if (!panneaux) return;
     for (const p of Object.values(panneaux)) {
       const v = p.vu ? String(Math.max(0, Math.min(1, o))) : '0';
@@ -2058,6 +2136,26 @@ export function creerRendu(toile, cfg, img) {
   }
   // (main.js → rendu/mallette.js) Où dessiner la ligne de la mallette : dans le bloc incliné
   const hudCible = () => (panneaux ? panneaux.bloc.devant.getContext('2d') : null);
+  // (main.js → rendu/de.js) Où dessiner le dé de l'interface : dans son panneau
+  // (ou à l'écran), et la place de sa carte (deHud)
+  const deCible = () => (panneaux ? panneaux.de.devant.getContext('2d') : null);
+
+  // La carte du dé, en bas à gauche, en miroir de celle de l'arme : sa
+  // plaque (l'ombre or quand le dé est prêt, de la couleur de l'effet en
+  // cours). Le dé en 3D, le ruban (DE, DE PRET ou le nom de l'effet), la
+  // jauge et la durée de l'effet : rendu/de.js, à la même place (deHud).
+  // H : hauteur de la toile où elle est (son bas est celui de l'écran)
+  const deHud = { x: 14, l: 100, h: 20, pente: -0.25, y: 0, H: 0, boite: null, col: 24 };
+  function dessinerPlaqueDe(m, H) {
+    const P = deHud;
+    P.H = H;
+    P.y = H - 10 - P.h;
+    const pret = m.charge >= cfg.de.charge;
+    const c = m.chance;
+    surFond(() => plaque(ctx, P.x, P.y, P.l, P.h, P.pente, { accent: c ? c.couleur : pret ? HUD.or : HUD.vert, filet: pret ? HUD.or : HUD.vert, ombre: [-3, 3] }));
+    const dec = Math.round((P.h - 1) * P.pente);
+    P.boite = [P.x + dec, P.y, P.l - dec, P.h];
+  }
 
   // La carte de l'arme, en bas à droite : une plaque noire en biais (son
   // ombre de couleur décalée derrière, un filet vert autour), le nom sur un
@@ -2068,7 +2166,7 @@ export function creerRendu(toile, cfg, img) {
   // par arme de la mallette, celle en main allumée. En changeant d'arme, la
   // carte arrive de la droite (son tour flashe) ; à chaque tir le compte
   // grossit ; quand il reste peu, l'ombre et le compte rougissent (à vide :
-  // un coup « VIDE ! ») ; pendant la recharge, une bande à rayures RELOAD
+  // un ruban VIDE clignote) ; pendant la recharge, une bande à rayures RELOAD
   // barre la carte. INF aux munitions infinies.
   function dessinerMunitions(m, a, L, Hh) {
     const portees = armesDe(m);
@@ -2092,7 +2190,6 @@ export function creerRendu(toile, cfg, img) {
       H.pop = 1;
       H.douilles.push({ x: 0, y: 0, vx: 20 + Math.random() * 25, vy: -60 - Math.random() * 30, t: 0 });
       if (INC) visiere.vpitch += INC.hoche; // (la visière hoche)
-      if (balles <= 0 && !infini && cfg.interface.coups.actif) coups.lancer({ texte: 'VIDE !', couleur: HUD.rouge, ou: 'arme' });
     }
     H.balles = balles;
     H.glisse = Math.max(0, H.glisse - dt * 5);
@@ -2259,6 +2356,15 @@ export function creerRendu(toile, cfg, img) {
       ctx.drawImage(t, tx, by0 + Math.round((bh - t.height) / 2));
     }
 
+    // À vide : un ruban rouge VIDE clignote au milieu de la carte
+    if (vide && clign) {
+      const t = texteNet('VIDE', N, HUD.rouge, 'hud');
+      const tx = Math.round(x + dec / 2 + l / 2 - t.width / 2);
+      const ty = Math.round(y + h / 2 - t.height / 2);
+      biais(ctx, tx - 6, ty - 2, t.width + 12, t.height + 4, 0.5, HUD.rouge);
+      ctx.drawImage(t, tx, ty);
+    }
+
     // Douilles éjectées à chaque tir (sautent hors de l'arme, puis tombent)
     const ox = ix + icw / 2;
     const oy = iy + ich / 2 - 2;
@@ -2298,5 +2404,5 @@ export function creerRendu(toile, cfg, img) {
     texte(j.invincible ? 'invincible' : j.roulade ? 'roulade' : '', j.x, j.y + 12, '#4dd2ff');
   }
 
-  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite, hudCible };
+  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite, hudCible, deCible, placeDe: () => deHud };
 }

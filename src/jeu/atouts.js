@@ -63,7 +63,7 @@ export function prendreAtout(m, o) {
   // Une meilleure main : on l'annonce en grand
   const apres = mainEquipe(m);
   if (apres && (apres.rang > (avant?.rang ?? 0) || apres.nom !== avant?.nom)) {
-    m.annonce = { titre: apres.nom, sous: bonusMain(apres), couleur: '#f4d58d', t: 0 };
+    m.annonce = { genre: 'main', titre: apres.nom, sous: bonusMain(apres), refs: [...apres.refs], couleur: '#f4d58d', t: 0 };
     m.evenements.push({ type: 'main' });
   }
   for (const p of d.objets.filter((p) => p.sorte === 'atout' && p.groupe === o.groupe)) {

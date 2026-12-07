@@ -11,6 +11,7 @@
 // s'envole se ranger en bas à gauche (interface : effet en cours, jauge).
 
 import { texteNet, lettresNettes } from './texte.js';
+import { biais, socle } from './biais.js';
 import { FACES, qTourner, qAxe, qMul, qDe, imageA } from '../jeu/de.js';
 
 const ENCRE = '#2e222f';
@@ -86,6 +87,7 @@ export function creerRenduDe(toile, D, options = {}) {
   const particules = [];
   const anneaux = [];
 
+  const milieuDe = [0, 0]; // (rendre : le milieu des pixels pleins du dernier dé rendu)
   // Le dé orienté par q, à l'échelle k, dans toileDe (centré)
   function rendre(q, k, flash = 0) {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -135,6 +137,18 @@ export function creerRenduDe(toile, D, options = {}) {
         }
       }
     g.putImageData(im, 0, 0);
+    // (le milieu de ses pixels pleins : la carte du HUD centre le dé dessus)
+    let [x0, y0, x1, y1] = [S, S, -1, -1];
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++)
+        if (d[(y * S + x) * 4 + 3]) {
+          x0 = Math.min(x0, x);
+          y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x);
+          y1 = Math.max(y1, y);
+        }
+    milieuDe[0] = x1 < 0 ? S / 2 : (x0 + x1 + 1) / 2;
+    milieuDe[1] = x1 < 0 ? S / 2 : (y0 + y1 + 1) / 2;
     return toileDe;
   }
 
@@ -224,8 +238,11 @@ export function creerRenduDe(toile, D, options = {}) {
     ctx.globalAlpha = 1;
   }
 
-  // Place du dé dans l'interface (bas gauche)
-  const hud = () => [16, toile.height - 16];
+  // Place du dé dans l'interface (bas gauche) : sur sa carte s'il en a une
+  // (place, passée à dessiner : rendu/dessin.js deHud), sinon dans le coin
+  let place = null;
+  const centreCarte = () => [place.x + place.col / 2 + Math.round(((place.h - 1) * place.pente) / 2), place.y + place.h / 2];
+  const hud = () => (place ? [centreCarte()[0], toile.height - (place.H - centreCarte()[1])] : [16, toile.height - 16]);
   const kHud = 0.6;
   let popHud = 0;
   let suivie = 0; // jauge affichée (rattrape la vraie)
@@ -234,8 +251,11 @@ export function creerRenduDe(toile, D, options = {}) {
   const qFace = (face, angle, penche = 0) => qMul(qAxe([1, 0, 0], penche), qMul(qAxe([0, 0, 1], angle), qDe(FACES[face - 1], [0, 0, 1])));
 
   // de : état (jeu/de.js), m : le monde (effet en cours), dt : temps réel,
-  // cle : image de la touche du dé (ou null)
-  function dessiner(de, m, dt, cle) {
+  // cle : image de la touche du dé (ou null) ; carte : { place, cible } la
+  // carte du dé de l'interface (rendu/dessin.js : sa place, et le contexte
+  // de son panneau incliné, ou null : l'écran)
+  function dessiner(de, m, dt, cle, carte = null) {
+    place = carte?.place ?? null;
     majParticules(dt);
     tempsHud += dt;
     popHud = Math.max(0, popHud - dt);
@@ -321,7 +341,8 @@ export function creerRenduDe(toile, D, options = {}) {
     const part = Math.min(1, m.charge / D.charge);
     if (part < suivie) suivie = part; // vidée par un lancer
     suivie += (part - suivie) * (1 - Math.exp(-5 * dt));
-    if (avecHud && (!l || l.tr >= D.fin - 0.001)) {
+    if (avecHud && place && (!l || l.tr >= D.fin - 0.001)) dessinerCarte(de, m, cle, carte.cible ?? ctx);
+    else if (avecHud && (!l || l.tr >= D.fin - 0.001)) {
       const [hx0, hy] = hud();
       const hx = hx0 + (de.refus > 0 ? Math.round(Math.sin(de.refus * 70) * 2 * (de.refus / 0.35)) : 0);
       const pret = de.plein;
@@ -371,6 +392,62 @@ export function creerRenduDe(toile, D, options = {}) {
       }
     }
     ctx.restore();
+  }
+
+  // Sur la carte du dé (rendu/dessin.js, dessinerPlaqueDe, qui a posé sa
+  // plaque) : à gauche, le dé en 3D centré sur un socle un peu clair (il se
+  // balance et sautille quand il est prêt, tremble quand on le lance trop
+  // tôt) ; à droite, sur la même ligne, le ruban à cheval sur le bord haut
+  // (DE, DE PRET avec la touche, ou le nom de l'effet en cours dans sa
+  // couleur), la durée de l'effet en fine barre et la jauge en biais (ce
+  // qui vient d'être gagné en blanc, puis l'or ; pleine : elle luit).
+  // g : où dessiner (coordonnées de la carte).
+  function dessinerCarte(de, m, cle, g) {
+    const P = place;
+    const vert = options.vert ?? '#3dff7f';
+    const or = '#f4d58d';
+    const pret = de.plein;
+    const c = m.chance;
+    const part = Math.min(1, m.charge / D.charge);
+    // Le socle et le dé, centrés dans la colonne de gauche
+    const [cx, cy] = centreCarte();
+    socle(g, cx, cy, P.col - 4, P.h - 4, P.pente);
+    const tremble = de.refus > 0 ? Math.round(Math.sin(de.refus * 70) * 2 * (de.refus / 0.35)) : 0;
+    const pop = popHud > 0 ? Math.sin((popHud / 0.25) * Math.PI) * 0.2 : 0;
+    const angle = 0.45 + (pret ? Math.sin(tempsHud * 1.7) * 0.25 : 0);
+    const penche = pret ? Math.sin(tempsHud * 2.3) * 0.12 : 0;
+    rendre(qFace(de.derniere, angle, penche), kHud * 0.85 + pop);
+    const sautille = pret ? Math.round(Math.abs(Math.sin(tempsHud * 3.4)) * 1.5) : 0;
+    g.globalAlpha = pret || c ? 1 : 0.85;
+    g.drawImage(toileDe, Math.round(cx + tremble - milieuDe[0]), Math.round(cy - sautille - milieuDe[1]));
+    g.globalAlpha = 1;
+    // Le ruban, à cheval sur le bord haut, au-dessus de la jauge
+    const bx = P.x + P.col + 2;
+    const lb = P.l - P.col - 8;
+    const texte = c ? c.nom : pret ? 'DE PRET' : 'DE';
+    const couleur = c ? c.couleur : pret ? or : vert;
+    const t = texteNet(texte, '#0a070d', couleur, 'hud');
+    const rx = bx + Math.round((P.h - 1) * P.pente) + 2;
+    biais(g, rx, P.y - 5, t.width + 10, t.height + 3, -0.6, couleur);
+    g.drawImage(t, rx + 4, P.y - 4);
+    if (pret && cle) g.drawImage(cle, rx + t.width + 14, P.y - 5 + Math.round((t.height + 3 - cle.height) / 2));
+    // La durée de l'effet (fine), puis la jauge, centrées dans la carte sous le ruban
+    const yj = P.y + Math.round(P.h / 2) + 1;
+    if (c) {
+      biais(g, bx, yj - 4, lb, 2, -0.5, '#2c3438');
+      biais(g, bx, yj - 4, Math.max(1, Math.ceil((lb * c.t) / c.duree)), 2, -0.5, c.couleur);
+    }
+    biais(g, bx, yj, lb, 4, -0.5, '#2c3438');
+    if (pret) {
+      biais(g, bx, yj, lb, 4, -0.5, or);
+      g.globalAlpha = (0.5 + 0.5 * Math.sin(tempsHud * 8)) * 0.7;
+      g.fillStyle = '#ffffff';
+      g.fillRect(bx - 1, yj, lb, 1);
+      g.globalAlpha = 1;
+    } else {
+      if (part > suivie) biais(g, bx, yj, Math.round(lb * part), 4, -0.5, '#ffffff');
+      if (suivie > 0.005) biais(g, bx, yj, Math.round(lb * suivie), 4, -0.5, or);
+    }
   }
 
   return { dessiner };

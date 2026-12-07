@@ -1178,7 +1178,7 @@ export const CONFIG = {
     // Les panneaux de l'interface, inclinés vers le joueur comme sur la
     // visière d'un casque (rendu/dessin.js, « Panneaux inclinés » ; en 3D
     // par le navigateur) : `arme` en bas à droite, `bloc` en haut à gauche
-    // (nom, LIFE, mallette, argent, atouts), en miroir.
+    // (nom, LIFE, mallette, argent, atouts), en miroir, `de` en bas à gauche.
     // Chacun est un petit objet : une plaque (son cadre), `epaisseur` copies
     // sombres empilées derrière (sa tranche, `pas` px du jeu chacune), et,
     // décollé de `relief` px devant elle, ce qui est écrit dessus.
@@ -1213,24 +1213,8 @@ export const CONFIG = {
       compte: 0.35,
       tremble: 0.5,
       arme: { angle: 0.26, pente: 0.08, axe: 27, toile: [260, 110], ombre: [-3, 3, 0.55] },
-      bloc: { angle: 0.18, pente: 0.06, axe: 20, toile: [300, 160], ombre: [3, 3, 0.55], cadre: true },
-    },
-    // Les coups de texte (rendu/coups.js) : `entree` s (de `depart` × sa
-    // taille et `tour` rad de plus, avec un dépassement), `sortie` s (il
-    // file en se penchant) ; par endroit : `place` [x, y] (fraction de
-    // l'écran, son milieu), `echelle` des lettres, `duree` s, `angle` rad.
-    // `salle` : un coup à chaque salle vidée. `actif` false : coupés (pas
-    // aimés à l'essai, police et plaque hors du ton ; les annonces
-    // reprennent leur ancien affichage).
-    coups: {
-      actif: false,
-      entree: 0.18,
-      sortie: 0.22,
-      depart: 2.2,
-      tour: -0.5,
-      salle: true,
-      centre: { place: [0.5, 0.3], echelle: 3, duree: 1.5, angle: -0.1 },
-      arme: { place: [0.8, 0.68], echelle: 2, duree: 0.8, angle: 0.12 },
+      bloc: { angle: 0.18, pente: 0.06, axe: 20, toile: [300, 190], ombre: [3, 3, 0.55] },
+      de: { angle: 0.18, pente: 0.08, axe: 22, toile: [200, 90], ombre: [3, 3, 0.55] },
     },
     police: 'codec',
     vert: '#3dff7f',
@@ -1554,8 +1538,8 @@ export const CONFIG = {
       garde: { etage: 3, poids: 1 },
       tireur: { etage: 3, poids: 0.8 },
       soigneur: { etage: 3, poids: 0.5 },
-      golem: { etage: 4, poids: 0.6 },
       bandit: { etage: 4, poids: 0.5 },
+      // (pas le golem : lui, comme le crapaud, est réservé aux boss)
     },
     pvParEtage: 0.3, // les ennemis ont +30 % de PV à chaque étage
     // … et +`pvParAtout` (part) pour chaque niveau d'atout de l'équipe : on
@@ -1655,8 +1639,8 @@ export const CONFIG = {
       escorte: 2,
       argent: 4,
       // (les sortes qui ont une taille ici peuvent être mini-boss, dès leur étage du bestiaire)
-      taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5, garde: 1.6, golem: 1.35, tireur: 1.5 },
-      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', golem: 'COLOSSE', tireur: 'SERGENT' },
+      taille: { jeton: 2, bouteille: 2, fantome: 2, cracheur: 1.5, bondisseur: 1.5, garde: 1.6, tireur: 1.5 },
+      noms: { jeton: 'GROS JETON', bouteille: 'MAGNUM', cracheur: 'ZOMBIE ENRAGE', bondisseur: 'SQUELETTE CHAMPION', fantome: 'GRAND SPECTRE', garde: 'CAPITAINE DES OS', tireur: 'SERGENT' },
       salve: { cadence: 3.4, preavis: 0.6, bulles: 12, parEtage: 2, vitesse: 85, rayon: 5 },
     },
     coffre: { chance: 0.55 },

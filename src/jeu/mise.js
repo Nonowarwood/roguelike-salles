@@ -72,7 +72,7 @@ function perdre(m, M) {
   M.etat = 'perdue';
   M.t = 0;
   M.relance = 0;
-  m.annonce = { titre: 'MISE PERDUE', sous: `${texteDefi(m.cfg, M)} · -${M.montant * M.fois} $`, couleur: '#e0566c', t: 0 };
+  m.annonce = { genre: 'mise', titre: 'MISE PERDUE', sous: `${texteDefi(m.cfg, M)} · -${M.montant * M.fois} $`, defi: texteDefi(m.cfg, M), montant: -M.montant * M.fois, couleur: '#e0566c', t: 0 };
   m.evenements.push({ type: 'vide' });
 }
 
@@ -107,7 +107,7 @@ export function reglerMise(m) {
     const a = (k / 24) * Math.PI * 2;
     particule(m, { x: j.x, y: j.y - 12, vx: Math.cos(a) * 90, vy: Math.sin(a) * 70 - 20, vie: 0.6, couleur: k % 2 ? '#f4d58d' : '#ffffff', frein: 3 });
   }
-  m.annonce = { titre: M.fois > 1 ? `MISE x${M.fois} GAGNÉE` : 'MISE GAGNÉE', sous: `+${gain} $`, couleur: '#f4d58d', t: 0 };
+  m.annonce = { genre: 'mise', titre: M.fois > 1 ? `MISE x${M.fois} GAGNÉE` : 'MISE GAGNÉE', sous: `+${gain} $`, defi: texteDefi(m.cfg, M), montant: gain, couleur: '#f4d58d', t: 0 };
   m.secousse = Math.max(m.secousse, 3);
   m.evenements.push({ type: 'mise' });
 }

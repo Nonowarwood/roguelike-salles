@@ -278,7 +278,7 @@ async function demarrer() {
   const options = { debug: false, fps: 0, message: null };
   const graineAuHasard = () => ({ x: Math.floor(Math.random() * 4000) - 2000, y: Math.floor(Math.random() * 4000) - 2000 });
   const rendu = creerRendu(toile, CONFIG, img);
-  const renduDe = creerRenduDe(toile, CONFIG.de);
+  const renduDe = creerRenduDe(toile, CONFIG.de, { vert: CONFIG.interface.vert });
   let etatDe = creerDe();
   // Dé de destin : même physique, couleurs à lui, pas d'interface
   const DESTIN = { ...CONFIG.de, couleurs: CONFIG.destin.couleurs };
@@ -1062,7 +1062,7 @@ async function demarrer() {
       rendu.dessiner(monde, vue, { ...s, dansFenetre: s.dansFenetre && !pause.etat.ouverte }, options);
       renduMallette.hud(monde, 0, rendu.placeHud(), rendu.hudCible());
       renduDestin.dessiner(etatDestin, monde, 0, null);
-      renduDe.dessiner(etatDe, monde, 0, cleDe());
+      renduDe.dessiner(etatDe, monde, 0, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
       pause.dessiner(libellesPause(), dt, T.ouvert ? (f) => ecranTouches.dessiner(f, dt, touches.liaisons, disposition, (c) => entrees.enfoncee(c)) : null);
       if (s.dansFenetre) {
         const sur = T.ouvert ? !T.ecoute && ecranTouches.survol(sm.x, sm.y) !== null : pause.survol(sm.x, sm.y) >= 0;
@@ -1087,7 +1087,7 @@ async function demarrer() {
       rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
       renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
       renduDestin.dessiner(etatDestin, monde, 0, null);
-      renduDe.dessiner(etatDe, monde, 0, cleDe());
+      renduDe.dessiner(etatDe, monde, 0, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
       lignesDebug = renduDebug.dessiner(monde, debug, dt);
       if (s.dansFenetre) dessinerCurseur(toile.getContext('2d'), s.x, s.y, !!renduDebug.survol(s.x, s.y), entrees.enfoncee('SourisGauche'), 1);
       entrees.finImage();
@@ -1123,7 +1123,7 @@ async function demarrer() {
       if (bougee && renduMallette.ouverte()) suivreSouris();
       rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
       renduDestin.dessiner(etatDestin, monde, 0, null);
-      renduDe.dessiner(etatDe, monde, 0, cleDe());
+      renduDe.dessiner(etatDe, monde, 0, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
       renduMallette.dessiner(monde, mallette, dt, s);
       if (renduMallette.ouverte() && s.dansFenetre && !(mallette.tenu && (mallette.dehors || mallette.neutre))) dessinerCurseur(toile.getContext('2d'), s.x, s.y, false, entrees.enfoncee('SourisGauche'), 1);
       if (!renduMallette.visible()) mallette = null;
@@ -1267,7 +1267,7 @@ async function demarrer() {
     rendu.dessiner(monde, vue, s, options);
     renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
     renduDestin.dessiner(etatDestin, monde, dt, null);
-    renduDe.dessiner(etatDe, monde, dt, cleDe());
+    renduDe.dessiner(etatDe, monde, dt, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
     if (transition) {
       const t = transition.t;
       const Tr = CONFIG.transition;

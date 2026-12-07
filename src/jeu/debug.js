@@ -12,6 +12,7 @@ import { toucherEnnemi } from './ennemis.js';
 import { particule } from './particules.js';
 import { nouveauCarton } from './carton.js';
 import { placerScotch } from './scotch.js';
+import { mainEquipe, bonusMain } from './atouts.js';
 
 const VERT = '#3dff7f';
 const JAUNE = '#f4d58d';
@@ -243,6 +244,27 @@ export function lignes(m, onglet) {
           agir(m) {
             m.dieu = !m.dieu;
             return [`INVINCIBLE : ${m.dieu ? 'OUI' : 'NON'}`, m.dieu ? VERT : JAUNE];
+          },
+        },
+        {
+          // (pour voir le HUD des atouts et l'annonce d'une main)
+          texte: 'ATOUTS AU HASARD',
+          info: `${Object.values(m.atouts ?? {}).filter((n) => n > 0).length}`,
+          agir(m) {
+            const refs = Object.keys(cfg.atouts.liste).sort(() => Math.random() - 0.5).slice(0, 4);
+            m.atouts = {};
+            for (const r of refs) m.atouts[r] = 1 + (Math.random() < 0.3 ? 1 : 0);
+            const main = mainEquipe(m);
+            if (main) m.annonce = { genre: 'main', titre: main.nom, sous: bonusMain(main), refs: [...main.refs], couleur: JAUNE, t: 0 };
+            return [main ? `MAIN : ${main.nom}` : 'ATOUTS (PAS DE MAIN)', VERT];
+          },
+        },
+        {
+          texte: 'ANNONCE : MISE GAGNEE',
+          info: '',
+          agir(m) {
+            m.annonce = { genre: 'mise', titre: 'MISE x2 GAGNÉE', sous: '+160 $', defi: 'SANS ÊTRE TOUCHÉ', montant: 160, couleur: JAUNE, t: 0 };
+            return ['ANNONCE', VERT];
           },
         },
         {
