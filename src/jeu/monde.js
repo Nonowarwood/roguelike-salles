@@ -43,6 +43,7 @@ export function creerMonde(cfg) {
     projectiles: [], // bulles des ennemis
     objets: [], // cœurs et jauges à ramasser
     banniere: null, // nom de la salle en arrivant
+    annonce: null, // en grand au milieu : une main de poker, une mise ({ titre, sous, couleur, t })
     perdu: null,
     sortie: null,
     secousse: 0,

@@ -10,6 +10,8 @@ import { construireMurs } from './murs.js';
 import { hacher } from './sol.js';
 import { neonsBackrooms } from './backrooms.js';
 import { lumieresCasino } from './casino.js';
+import { mainEquipe, mainPoker, bonusMain } from '../jeu/atouts.js';
+import { texteDefi } from '../jeu/mise.js';
 import { texteNet } from './texte.js';
 import { imageMannequin, dpsMannequin } from '../jeu/mannequin.js';
 import { pointArme } from '../jeu/arme.js';
@@ -88,7 +90,12 @@ export function creerRendu(toile, cfg, img) {
     const Hh = toile.height;
     const back = m.etage.decor === 'backrooms';
     const decor = m.etage.decor ? cfg[m.etage.decor] : null; // (les Backrooms, le casino)
-    const e = m.etage.planque ? cfg.planque.ciel : decor ? decor.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
+    let e = m.etage.planque ? cfg.planque.ciel : decor ? decor.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
+    // Lumières coupées (règle du dé de destin) tant qu'on se bat : elles se
+    // rallument d'un coup quand la salle est vidée
+    const noir = m.salle.difficulte?.noir;
+    const dansLeNoir = noir != null && (m.salle.etat === 'combat' || m.salle.etat === 'destin');
+    if (dansLeNoir) e = [e[0] * noir, e[1] * noir, e[2] * noir, e[3] ?? 0];
     const clarte = 0.3 * e[0] + 0.55 * e[1] + 0.15 * e[2];
     const nuit = Math.max(0, Math.min(1, (1 - clarte) / 0.6));
     let n = 0;
@@ -117,8 +124,8 @@ export function creerRendu(toile, cfg, img) {
       ajouter(pos[0], pos[1], Lc.porteDoree.rayon, Lc.porteDoree.couleur, Lc.porteDoree.force * p.ouverture);
     }
     planque.lumieres(m, ajouter);
-    if (back) neonsBackrooms(cfg, m, ajouter);
-    if (m.etage.decor === 'casino') lumieresCasino(cfg, m, murs, ajouter);
+    if (back && !dansLeNoir) neonsBackrooms(cfg, m, ajouter);
+    if (m.etage.decor === 'casino' && !dansLeNoir) lumieresCasino(cfg, m, murs, ajouter);
     let k = 0;
     for (const b of m.balles) if (k++ < 24) ajouter(b.x, b.y, Lc.balle.rayon * (b.teinte ? 1.3 : 1), b.teinte ? couleurTir(b.teinte.couleur) : Lc.balle.couleur, Lc.balle.force * (b.teinte ? 1.4 : 1));
     k = 0;
@@ -1227,6 +1234,8 @@ export function creerRendu(toile, cfg, img) {
     dessinerAtoutsHud(m);
     if (!m.etage.planque) dessinerMinimap(ctx, m, L, 22, m.temps);
     dessinerSalle(m, L, Hh);
+    dessinerMise(m, L, options.cleMallette);
+    dessinerAnnonce(m, L, Hh);
     if (options.fps) texte(`${options.fps} i/s`, L - 24, 10, '#9a90a8');
     // Partie en ligne : son code et le nombre de joueurs, en bas
     if (options.reseau) texte(options.reseau, L / 2, Hh - 10, cfg.interface.vert);
@@ -1592,13 +1601,18 @@ export function creerRendu(toile, cfg, img) {
     const t = texteNet('PRENDRE', HUD.vert, HUD.ombre, 'hud');
     const nom = texteNet(A.max > 1 ? `${A.nom}  ${n + 1}/${A.max}` : A.nom, A.couleur, HUD.ombre, 'hud');
     const desc = texteNet(A.desc.toUpperCase(), HUD.texte, HUD.ombre, 'hud');
+    // (si elle améliore la main de poker de l'équipe : laquelle)
+    const avant = mainEquipe(m);
+    const apres = mainPoker(cfg, { ...(m.atouts ?? {}), [o.ref]: n + 1 });
+    const mieux = apres && (apres.rang > (avant?.rang ?? 0) || apres.nom !== avant?.nom) ? texteNet(`> ${apres.nom} : ${bonusMain(apres)}`, '#f4d58d', HUD.ombre, 'hud') : null;
+    const hm = mieux ? mieux.height + 2 : 0;
     const lc = cle ? cle.width + 3 : 0;
     const h1 = Math.max(t.height, cle ? cle.height : 0);
     const bas = Math.round(o.y - 7 - 64 - 12); // (au-dessus de la carte en grand)
-    const y = bas - h1 - nom.height - desc.height - 6;
+    const y = bas - h1 - nom.height - desc.height - 6 - hm;
     const x = Math.round(o.x - (lc + t.width) / 2);
     // (fond sombre derrière le texte : on doit pouvoir le lire en combat)
-    const L = Math.max(lc + t.width, nom.width, desc.width) + 6;
+    const L = Math.max(lc + t.width, nom.width, desc.width, mieux?.width ?? 0) + 6;
     ctx.globalAlpha = 0.7;
     ctx.fillStyle = '#0a070d';
     ctx.fillRect(Math.round(o.x - L / 2), y - 3, L, bas - y + 4);
@@ -1607,25 +1621,94 @@ export function creerRendu(toile, cfg, img) {
     ctx.drawImage(t, x + lc, y + Math.round((h1 - t.height) / 2));
     ctx.drawImage(nom, Math.round(o.x - nom.width / 2), y + h1 + 2);
     ctx.drawImage(desc, Math.round(o.x - desc.width / 2), y + h1 + nom.height + 4);
+    if (mieux) ctx.drawImage(mieux, Math.round(o.x - mieux.width / 2), y + h1 + nom.height + desc.height + 6);
   }
 
   // Atouts de l'équipe sous l'argent : chaque carte entière, réduite (la
   // même qu'au sol), et son niveau dans le coin s'il y en a plusieurs
+  // Les cartes de la main de poker (jeu/atouts.js) sont levées, liserées
+  // d'or, et le nom de la main est écrit dessous.
   function dessinerAtoutsHud(m) {
     const liste = Object.entries(m.atouts ?? {}).filter(([, n]) => n > 0);
     if (!liste.length) return;
     const Q = vieHud.place;
+    const main = mainEquipe(m);
     let x = Q.x;
-    const y = Q.y + 37;
+    const y = Q.y + 39;
     for (const [ref, n] of liste) {
       const im = atouts.carte(ref);
-      ctx.drawImage(im, x, y);
+      const dedans = main?.refs.includes(ref);
+      if (dedans) {
+        ctx.fillStyle = '#f4d58d';
+        ctx.fillRect(x - 1, y - 4, im.width + 2, im.height + 2);
+      }
+      ctx.drawImage(im, x, dedans ? y - 3 : y);
       if (n > 1) {
         const t = texteNet(`X${n}`, cfg.interface.vert, HUD.ombre, 'hud');
         ctx.drawImage(t, x + im.width - t.width + 1, y + im.height - t.height + 2);
       }
       x += im.width + 3;
     }
+    if (main) {
+      const t = texteNet(main.nom, '#f4d58d', HUD.ombre, 'hud');
+      ctx.drawImage(t, Q.x, y + 34);
+      const b = texteNet(bonusMain(main), HUD.terne, HUD.ombre, 'hud');
+      ctx.drawImage(b, Q.x, y + 34 + t.height + 1);
+    }
+  }
+
+  // La mise (jeu/mise.js), sous le nom de l'étage : proposée ([touche]
+  // MISER 40 $ · le défi · → 80 $, et le temps qui reste pour accepter), ou
+  // en cours (le défi, le chrono)
+  function dessinerMise(m, L, cle) {
+    const M = m.salle.mise;
+    if (!M || (M.etat !== 'offerte' && M.etat !== 'engagee')) return;
+    const y0 = 20;
+    const defi = texteDefi(cfg, M);
+    const morceaux = [];
+    if (M.etat === 'offerte') {
+      if (cle) morceaux.push(cle);
+      morceaux.push(texteNet(`MISER ${M.montant} $`, HUD.vert, HUD.ombre, 'hud'), texteNet(`· ${defi} ·`, '#f1e6cf', HUD.ombre, 'hud'), texteNet(`GAIN ${Math.round(M.montant * cfg.mise.gain)} $`, '#f4d58d', HUD.ombre, 'hud'));
+    } else {
+      const reste = M.defi === 'chrono' ? Math.max(0, Math.ceil(M.limite - (m.salle.t - M.debut))) : null;
+      // (le chrono : le temps qui reste à la place de la consigne)
+      morceaux.push(texteNet(`MISE ${M.montant} $`, '#f4d58d', HUD.ombre, 'hud'), texteNet(reste != null ? '· CHRONO' : `· ${defi}`, '#f1e6cf', HUD.ombre, 'hud'));
+      if (reste != null) morceaux.push(texteNet(`${reste} S`, reste <= 3 && Math.floor(m.temps * 4) % 2 ? '#ffffff' : '#ffb347', HUD.ombre, 'hud'));
+    }
+    const h = Math.max(...morceaux.map((t) => t.height));
+    const l = morceaux.reduce((a, t) => a + t.width, 0) + (morceaux.length - 1) * 4;
+    let x = Math.round(L / 2 - l / 2);
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = '#0a070d';
+    ctx.fillRect(x - 4, y0 - 3, l + 8, h + 6 + (M.etat === 'offerte' ? 3 : 0));
+    ctx.globalAlpha = 1;
+    for (const t of morceaux) {
+      ctx.drawImage(t, x, y0 + Math.round((h - t.height) / 2));
+      x += t.width + 4;
+    }
+    // (le temps qui reste pour accepter : une barre qui fond)
+    if (M.etat === 'offerte') {
+      const u = Math.max(0, 1 - M.t / cfg.mise.fenetre);
+      ctx.fillStyle = '#f4d58d';
+      ctx.fillRect(Math.round(L / 2 - (l / 2) * u), y0 + h + 2, Math.round(l * u), 1);
+    }
+  }
+
+  // Une annonce en grand au milieu : une main de poker, une mise gagnée ou perdue
+  function dessinerAnnonce(m, L, Hh) {
+    const A = m.annonce;
+    if (!A) return;
+    const u = Math.min(1, A.t * 4);
+    ctx.globalAlpha = Math.min(u, Math.max(0, (3 - A.t) * 2));
+    const t = texteNet(A.titre, A.couleur, '#0a070d');
+    const k = 2;
+    const y = Math.round(Hh * 0.3 + (1 - u) * 8);
+    ctx.drawImage(t, Math.round(L / 2 - (t.width * k) / 2), y, t.width * k, t.height * k);
+    if (A.sous) {
+      const s = texteNet(A.sous, '#f1e6cf', '#0a070d', 'hud');
+      ctx.drawImage(s, Math.round(L / 2 - s.width / 2), y + t.height * k + 3);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Icône d'une arme : son dessin sans les mains (CONFIG.armes[i].icone), ou à

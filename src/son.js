@@ -219,6 +219,16 @@ export function creerSon() {
       souffle({ duree: 0.06, volume: 0.25, filtre: 1800, filtre2: 600, type: 'bandpass', q: 2 });
       [1319, 1568, 2093].forEach((f, i) => bip({ f, f2: f, duree: 0.14, type: 'triangle', volume: 0.07, delai: 0.07 + i * 0.05 }));
     },
+    // Une meilleure main de poker : un petit arpège de machine à sous qui monte
+    main() {
+      [523, 659, 784, 1047, 1319].forEach((f, i) => bip({ f, f2: f, duree: 0.1, type: 'square', volume: 0.06, delai: i * 0.06 }));
+      bip({ f: 1568, f2: 1568, duree: 0.3, type: 'triangle', volume: 0.07, delai: 0.32 });
+    },
+    // Mise posée ou gagnée : la caisse, puis une clochette
+    mise() {
+      souffle({ duree: 0.06, volume: 0.25, filtre: 1800, filtre2: 600, type: 'bandpass', q: 2 });
+      [1047, 1319, 1568, 2093].forEach((f, i) => bip({ f, f2: f, duree: 0.12, type: 'triangle', volume: 0.07, delai: 0.06 + i * 0.05 }));
+    },
     perdu() {
       [392, 330, 262, 196].forEach((f, i) => bip({ f, f2: f * 0.97, duree: 0.22, type: 'square', volume: 0.07, delai: i * 0.2 }));
     },

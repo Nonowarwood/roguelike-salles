@@ -1469,6 +1469,9 @@ export const CONFIG = {
       bandit: { etage: 4, poids: 0.5 },
     },
     pvParEtage: 0.3, // les ennemis ont +30 % de PV à chaque étage
+    // … et +`pvParAtout` (part) pour chaque niveau d'atout de l'équipe : on
+    // ne rend jamais les héros moins forts, la maison suit leur main
+    pvParAtout: 0.04,
     tresors: 1, // salles au trésor par étage (une arme et un soin, cf. butin)
     // Formes des salles (jeu/forme.js) et leurs chances relatives. Le départ
     // et le boss sont toujours carrés ; les trésors n'ont pas de couloir ni
@@ -1497,6 +1500,23 @@ export const CONFIG = {
   atouts: {
     choix: 3,
     critique: 2.5, // × dégâts d'un coup critique
+    // Mains de poker (jeu/atouts.js, mainPoker) : les cartes des atouts de
+    // l'équipe (une par atout) ; la meilleure main seule compte, et multiplie
+    // les dégâts et la cadence. Le joker remplace n'importe quelle carte.
+    // `couleur` : cartes de la même enseigne qu'il faut pour une couleur.
+    mains: {
+      couleur: 4,
+      liste: {
+        paire: { nom: 'PAIRE', degats: 1.1, cadence: 1 },
+        deuxPaires: { nom: 'DEUX PAIRES', degats: 1.15, cadence: 1.1 },
+        brelan: { nom: 'BRELAN', degats: 1.25, cadence: 1.1 },
+        couleur: { nom: 'COULEUR', degats: 1.3, cadence: 1.2 }, // (4 cartes : plus facile qu'une quinte, donc sous elle)
+        quinte: { nom: 'QUINTE', degats: 1.35, cadence: 1.2 },
+        full: { nom: 'FULL', degats: 1.45, cadence: 1.25 },
+        carre: { nom: 'CARRÉ', degats: 1.6, cadence: 1.3 },
+        quinteFlush: { nom: 'QUINTE FLUSH', degats: 2, cadence: 1.4 },
+      },
+    },
     liste: {
       // carte : la carte du paquet qui le représente (rendu/atouts.js) ; 1 à 13
       // trèfle (as → roi), 14 à 26 cœur, 27 à 39 pique, 40 à 52 carreau, ou 'joker'.
@@ -1554,6 +1574,26 @@ export const CONFIG = {
     repos: { chance: 0.5, etage: 1 },
   },
 
+  // La mise (jeu/mise.js) : au début d'un combat ordinaire, `chance` qu'on
+  // propose à l'équipe de miser `base` $ (+ `parEtage` par étage, au plus
+  // tout son argent, au moins `minimum`) sur un défi ; `fenetre` secondes
+  // pour accepter (touche de la mallette). Tenu jusqu'à la salle vidée : la
+  // mise revient × `gain`. `defis` : son texte ({s} : la limite du chrono,
+  // `base` + `parEnnemi` × les ennemis, en secondes).
+  mise: {
+    chance: 0.45,
+    base: 30,
+    parEtage: 20,
+    minimum: 15,
+    fenetre: 4,
+    gain: 2,
+    defis: {
+      intouchable: { nom: 'NE PAS ÊTRE TOUCHÉ' },
+      chrono: { nom: 'FINIR EN {s} S', base: 6, parEnnemi: 2.2 },
+      sansRoulade: { nom: 'SANS ROULADE' },
+    },
+  },
+
   // Dé de destin (même physique que le dé de chance, autres couleurs). Lancé
   // tout seul : à la fin de la 1re salle de l'étage, il fixe les portes ; à
   // l'entrée des salles de combat suivantes, il fixe la difficulté.
@@ -1567,13 +1607,17 @@ export const CONFIG = {
       { nom: 'CARTE', texte: 'Trois chemins · tout l’étage sur la carte', couleur: '#8fd3ff', portes: 3, revele: true },
       { nom: 'PORTE DORÉE', texte: 'Quatre chemins · une salle dorée sur l’étage', couleur: '#f4d58d', portes: 4, doree: true },
     ],
-    // Aucun bonus : 1 est le pire, 6 le moins grave
+    // Les règles de la salle : 1 la plus dure, 6 rien de plus ; certaines
+    // paient (`argent` : × l'argent des ennemis). `ennemis` : en plus ;
+    // `fois` : × le nombre d'ennemis ; `vitesse`, `tir` (< 1 : plus souvent),
+    // `elites` : imposées ; `noir` : les lumières coupées tant qu'on se bat
+    // (seules restent celles des héros, des tirs…), × `noir` la lumière du lieu
     difficulte: [
       { nom: 'EMBUSCADE', texte: '3 ennemis de plus · plus rapides', couleur: '#e0566c', ennemis: 3, vitesse: 1.25 },
-      { nom: 'ÉLITE', texte: '1 ennemi de plus · 2 élites', couleur: '#e0566c', ennemis: 1, elites: 2 },
-      { nom: 'RENFORTS', texte: '2 ennemis de plus', couleur: '#ffb347', ennemis: 2 },
+      { nom: 'LUMIÈRES COUPÉES', texte: 'Dans le noir · argent x1,5', couleur: '#8fd3ff', ennemis: 1, noir: 0.12, argent: 1.5 },
+      { nom: 'ÉLITE', texte: '1 ennemi de plus · 2 élites · argent x1,5', couleur: '#e0566c', ennemis: 1, elites: 2, argent: 1.5 },
+      { nom: 'GROS LOT', texte: 'Deux fois plus d’ennemis · argent x2', couleur: '#f4d58d', fois: 1.8, argent: 2 },
       { nom: 'NERVEUX', texte: '1 ennemi de plus · ils tirent plus vite', couleur: '#ffb347', ennemis: 1, tir: 0.7 },
-      { nom: 'VIGILANTS', texte: '1 ennemi de plus', couleur: '#f1e6cf', ennemis: 1 },
       { nom: 'SANS SURPRISE', texte: 'Rien de plus', couleur: '#f1e6cf', ennemis: 0 },
     ],
   },

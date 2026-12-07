@@ -33,6 +33,7 @@
 // appliquerDestin). `m.sortie` : la porte franchie.
 
 import { poserScotchEtage } from './scotch.js';
+import { proposerMise, majMise, reglerMise } from './mise.js';
 import { creerEnnemi, creerChef, ennemisVivants, toucherEnnemi } from './ennemis.js';
 import { particule, nombre } from './particules.js';
 import { creerMasque, formerSalle, placeLibre, solEn, libre, PORTE } from './forme.js';
@@ -454,7 +455,7 @@ function lancerChef(m) {
   const cfg = m.cfg;
   const S = m.salle;
   const n0 = m.etage.numero;
-  const mult = { pv: 1 + (n0 - 1) * cfg.etage.pvParEtage, vitesse: 1, tir: 1, etage: n0 };
+  const mult = { pv: (1 + (n0 - 1) * cfg.etage.pvParEtage) * pression(m), vitesse: 1, tir: 1, etage: n0 };
   const [x, y] = placeAuMilieu(m);
   const chef = creerChef(cfg, S.descr.chef ?? 'jeton', x, y, mult);
   chef.t = -0.3;
@@ -535,13 +536,14 @@ function lancerCombat(m, F = null) {
   const d = S.descr;
   const j = m.joueur;
   const n0 = m.etage.numero;
-  const mult = { pv: (1 + (n0 - 1) * P.pvParEtage) * (F?.pv ?? 1), vitesse: F?.vitesse ?? 1, tir: F?.tir ?? 1, etage: n0 };
+  const mult = { pv: (1 + (n0 - 1) * P.pvParEtage) * (F?.pv ?? 1) * pression(m), vitesse: F?.vitesse ?? 1, tir: F?.tir ?? 1, etage: n0 };
+  let n = 1;
   if (d.type === 'boss') {
-    m.ennemis.push(creerEnnemi(cfg, 'boss', S.W / 2, S.H * 0.38, { ...mult, pv: 1 + (n0 - 1) * 0.35 }));
+    m.ennemis.push(creerEnnemi(cfg, 'boss', S.W / 2, S.H * 0.38, { ...mult, pv: (1 + (n0 - 1) * 0.35) * pression(m) }));
   } else {
     const sol = S.masque.sol.reduce((a, v) => a + v, 0);
     const k = (sol / P.surface) ** P.densite; // (plus de sol, plus d'ennemis)
-    const n = Math.max(1, Math.round((P.ennemis + Math.max(0, d.distance - 1) + (n0 - 1) * 2 + (F?.ennemis ?? 0)) * k));
+    n = Math.max(1, Math.round((P.ennemis + Math.max(0, d.distance - 1) + (n0 - 1) * 2 + (F?.ennemis ?? 0)) * k * (F?.fois ?? 1)));
     // Élites : un petit risque pour chacun (plus haut à chaque étage), et
     // celles qu'impose le dé
     let imposees = F?.elites ?? 0;
@@ -557,6 +559,14 @@ function lancerCombat(m, F = null) {
   S.difficulte = F;
   S.etat = 'combat';
   S.t = 0;
+  if (d.type === 'combat') proposerMise(m, n);
+}
+
+// La maison suit la main des héros : × les PV des ennemis selon le nombre
+// de niveaux d'atouts de l'équipe (CONFIG.etage.pvParAtout)
+function pression(m) {
+  const n = Object.values(m.atouts ?? {}).reduce((a, v) => a + v, 0);
+  return 1 + n * (m.cfg.etage.pvParAtout ?? 0);
 }
 
 // Des ennemis ([{ sorte, elite }]) apparaissent en cascade, loin des héros.
@@ -697,6 +707,7 @@ export function majSalle(m, dt) {
   const j = m.joueur;
   S.t += dt;
   if (m.banniere) m.banniere.t += dt;
+  if (m.annonce && (m.annonce.t += dt) > 3) m.annonce = null;
   for (const p of S.portes) {
     const avant = p.ouverture;
     p.ouverture = p.cible > p.ouverture ? Math.min(p.cible, p.ouverture + dt * 2.2) : Math.max(p.cible, p.ouverture - dt * 5);
@@ -746,6 +757,7 @@ export function majSalle(m, dt) {
       majDefi(m, dt);
       break;
     case 'combat':
+      majMise(m, dt); // (la mise : l'offre qui expire, le défi qui casse)
       // Renforts : quand il ne reste que `seuil` ennemis de la première vague
       if (S.renforts && m.ennemis.filter((e) => e.etat !== 'meurt').length <= S.renforts.seuil) {
         faireApparaitre(m, S.renforts.liste, S.renforts.mult);
@@ -755,6 +767,7 @@ export function majSalle(m, dt) {
       }
       if (S.t > 0.5 && !S.renforts && !ennemisVivants(m)) {
         d.videe = true;
+        reglerMise(m); // (une mise tenue paie)
         // Boss vaincu : la mallette de chacun grandit
         if (d.type === 'boss') pourChaque(m, (P) => agrandir(m.cfg, m.mallette) && nombre(m, P.joueur.x, P.joueur.y - 34, 'Mallette agrandie', m.cfg.interface.vert));
         if (d.type === 'combat' && Math.random() < m.cfg.butin.soinCombat) {

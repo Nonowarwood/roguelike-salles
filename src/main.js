@@ -26,6 +26,7 @@ import { creerRenduMallette } from './rendu/mallette.js';
 import { creerRenduDebug } from './rendu/debug.js';
 import { creerDecorBackrooms } from './rendu/backrooms.js';
 import { creerDecorCasino } from './rendu/casino.js';
+import { accepterMise } from './jeu/mise.js';
 import { creerSoins3D } from './rendu/soins3d.js';
 import { IMAGES_SOINS } from './rendu/objets.js';
 import { contexte, pourChaque, ajouterJoueur, retirerJoueur } from './jeu/joueurs.js';
@@ -486,6 +487,12 @@ async function demarrer() {
       () => {
         const libre = !monde.perdu && !transition && !monde.descente && !monde.chute && !P.aTerre;
         switch (o.action) {
+          case 'miser': // (la mise proposée en début de combat : jeu/mise.js)
+            if (libre) {
+              const nom = accepterMise(monde);
+              if (nom) P.sons.push(nom);
+            }
+            break;
           case 'interagir':
             if (libre && monde.interactif) {
               const nom = interagir(monde);
@@ -977,7 +984,7 @@ async function demarrer() {
     if (code === 'KeyN' && !invite()) salleRendu();
   });
 
-  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige' };
+  const SONS = { changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige', main: 'main', mise: 'mise' };
 
   const sourisPause = { x: -1, y: -1 };
   let avant = performance.now();
@@ -1136,7 +1143,14 @@ async function demarrer() {
     // Touche de la mallette : se sert du meuble à portée (trappe, soin,
     // présentoir : jeu/planque.js), sinon ouvre la mallette (et prend l'objet à portée)
     const libreMain = !monde.perdu && !transition && !monde.descente && !monde.chute && !monde.P.aTerre && !etatDe.lancer && !etatDestin.lancer;
-    if (appuyee('mallette') && libreMain && monde.interactif) {
+    if (appuyee('mallette') && libreMain && monde.salle.mise?.etat === 'offerte') {
+      // La mise proposée en début de combat : on l'accepte (jeu/mise.js)
+      if (invite()) reseau.envoyer({ action: 'miser' });
+      else {
+        const nom = accepterMise(monde);
+        if (nom) son[nom]?.();
+      }
+    } else if (appuyee('mallette') && libreMain && monde.interactif) {
       if (invite()) reseau.envoyer({ action: 'interagir' });
       else {
         const nom = interagir(monde);
@@ -1234,7 +1248,7 @@ async function demarrer() {
     vue.x = Math.round(j.x) + Math.round(cam.x - j.x + monde.coup.x);
     vue.y = Math.round(j.y) + Math.round(cam.y - j.y + monde.coup.y);
     if (options.message && (options.message.t -= dt) <= 0) options.message = null;
-    options.cleMallette = monde.aPortee || monde.interactif ? cleMallette() : null;
+    options.cleMallette = monde.aPortee || monde.interactif || monde.salle.mise?.etat === 'offerte' ? cleMallette() : null;
     options.clesPresentoir = defilant(monde.interactif) ? { precedente: cleAction('armePrecedente'), suivante: cleAction('armeSuivante') } : null;
     rendu.dessiner(monde, vue, s, options);
     renduMallette.hud(monde, dt, rendu.placeHud());

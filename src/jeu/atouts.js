@@ -10,6 +10,12 @@
 //    la balle (rebonds, perce, froid) ; jeu/monde.js s'en sert ;
 //  - apresMort (jeu/ennemis.js) : mort explosive, fragmentation, sangsue ;
 //  - jeu/joueur.js (roulade armée), jeu/ennemis.js (gilet), jeu/argent.js (avidité).
+//
+// Les mains de poker (CONFIG.atouts.mains) : chaque atout est une carte ;
+// les cartes de l'équipe (une par atout, quel que soit son niveau) forment
+// une main, la meilleure seule compte (paire, deux paires, brelan, quinte,
+// couleur, full, carré, quinte flush ; le joker remplace n'importe quelle
+// carte), et donne ses bonus de dégâts et de cadence (statsAtouts).
 
 import { particule, nombre, nouvelId } from './particules.js';
 import { exploser } from './ennemis.js';
@@ -52,7 +58,14 @@ export function prendreAtout(m, o) {
   const d = m.salle.descr;
   if (!d.objets.includes(o)) return null; // (déjà prise : en ligne, par un autre)
   const A = m.cfg.atouts.liste[o.ref];
+  const avant = mainEquipe(m);
   (m.atouts ??= {})[o.ref] = niveauAtout(m, o.ref) + 1;
+  // Une meilleure main : on l'annonce en grand
+  const apres = mainEquipe(m);
+  if (apres && (apres.rang > (avant?.rang ?? 0) || apres.nom !== avant?.nom)) {
+    m.annonce = { titre: apres.nom, sous: bonusMain(apres), couleur: '#f4d58d', t: 0 };
+    m.evenements.push({ type: 'main' });
+  }
   for (const p of d.objets.filter((p) => p.sorte === 'atout' && p.groupe === o.groupe)) {
     p.pris = true;
     if (p === o) continue;
@@ -71,13 +84,91 @@ export function prendreAtout(m, o) {
   return 'achat';
 }
 
-// Stats d'arme : gâchette (cadence), gros calibre (dégâts), chargeur XL
+// Les cartes de l'équipe : [{ ref, carte }] (carte : 1 à 52 ou 'joker')
+function cartesDe(cfg, atouts) {
+  return Object.entries(atouts ?? {})
+    .filter(([ref, n]) => n > 0 && cfg.atouts.liste[ref])
+    .map(([ref]) => ({ ref, carte: cfg.atouts.liste[ref].carte }));
+}
+const VALEURS = { 1: 'AS', 11: 'VALETS', 12: 'DAMES', 13: 'ROIS' };
+const deValeur = (r) => (r === 1 ? "D'AS" : `DE ${VALEURS[r] ?? r}`);
+
+// La meilleure main des atouts `atouts` ({ ref: niveau }) : { cle, nom, rang
+// (0 : rien), refs (les cartes qui la font), degats, cadence } — ou null
+export function mainPoker(cfg, atouts) {
+  const Mn = cfg.atouts.mains;
+  if (!Mn) return null;
+  const cartes = cartesDe(cfg, atouts);
+  const jokers = cartes.filter((c) => c.carte === 'joker').map((c) => c.ref);
+  const J = jokers.length;
+  const normales = cartes.filter((c) => c.carte !== 'joker').map((c) => ({ ref: c.ref, r: ((c.carte - 1) % 13) + 1, s: Math.floor((c.carte - 1) / 13) }));
+  // par valeur, de la plus fournie à la moins fournie (à égalité : la plus forte, l'as en haut)
+  const parValeur = new Map();
+  for (const c of normales) parValeur.set(c.r, [...(parValeur.get(c.r) ?? []), c.ref]);
+  const groupes = [...parValeur.entries()].sort((a, b) => b[1].length - a[1].length || (b[0] === 1 ? 14 : b[0]) - (a[0] === 1 ? 14 : a[0]));
+  const [g1, g2] = [groupes[0] ?? [0, []], groupes[1] ?? [0, []]];
+  const n1 = g1[1].length;
+  const n2 = g2[1].length;
+  // une suite de 5 valeurs (l'as en bas ou en haut), dans `liste`, avec les jokers
+  const suite = (liste) => {
+    const vals = new Map();
+    for (const c of liste) {
+      vals.set(c.r, c.ref);
+      if (c.r === 1) vals.set(14, c.ref);
+    }
+    for (let d = 10; d >= 1; d--) {
+      const manque = [0, 1, 2, 3, 4].filter((k) => !vals.has(d + k)).length;
+      if (manque <= J) return [...[0, 1, 2, 3, 4].map((k) => vals.get(d + k)).filter(Boolean), ...jokers];
+    }
+    return null;
+  };
+  const couleurs = [0, 1, 2, 3].map((s) => normales.filter((c) => c.s === s));
+  const R = (cle, refs, nom = Mn.liste[cle].nom) => ({ ...Mn.liste[cle], cle, nom, rang: Object.keys(Mn.liste).indexOf(cle) + 1, refs });
+  for (const L of couleurs) {
+    if (L.length + J < 5) continue;
+    const s = suite(L);
+    if (s) return R('quinteFlush', s);
+  }
+  if (n1 + J >= 4) return R('carre', [...g1[1], ...jokers], `CARRÉ ${deValeur(g1[0])}`);
+  if (Math.max(0, 3 - n1) + Math.max(0, 2 - n2) <= J && n2 > 0) return R('full', [...g1[1], ...g2[1], ...jokers]);
+  const q = normales.length + J >= 5 ? suite(normales) : null;
+  if (q) return R('quinte', q);
+  for (const L of couleurs) if (L.length + J >= Mn.couleur) return R('couleur', [...L.map((c) => c.ref), ...jokers]);
+  if (n1 + J >= 3) return R('brelan', [...g1[1], ...jokers], `BRELAN ${deValeur(g1[0])}`);
+  if (Math.max(0, 2 - n1) + Math.max(0, 2 - n2) <= J && n2 > 0) return R('deuxPaires', [...g1[1], ...g2[1], ...jokers]);
+  if (n1 + J >= 2) return R('paire', [...g1[1], ...jokers], n1 >= 1 ? `PAIRE ${deValeur(g1[0])}` : 'PAIRE');
+  return null;
+}
+
+// Le texte de ses bonus : « +25 % DÉGÂTS · +10 % CADENCE »
+export function bonusMain(main) {
+  if (!main) return '';
+  const p = (k) => Math.round((k - 1) * 100);
+  return [main.degats > 1 ? `+${p(main.degats)} % DÉGÂTS` : '', main.cadence > 1 ? `+${p(main.cadence)} % CADENCE` : ''].filter(Boolean).join(' · ');
+}
+
+// La main de l'équipe, gardée tant que ses atouts ne changent pas
+let memoMain = { cle: null, main: null };
+export function mainEquipe(m) {
+  const cle = JSON.stringify(m.atouts ?? {});
+  if (memoMain.cle !== cle) memoMain = { cle, main: mainPoker(m.cfg, m.atouts) };
+  return memoMain.main;
+}
+
+// Stats d'arme : gâchette (cadence), gros calibre (dégâts), chargeur XL,
+// et la main de poker de l'équipe
 export function statsAtouts(m, S) {
   const g = niveauAtout(m, 'gachette');
   const c = niveauAtout(m, 'calibre');
   const x = niveauAtout(m, 'chargeur');
-  if (!g && !c && !x) return S;
+  const main = mainEquipe(m);
+  if (!g && !c && !x && !main) return S;
   const R = { ...S };
+  if (main) {
+    R.degats *= main.degats;
+    R.cadence /= main.cadence;
+    R.maintenu /= main.cadence;
+  }
   if (g) {
     R.cadence /= 1 + 0.2 * g;
     R.maintenu /= 1 + 0.2 * g;

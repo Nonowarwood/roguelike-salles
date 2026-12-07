@@ -279,7 +279,8 @@ export function toucherEnnemi(m, e, degats, vx, vy, o = {}) {
     e.etat = 'meurt';
     e.t = 0;
     m.evenements.push({ type: e.sorte === 'boss' ? 'bossMeurt' : 'ennemiMeurt' });
-    lacherArgent(m, e.x, e.y - 4, valeurEnnemi(m.cfg, e, m.etage?.numero ?? 1) * (e.chef ? m.cfg.salles.chef.argent : 1));
+    // (× l'argent de la règle de la salle : le dé de destin)
+    lacherArgent(m, e.x, e.y - 4, Math.round(valeurEnnemi(m.cfg, e, m.etage?.numero ?? 1) * (e.chef ? m.cfg.salles.chef.argent : 1) * (m.salle?.difficulte?.argent ?? 1)));
     m.secousse = Math.max(m.secousse, e.sorte === 'boss' ? 8 : e.chef ? 6 : 3.5);
     // Coup fatal : hitstop (CONFIG.gel) et onde de choc
     if (m.cfg.gel.actif) m.gel = Math.max(m.gel, e.sorte === 'boss' ? m.cfg.gel.boss : m.cfg.gel.ennemi);
