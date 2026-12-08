@@ -63,39 +63,9 @@ function remplir(cfg, o, part) {
   return n;
 }
 
-// Calibre de l'arme A (CONFIG.munitions.noms : la boîte qui la recharge)
-export function calibreDe(A) {
-  if (!A) return 'poing';
-  if (A.calibre) return A.calibre;
-  if (A.son === 'plasma') return 'plasma';
-  if ((A.plombs ?? 1) > 1) return 'chevrotine';
-  if (A.sniper || (A.famille === 'fusil' && A.son === 'lourd')) return 'gros';
-  if (A.famille === 'pm') return 'pm';
-  if (A.famille === 'fusil') return 'fusil';
-  return 'poing';
-}
-
 // Armes de la mallette qui ont une réserve (ni l'arme de départ ni celles à énergie)
 const armesAReserve = (m) => m.mallette.objets.filter((p) => p.sorte === 'arme' && reserveMax(m.cfg, p.ref) !== Infinity);
 const manque = (m, p) => 1 - (p.reserve ?? reserveMax(m.cfg, p.ref)) / reserveMax(m.cfg, p.ref);
-
-// Calibre d'une caisse pleine qui tombe : celui de l'arme en main si elle
-// en manque, sinon de celle qui en manque le plus, sinon d'une arme de la
-// mallette au hasard ; null (rien à recharger) : celui de l'arme en main
-// au moment de la ramasser
-export function calibreVoulu(m) {
-  const armes = armesAReserve(m);
-  if (!armes.length) return null;
-  const cal = (p) => calibreDe(m.cfg.armes[p.ref]);
-  const enMain = armes.find((p) => p.ref === m.arme?.choix && manque(m, p) > 0);
-  if (enMain) return cal(enMain);
-  const pire = armes.filter((p) => manque(m, p) > 0).sort((a, b) => manque(m, b) - manque(m, a))[0];
-  return cal(pire ?? armes[Math.floor(Math.random() * armes.length)]);
-}
-
-// Boîte dessinée d'une caisse (rendu/dessin.js, rendu/planque.js) : son
-// calibre, sinon celui de l'arme en main ; `toutes` pour la demi-caisse
-export const calibreCaisse = (m, o) => (o.sorte === 'munitionsDemi' ? 'toutes' : o.ref ?? calibreDe(m.cfg.armes[m.arme?.choix]));
 
 // Ramasse une caisse : rend [texte, couleur] (ou null : personne n'en a besoin, on la laisse)
 export function ramasserMunitions(m, o) {
@@ -106,14 +76,7 @@ export function ramasserMunitions(m, o) {
     for (const p of armes) remplir(m.cfg, p, m.cfg.munitions.demi.part);
     return ['+MUNITIONS (TOUTES)', C];
   }
-  // Caisse d'un calibre : toutes les armes de ce calibre qui en manquent
-  if (o.ref) {
-    const cibles = armes.filter((p) => calibreDe(m.cfg.armes[p.ref]) === o.ref && manque(m, p) > 0);
-    if (!cibles.length) return null;
-    for (const p of cibles) remplir(m.cfg, p, 1);
-    return [`+${m.cfg.munitions.noms?.[o.ref] ?? 'MUNITIONS'}`, C];
-  }
-  // Caisse sans calibre : l'arme en main, sinon celle qui en a le plus besoin
+  // Caisse pleine : l'arme en main, sinon celle qui en a le plus besoin
   const enMain = armes.find((p) => p.ref === m.arme.choix && manque(m, p) > 0);
   const cible = enMain ?? armes.filter((p) => manque(m, p) > 0).sort((a, b) => manque(m, b) - manque(m, a))[0];
   if (!cible) return null;
@@ -121,12 +84,11 @@ export function ramasserMunitions(m, o) {
   return [`${m.cfg.armes[cible.ref].nom.toUpperCase()} : PLEIN`, C];
 }
 
-// Une caisse de munitions posée en (x, y) dans la salle actuelle (demi : une
-// demi-caisse ; pleine : du calibre qu'il faut, cf. calibreVoulu)
+// Une caisse de munitions posée en (x, y) dans la salle actuelle (demi : une demi-caisse)
 export function poserCaisse(m, x, y, demi = false) {
   const S = m.salle;
   const d = S.descr;
-  const o = { sorte: demi ? 'munitionsDemi' : 'munitions', ref: demi ? null : calibreVoulu(m), x, y, dx: x - S.W / 2, dy: y - S.H / 2, t: Math.random() * 3 };
+  const o = { sorte: demi ? 'munitionsDemi' : 'munitions', ref: null, x, y, dx: x - S.W / 2, dy: y - S.H / 2, t: Math.random() * 3 };
   d.objets.push(o);
   m.objets = d.objets;
   for (let k = 0; k < 10; k++) {

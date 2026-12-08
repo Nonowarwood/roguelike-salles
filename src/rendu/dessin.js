@@ -35,7 +35,8 @@ import { creerRenduPlanque } from './planque.js';
 import { creerRenduAtouts } from './atouts.js';
 import { creerRenduBureau } from './bureau.js';
 import { contexte, champ } from '../jeu/joueurs.js';
-import { reserve, aSec, calibreCaisse } from '../jeu/munitions.js';
+import { reserve, aSec } from '../jeu/munitions.js';
+import { creerBoites } from './boites.js';
 import { traitArme } from '../jeu/effets-tir.js';
 
 // Petit dessin en pixels à partir de lignes de caractères ('.' = vide).
@@ -1123,6 +1124,62 @@ export function creerRendu(toile, cfg, img) {
     return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   }
 
+  // Nuages toxiques (Carabine toxique) : une nappe verte au sol qui ondule
+  function dessinerNuages(m) {
+    for (const n of m.nuages ?? []) {
+      const u = Math.min(1, n.t / 0.25) * Math.min(1, (n.duree - n.t) / 0.6);
+      for (let k = 0; k < 3; k++) {
+        const a = n.t * (0.8 + k * 0.4) + k * 2.1;
+        const r = n.r * (0.55 + 0.12 * k);
+        ctx.globalAlpha = 0.28 * u;
+        ctx.fillStyle = k === 1 ? '#3fae2a' : '#7dff3a';
+        ctx.beginPath();
+        ctx.ellipse(Math.round(n.x + Math.cos(a) * n.r * 0.3), Math.round(n.y + Math.sin(a) * n.r * 0.15), r, r * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Singularités (Aimant) : un cœur noir cerclé de violet qui tourne
+  function dessinerSingularites(m) {
+    for (const S of m.singularites ?? []) {
+      const u = S.t / S.duree;
+      const r = Math.round(3 + 3 * Math.sin(Math.min(1, u * 4) * Math.PI * 0.5) - (u > 0.85 ? (u - 0.85) * 20 : 0));
+      if (r <= 0) continue;
+      ctx.fillStyle = '#b06bff';
+      const n = 10;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + S.t * 9;
+        ctx.fillRect(Math.round(S.x + Math.cos(a) * (r + 2)), Math.round(S.y + Math.sin(a) * (r + 2) * 0.7), 1, 1);
+      }
+      ctx.fillStyle = '#12051f';
+      ctx.beginPath();
+      ctx.ellipse(S.x, S.y, r, r * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Cible désignée (Designateur) : quatre coins rouges qui battent autour d'elle
+  function dessinerDesignes(m) {
+    for (const e of m.ennemis) {
+      if (e.designe == null || e.etat === 'meurt') continue;
+      const C = gabarit(cfg, e).corps;
+      const p = Math.round(2 + Math.sin(m.temps * 10) * 1.5);
+      const x0 = Math.round(e.x + C[0]) - p;
+      const y0 = Math.round(e.y + C[1]) - p;
+      const x1 = Math.round(e.x + C[0] + C[2]) + p;
+      const y1 = Math.round(e.y + C[1] + C[3]) + p;
+      for (const [c, d] of [['#0a070d', 1], ['#ff3b4f', 0]]) {
+        ctx.fillStyle = c;
+        for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+          ctx.fillRect(Math.min(x, x + sx * 4) + d, y + d, 5, 1);
+          ctx.fillRect(x + d, Math.min(y, y + sy * 4) + d, 1, 5);
+        }
+      }
+    }
+  }
+
   // Flaques toxiques des élites (au sol)
   function dessinerFlaques(m) {
     const C = cfg.ennemis.elite.affixes.toxique.couleur;
@@ -1272,6 +1329,7 @@ export function creerRendu(toile, cfg, img) {
     planque.dessinerSol(m); // tapis, ligne de tir, trappe
 
     dessinerFlaques(m);
+    dessinerNuages(m);
     dessinerAlertes(m); // (les cercles au sol des attaques des boss)
     // Ombres
     for (const mq of m.mannequins) {
@@ -1355,7 +1413,11 @@ export function creerRendu(toile, cfg, img) {
     // Tirs (rendu/tirs.js) : bulles des ennemis, balles du héros, impacts
     for (const p of m.projectiles) tirs.bulle(ctx, p, m.temps);
     dessinerChutes(m); // (rochers et pièces des boss)
+    dessinerSingularites(m);
+    tirs.arcs(ctx, m.balles, m.temps); // (Ioniseur : un arc entre deux balles)
     for (const b of m.balles) tirs.balle(ctx, b, m.temps);
+    for (const r of m.rayons ?? []) tirs.rayon(ctx, r, cfg.tirs.rayon);
+    dessinerDesignes(m);
     for (const i of m.impacts ?? []) tirs.impact(ctx, i);
     // Laser monté sur l'arme en main : un trait rouge de la bouche au viseur
     if (souris.dansFenetre && !m.perdu && accessoiresArme(m, a.choix).dessous === 'laser') dessinerLaser(a.bouche.x, a.bouche.y, souris.x - ox, souris.y - oy, m.temps);
@@ -1951,10 +2013,12 @@ export function creerRendu(toile, cfg, img) {
     ctx.globalAlpha = 1;
   }
 
-  // Boîte de munitions (pack « Free guns pixel art ») : l'image du calibre
-  // de la caisse (jeu/munitions.js calibreCaisse), posée comme un objet 3D
+  // Boîte de munitions (pack « Free guns pixel art »), posée comme un objet
+  // 3D : la caisse pleine fait défiler toutes les boîtes (rendu/boites.js),
+  // la demi-caisse montre un lot
+  const boite = creerBoites(img, cfg);
   function boiteMunitions(m, o) {
-    const im = img.munitions[calibreCaisse(m, o)] ?? img.munitions.toutes;
+    const im = o.sorte === 'munitionsDemi' ? img.munitions.toutes : boite(o.t);
     return { image: im, ox: Math.round(im.width / 2), oy: im.height };
   }
 

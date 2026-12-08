@@ -553,5 +553,71 @@ export function creerRenduTirs(cfg, img = {}) {
     g.drawImage(im, Math.round(d.x - im.width / 2), Math.round(d.y - d.z - im.height / 2 - 1));
   }
 
-  return { balle, eclair, impact, bulle, douille, couteauEnMain, imageBulle: spriteBulle };
+  // Un trait de pixels de (x0, y0) à (x1, y1), épais de `ep`
+  function trait(g, x0, y0, x1, y1, ep) {
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0)));
+    const o = Math.floor(ep / 2);
+    for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + ((x1 - x0) * i) / n) - o, Math.round(y0 + ((y1 - y0) * i) / n) - o, ep, ep);
+  }
+
+  // Ligne brisée d'éclair de (x0, y0) à (x1, y1) : un coude tous les ~6 px,
+  // décalé d'au plus `z` px (`graine` : le même dessin pendant une image)
+  function coudes(x0, y0, x1, y1, z, graine) {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.max(2, Math.round(d / 6));
+    const nx = -(y1 - y0) / (d || 1);
+    const ny = (x1 - x0) / (d || 1);
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      const h = Math.sin(graine * 12.9898 + i * 78.233) * 43758.5453;
+      const s = i === 0 || i === n ? 0 : ((h - Math.floor(h)) * 2 - 1) * z;
+      pts.push([x0 + (x1 - x0) * u + nx * s, y0 + (y1 - y0) * u + ny * s]);
+    }
+    return pts;
+  }
+
+  // Rayon instantané (Lance-rayon : jeu/monde.js) : un trait épais aux
+  // couleurs de l'arme qui s'amincit et s'efface (r : { pts, t, teinte }, duree)
+  function rayon(g, r, duree) {
+    const P = teintePlasma(r.teinte);
+    const u = r.t / duree;
+    const couches = [
+      [P.contour, 5, 0.5],
+      [P.couleur, 3, 0.95],
+      [P.coeur, 1, 1],
+    ];
+    for (const [c, ep0, a] of couches) {
+      const ep = Math.max(1, Math.round(ep0 * (1 - u)));
+      g.globalAlpha = a * (1 - u * u);
+      g.fillStyle = c;
+      for (let k = 1; k < r.pts.length; k++) trait(g, ...r.pts[k - 1], ...r.pts[k], ep);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // Arcs entre les balles de l'Ioniseur (b.lien : l'id de la précédente) :
+  // un éclair cerné de sombre, à la couleur de l'arme, au cœur blanc qui
+  // crépite ; il change de forme 20 fois par seconde
+  function arcs(g, balles, temps) {
+    if (!balles.some((b) => b.lien)) return;
+    const parId = new Map(balles.map((b) => [b.id, b]));
+    const graine = Math.floor(temps * 20);
+    for (const b of balles) {
+      const o = b.lien && parId.get(b.lien);
+      if (!o || Math.hypot(o.x - b.x, o.y - b.y) > (b.ions?.portee ?? 70)) continue;
+      const P = teintePlasma(b.teinte);
+      const pts = coudes(b.x, b.y, o.x, o.y, 3, graine + b.id);
+      for (const [c, ep, a] of [[P.contour, 3, 0.75], [P.couleur, 1, 1]]) {
+        g.globalAlpha = a;
+        g.fillStyle = c;
+        for (let k = 1; k < pts.length; k++) trait(g, ...pts[k - 1], ...pts[k], ep);
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = P.coeur;
+      for (let k = 1; k < pts.length; k++) if ((k + graine) % 3 === 0) trait(g, ...pts[k - 1], ...pts[k], 1);
+    }
+  }
+
+  return { balle, eclair, impact, bulle, douille, couteauEnMain, imageBulle: spriteBulle, rayon, arcs };
 }

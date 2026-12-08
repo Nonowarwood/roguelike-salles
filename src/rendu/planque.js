@@ -14,6 +14,7 @@ import { creerModele3D } from './modele3d.js';
 import { creerRenduRuine } from './ruine.js';
 import { deplierModeles } from './meubles-boutique.js';
 import { IMAGES_SOINS, IMAGE_EXTENSION } from './objets.js';
+import { creerBoites } from './boites.js';
 import { COEURS } from './portes.js';
 import { creerRenduCarton } from './carton.js';
 import { poseCarton, TAILLES, rayonCarton, hautCarton } from '../jeu/carton.js';
@@ -469,14 +470,16 @@ export function creerRenduPlanque(ctx, cfg, img, iconeArme, bureau) {
   }
 
   // Image d'un article de la boutique (le cœur max : deux fois plus grand)
+  const boite = creerBoites(img, cfg);
   function imageArticle(art) {
     if (art.sorte === 'arme') return { im: iconeArme(art.ref), k: 1 };
     if (art.sorte === 'soin') return { im: IMAGES_SOINS[art.ref], k: 1 };
     if (art.sorte === 'extension') return { im: IMAGE_EXTENSION, k: 1 };
-    if (art.sorte === 'munitions' || art.sorte === 'munitionsDemi') return { im: img.munitions[art.sorte === 'munitionsDemi' ? 'toutes' : art.ref ?? 'fusil'], k: 1 }; // (la boîte de son calibre)
+    if (art.sorte === 'munitionsDemi') return { im: img.munitions.toutes, k: 1 };
+    if (art.sorte === 'munitions') return { im: boite(performance.now() / 1000), k: 1 }; // (toutes les boîtes tour à tour : rendu/boites.js)
     return { im: COEURS.plein, k: 2 };
   }
-  const nomArticle = (art) => (art.sorte === 'arme' ? cfg.armes[art.ref].nom : art.sorte === 'soin' ? cfg.soins?.[art.ref]?.nom ?? art.ref : art.sorte === 'extension' ? 'EXTENSION DE MALLETTE' : art.sorte === 'munitions' ? cfg.munitions.noms[art.ref] ?? 'CAISSE DE MUNITIONS' : art.sorte === 'munitionsDemi' ? 'MUNITIONS POUR TOUTES' : 'COEUR MAX').toUpperCase();
+  const nomArticle = (art) => (art.sorte === 'arme' ? cfg.armes[art.ref].nom : art.sorte === 'soin' ? cfg.soins?.[art.ref]?.nom ?? art.ref : art.sorte === 'extension' ? 'EXTENSION DE MALLETTE' : art.sorte === 'munitions' ? 'CAISSE DE MUNITIONS' : art.sorte === 'munitionsDemi' ? 'MUNITIONS POUR TOUTES' : 'COEUR MAX').toUpperCase();
 
   // Établi : le meuble (il tremble quand on n'a pas de quoi payer), et l'arme
   // en main posée dessus, qui flotte un peu (elle sursaute à chaque niveau)

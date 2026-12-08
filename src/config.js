@@ -976,7 +976,7 @@ export const CONFIG = {
       reserve: 300, chargeur: 21, recharge: 1.4, cadence: 0.09, maintenu: 0.09, degats: 3, vitesseBalle: 240, portee: 420, dispersion: 0.09, recul: 1, secousse: 0.8,
       son: 'plasma', balle: { couleur: '#ff6fb5', coeur: '#ffffff', eclat: '#ffc2e2' }, douille: false },
     { nom: 'Bruleur', famille: 'poing', icone: '/sprites/guns/icones/bruleur.png', place: [2, 2], rang: 1, image: '/sprites/guns/bruleur.png', case: [18, 18], pivot: [7, 10], bouche: [15, 6],
-      reserve: Infinity, chargeur: 10, recharge: 1.6, cadence: 0.16, maintenu: 0.3, degats: 5, vitesseBalle: 260, portee: 440, dispersion: 0.04, recul: 1.5, secousse: 1.2,
+      reserve: Infinity, chargeur: 10, recharge: 1.6, cadence: 0.16, maintenu: 0.2, degats: 5, vitesseBalle: 260, portee: 440, dispersion: 0.04, recul: 1.5, secousse: 1.2,
       son: 'plasma', balle: { couleur: '#9dff6a', coeur: '#ffffff', eclat: '#d8ffb8' }, douille: false },
     { nom: 'Ioniseur', famille: 'pm', icone: '/sprites/guns/icones/ioniseur.png', place: [3, 2], rang: 2, image: '/sprites/guns/ioniseur.png', case: [25, 20], pivot: [11, 10], bouche: [22, 9],
       reserve: Infinity, chargeur: 30, recharge: 1.8, cadence: 0.1, maintenu: 0.1, degats: 4, vitesseBalle: 300, portee: 480, dispersion: 0.06, recul: 1.4, secousse: 1,
@@ -1006,7 +1006,7 @@ export const CONFIG = {
       reserve: 30, chargeur: 4, recharge: 2.3, cadence: 0.6, maintenu: 0.6, degats: 34, vitesseBalle: 640, portee: 480, dispersion: 0.006, recul: 5, secousse: 3.6, son: 'lourd' },
     { nom: 'Aimant', famille: 'fusil', icone: '/sprites/guns/icones/aimant.png', place: [5, 2], rang: 2, image: '/sprites/guns/aimant.png', case: [48, 20], pivot: [13, 12], bouche: [45, 6],
       chargeur: 6, recharge: 1.9, cadence: 0.7, maintenu: 0.7, degats: 4, plombs: 6, vitesseBalle: 320, portee: 220, dispersion: 0.24, recul: 4.5, secousse: 3, son: 'chevrotine' },
-    { nom: 'Lance-roquettes', calibre: 'roquette', famille: 'fusil', icone: '/sprites/guns/icones/roquettes.png', place: [6, 3], rang: 3, image: '/sprites/guns/roquettes.png', case: [59, 25], pivot: [28, 16], bouche: [56, 8],
+    { nom: 'Lance-roquettes', famille: 'fusil', icone: '/sprites/guns/icones/roquettes.png', place: [6, 3], rang: 3, image: '/sprites/guns/roquettes.png', case: [59, 25], pivot: [28, 16], bouche: [56, 8],
       reserve: 8, chargeur: 2, recharge: 2.6, cadence: 0.8, maintenu: 0.8, degats: 20, vitesseBalle: 260, portee: 600, dispersion: 0.01, recul: 7, secousse: 5, son: 'lourd' },
   ],
 
@@ -1016,8 +1016,9 @@ export const CONFIG = {
   // `budget` / (dégâts × plombs) balles (au moins `min` chargeurs), × `parRang`
   // par rang au-dessus du 1er ; `reserve` dans une arme la fixe à la main.
   // À sec, l'arme passe à la suivante qui a des balles.
-  // Caisses (au sol, ramassées en passant dessus) : `pleine` remplit les
-  // armes de son calibre (cf. plus bas), `demi` rend `part` de leur réserve à toutes les armes de la mallette.
+  // Caisses (au sol, ramassées en passant dessus) : `pleine` remplit l'arme
+  // en main (sinon celle qui en manque le plus), `demi` rend `part` de leur
+  // réserve à toutes les armes de la mallette.
   // Une salle de combat vidée en lâche une avec `chance` (+`manque` par salle
   // vidée sans caisse depuis la dernière ; `demi` : part des caisses qui
   // sont des demi-caisses) ; boss, mini-boss et défi : une pleine à coup sûr.
@@ -1031,12 +1032,13 @@ export const CONFIG = {
     demi: { part: 0.4 },
     couleur: '#f4d58d',
     // Les boîtes (scripts/extraire-munitions.py, public/sprites/munitions/) :
-    // une par calibre (jeu/munitions.js calibreDe ; `calibre` dans une arme
-    // le fixe à la main). Une caisse pleine est d'un calibre, choisi quand
-    // elle tombe ou entre en boutique (celui de l'arme en main si elle en
-    // manque, sinon de celle qui en manque le plus) : elle remplit les armes
-    // de ce calibre. La demi-caisse : un lot de boîtes (`toutes`).
-    noms: { poing: 'BALLES DE POING', pm: 'BALLES DE PM', fusil: 'BALLES DE FUSIL', gros: 'GROS CALIBRE', chevrotine: 'CARTOUCHES', plasma: 'CELLULES A PLASMA', roquette: 'ROQUETTES' },
+    // la caisse pleine vaut pour toutes les armes, alors elle montre toutes
+    // les `boites` tour à tour (rendu/boites.js) : une toutes les `tour` s,
+    // `bascule` : part du tour où elle tourne sur elle-même pour changer.
+    // La demi-caisse : un lot de boîtes (`toutes`).
+    boites: ['poing', 'pm', 'fusil', 'gros', 'chevrotine', 'plasma', 'roquette'],
+    tour: 0.9,
+    bascule: 0.14,
   },
 
   // Les traits des armes (jeu/effets-tir.js) : ce qui rend chacune unique,
@@ -1054,16 +1056,34 @@ export const CONFIG = {
   //    vers l'ennemi le plus proche après un coup ;
   //  - colle { delai, rayon, part } : elle se plante dans l'ennemi et explose ;
   //  - marque { duree, bonus } : l'ennemi touché prend `bonus` de dégâts en plus ;
-  //  - cristaux { n, duree, rayon, part } : chaque balle laisse un cristal
-  //    dans l'ennemi (ils s'éteignent `duree` s après le dernier) ; au n-ième,
-  //    ils explosent (× les dégâts de la balle) ;
-  //  - poison { duree, part, rayon } : comme le feu, et à la mort de
-  //    l'ennemi il passe à ceux à moins de `rayon` px ;
-  //  - festin (n) : un ennemi abattu remet n balles dans le chargeur ;
+  //  - explose.sprite : l'explosion dessinée (CONFIG.effets) ;
+  //  - aiguilles { part, rayon, plus } : la balle reste plantée dans
+  //    l'ennemi ; quand le tireur recharge, chaque ennemi piqué explose
+  //    (n aiguilles × `part` × les dégâts d'une balle, dans `rayon` + `plus`
+  //    px par aiguille, 40 au plus) ;
+  //  - poison { duree, part } : comme le feu ; nuage { rayon, duree, dps } :
+  //    l'ennemi empoisonné qui meurt laisse un nuage toxique au sol, qui
+  //    empoisonne ceux qui y passent ;
+  //  - ions { portee, part, tic } : un arc électrique relie la balle à la
+  //    précédente (moins de `portee` px) et blesse ce qu'il traverse
+  //    (`part` × les dégâts, une fois par `tic` s et par ennemi) ;
+  //  - faisceau : un rayon instantané (toute sa portée d'un coup, qui
+  //    traverse sans faiblir et ricoche selon `rebonds`) ;
+  //  - salve { fois } : avec une rafale, si toutes ses balles touchent le
+  //    même ennemi, la dernière fait `fois` × ses dégâts ;
+  //  - antiBulles : la balle détruit les tirs ennemis qu'elle croise ;
   //  - rebondForce (×) : les dégâts à chaque ricochet sur un mur ;
-  //  - boomerang : au bout de sa portée (ou contre un mur), elle revient
-  //    une fois et peut retoucher les mêmes ennemis ;
-  //  - repousse négatif : attire l'ennemi vers le tireur.
+  //    rebondVise : après un ricochet, elle file vers l'ennemi le plus proche ;
+  //  - designe { force } : le premier ennemi touché est désigné (un viseur
+  //    rouge) : toutes les balles de l'arme le suivent (rad/s) ; à sa mort
+  //    la désignation passe au plus proche ;
+  //  - boomerang { retour } : au bout de sa portée (ou contre un mur), elle
+  //    revient une fois, × `retour` de dégâts, et peut retoucher les mêmes ;
+  //  - singularite { rayon, duree, force, part } : le plomb du milieu ouvre,
+  //    où il s'arrête, un trou qui attire les ennemis à moins de `rayon` px
+  //    pendant `duree` s, puis claque (`part` × les dégâts du plomb) ;
+  //  - pilotee (rad/s) : elle tourne vers le viseur du tireur, et explose
+  //    en l'atteignant.
   // Effets de l'arme : rafale { n, ecart (s) } ; chauffe { depart (× délai
   // au début), temps (s pour être à fond) } ; roulette (chaque balle : un
   // effet de `ROULETTE` au hasard) ; charge { duree, max (× dégâts à fond),
@@ -1072,9 +1092,14 @@ export const CONFIG = {
   // une balle sur `tous` est une grenade ; economie (chance qu'un tir ne
   // coûte rien) ; surchauffe { regen (balles/s), delai (s) } : sans tirer
   // depuis `delai` s, le chargeur remonte seul (arme à énergie, à vide :
-  // elle refroidit le temps de sa recharge) ; chargeGuidee (rad/s) : le tir
-  // chargé à fond est guidé ; rage (part) : dégâts + `rage` par cran de vie
-  // perdu ; calme (s) : sans tirer depuis ce temps, le tir est critique.
+  // elle refroidit le temps de sa recharge) ; novaFeu { rayon, part, feu } :
+  // à la surchauffe, une onde de feu part du tireur (`part` × les dégâts) ;
+  // frenesie { max, duree, cadence, degats } : chaque ennemi abattu ajoute
+  // un cran (au plus `max`), qui accélère le tir de `cadence` et ajoute
+  // `degats` ; un cran tombe toutes les `duree` s sans tuer ; finChargeur
+  // { n, rayon, part } : les `n` dernières balles du chargeur explosent ;
+  // derniere { fois } : la dernière balle du chargeur fait `fois` × ses
+  // dégâts et traverse tout.
   traits: {
     Pistolet: { texte: 'FIDELE : JAMAIS A SEC' },
     'Colt M1911': { texte: 'STOPPEUR : REPOUSSE FORT', repousse: 3.5 },
@@ -1111,22 +1136,22 @@ export const CONFIG = {
     'KS-23': { texte: 'PLOMBS EXPLOSIFS', explose: { rayon: 14, part: 0.6 } },
     'Trench gun': { texte: 'SOUFFLE DE DRAGON : FEU', feu: { duree: 2, part: 0.5 } },
     'Barrett .50': { texte: 'TRAVERSE ET EXPLOSE', perce: 3, explose: { rayon: 30, part: 0.5 } },
-    // Armes sci-fi
-    Oursin: { texte: 'CRISTAUX : 7 PLANTES, ILS EXPLOSENT', chercheuse: 4, cristaux: { n: 7, duree: 2.5, rayon: 30, part: 6 } },
-    Bruleur: { texte: 'SURCHAUFFE · CHARGE GUIDEE', surchauffe: { regen: 4, delai: 0.4 }, charge: { duree: 0.8, max: 3.5, taille: 2.4 }, chargeGuidee: 7 },
-    Ioniseur: { texte: 'IONS : RALENTIT · SURCHAUFFE', froid: true, surchauffe: { regen: 10, delai: 0.35 } },
-    Rageur: { texte: 'RAGE : +40 % PAR CRAN PERDU', rage: 0.4, surchauffe: { regen: 9, delai: 0.35 } },
-    'Lance-rayon': { texte: 'RAYON : TRAVERSE TOUT · SURCHAUFFE', perce: 99, surchauffe: { regen: 1.2, delai: 0.8 } },
-    'Carabine toxique': { texte: 'POISON QUI SE TRANSMET A LA MORT', poison: { duree: 4, part: 0.45, rayon: 48 } },
-    'Fusil de bord': { texte: 'FESTIN : UN ENNEMI ABATTU REND 5 BALLES', festin: 5 },
-    Patrouille: { texte: 'RAFALE DE 4 QUI MARQUE', rafale: { n: 4, ecart: 0.05 }, marque: { duree: 3, bonus: 0.25 } },
-    Arroseuse: { texte: 'CHAUFFE · 1 TIR SUR 4 GRATUIT', chauffe: { depart: 2, temps: 1.2 }, economie: 0.25 },
-    'Sang-froid': { texte: 'CALME 0,7 S : TIR CRITIQUE', calme: 0.7 },
-    Carambole: { texte: 'RICOCHE 3 FOIS · +30 % PAR BANDE', rebonds: 3, rebondForce: 1.3 },
-    Designateur: { texte: 'MARQUE +35 % · TRAVERSE 1', marque: { duree: 4, bonus: 0.35 }, perce: 1 },
-    Boomerang: { texte: 'BOOMERANG : REVIENT ET TRAVERSE', perce: 3, boomerang: true },
-    Aimant: { texte: 'AIMANT : ATTIRE LES ENNEMIS', repousse: -1 },
-    'Lance-roquettes': { texte: 'ROQUETTES GUIDEES', chercheuse: 2.2, explose: { rayon: 46, part: 1.5 } },
+    // Armes sci-fi : chacune change la façon de jouer
+    Oursin: { texte: 'AIGUILLES : EXPLOSENT A LA RECHARGE', chercheuse: 4, aiguilles: { part: 1.2, rayon: 14, plus: 1.5 } },
+    Bruleur: { texte: 'SURCHAUFFE : ONDE DE FEU', surchauffe: { regen: 4, delai: 0.4 }, novaFeu: { rayon: 70, part: 3, feu: { duree: 2.5, part: 0.8 } } },
+    Ioniseur: { texte: 'UN ARC RELIE LES BALLES', surchauffe: { regen: 10, delai: 0.35 }, ions: { portee: 70, part: 0.6, tic: 0.2 } },
+    Rageur: { texte: 'FRENESIE : CHAQUE MORT ACCELERE', surchauffe: { regen: 9, delai: 0.35 }, frenesie: { max: 5, duree: 2.5, cadence: 0.08, degats: 0.15 } },
+    'Lance-rayon': { texte: 'RAYON INSTANTANE : RICOCHE 2 FOIS', faisceau: true, perce: 99, rebonds: 2, surchauffe: { regen: 1.2, delai: 0.8 } },
+    'Carabine toxique': { texte: 'POISON : NUAGE TOXIQUE A LA MORT', poison: { duree: 4, part: 0.45 }, nuage: { rayon: 28, duree: 3, dps: 6 } },
+    'Fusil de bord': { texte: 'LES 6 DERNIERES BALLES EXPLOSENT', finChargeur: { n: 6, rayon: 22, part: 2 } },
+    Patrouille: { texte: 'RAFALE DE 4 DANS LA CIBLE : X4', rafale: { n: 4, ecart: 0.05 }, salve: { fois: 4 } },
+    Arroseuse: { texte: 'DETRUIT LES TIRS ENNEMIS', antiBulles: true },
+    'Sang-froid': { texte: 'DERNIERE BALLE : X4, TRAVERSE', derniere: { fois: 4 } },
+    Carambole: { texte: 'RICOCHE VERS L\'ENNEMI · +30 %', rebonds: 3, rebondForce: 1.3, rebondVise: true },
+    Designateur: { texte: 'DESIGNE : TOUTES LES BALLES SUIVENT', designe: { force: 7 } },
+    Boomerang: { texte: 'BOOMERANG : REVIENT X2', perce: 3, boomerang: { retour: 2 } },
+    Aimant: { texte: 'SINGULARITE : REGROUPE LES ENNEMIS', singularite: { rayon: 72, duree: 1.1, force: 1100, part: 3 } },
+    'Lance-roquettes': { texte: 'PILOTEE : EXPLOSE AU VISEUR', pilotee: 4.5, explose: { rayon: 46, part: 1.5, sprite: 'explosion' } },
   },
 
   // Synergies (jeu/synergies.js) : deux choses précises ensemble débloquent un
@@ -1435,6 +1460,11 @@ export const CONFIG = {
     elan: { image: '/sprites/effets/elan.png', case: [48, 32], images: 8, fps: 20, ancre: [30, 31], gauche: true },
     freinage: { image: '/sprites/effets/freinage.png', case: [64, 64], images: 7, fps: 15, ancre: [42, 47], gauche: true },
     bouffee: { image: '/sprites/effets/bouffee.png', case: [32, 32], images: 6, fps: 16, ancre: [18, 25], gauche: true },
+    // Explosions (« explosion pack 1 », CC0 : scripts/extraire-explosions.py) ;
+    // `sol` : px sous le point de l'explosion où se pose l'anneau (les balles
+    // volent 8 px au-dessus du sol)
+    explosion: { image: '/sprites/effets/explosion.png', case: [126, 124], images: 12, fps: 16, ancre: [63, 106], sol: 8 },
+    petiteExplosion: { image: '/sprites/effets/petiteExplosion.png', case: [37, 40], images: 7, fps: 20, ancre: [18, 20] },
   },
   poussiere: { pas: 0.32, opacitePas: 0.75, depart: 'elan', departVertical: 'bouffee', atterrissage: 'freinage' },
 
@@ -1802,8 +1832,9 @@ export const CONFIG = {
   // impacts, en secondes ; mur : étoile puis poussière ; chair : étincelle sur
   // un ennemi ; fin : bouffée en bout de portée ; fumee : à la bouche (pompe,
   // lourd, silencieux) ; souffle : anneau des armes lourdes ; plasma : anneau
-  // cyan ; bulle : une bulle ennemie qui éclate
-  tirs: { eclair: 0.1, impacts: { mur: 0.24, chair: 0.14, fin: 0.3, fumee: 0.55, souffle: 0.16, plasma: 0.26, bulle: 0.22, lame: 0.26, parade: 0.3 } },
+  // cyan ; bulle : une bulle ennemie qui éclate ; rayon : le tracé du
+  // Lance-rayon s'efface
+  tirs: { eclair: 0.1, rayon: 0.3, impacts: { mur: 0.24, chair: 0.14, fin: 0.3, fumee: 0.55, souffle: 0.16, plasma: 0.26, bulle: 0.22, lame: 0.26, parade: 0.3 } },
 
   // Couteau (jeu/couteau.js, touche V) : toujours sur soi, à part de la
   // mallette. Un coup en arc devant le viseur (portee : px depuis le héros,

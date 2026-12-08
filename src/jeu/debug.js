@@ -16,7 +16,7 @@ import { particule } from './particules.js';
 import { nouveauCarton } from './carton.js';
 import { placerScotch } from './scotch.js';
 import { mainEquipe, bonusMain, niveauAtout } from './atouts.js';
-import { reserveMax, calibreVoulu } from './munitions.js';
+import { reserveMax } from './munitions.js';
 import { synergiesActives } from './synergies.js';
 
 const VERT = '#3dff7f';
@@ -194,19 +194,10 @@ export function lignes(m, onglet) {
           texte: nom,
           info: 'A RAMASSER',
           agir(m) {
-            poserAuSol(m, sorte, sorte === 'munitions' ? calibreVoulu(m) : null, 26); // (une caisse du calibre qu'il faut)
+            poserAuSol(m, sorte, null, 26);
             return [`${nom} POSE AU SOL`, VERT];
           },
         });
-      // Une caisse de chaque calibre (CONFIG.munitions.noms)
-      L.push({
-        texte: 'UNE BOITE PAR CALIBRE',
-        info: 'A RAMASSER',
-        agir(m) {
-          for (const cal of Object.keys(m.cfg.munitions.noms)) poserAuSol(m, 'munitions', cal, 40);
-          return ['BOITES POSEES AU SOL', VERT];
-        },
-      });
       // Cartons (comme dans les trésors) : posés devant le héros
       const armeLibre = () => {
         const libres = [...cfg.armes.keys()].filter((i) => !dansMallette(m, i));

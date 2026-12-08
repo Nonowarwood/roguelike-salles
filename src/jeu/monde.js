@@ -59,6 +59,9 @@ export function creerMonde(cfg) {
     gel: 0, // hitstop : le monde se fige un instant (coup fatal, blessure)
     coup: { x: 0, y: 0 }, // recul de la caméra, dans l'axe du dernier tir
     ondes: [], // ondes de choc (morts d'ennemis) : { x, y, t, r, couleur }
+    rayons: [], // tracés des rayons instantanés (Lance-rayon) : { pts, t, teinte }
+    nuages: [], // nuages toxiques (Carabine toxique : jeu/effets-tir.js)
+    singularites: [], // trous qui attirent les ennemis (Aimant : jeu/effets-tir.js)
     argent: 0, // la cagnotte de l'équipe, en $ (jeu/argent.js)
     billets: [], // billets au sol, lâchés par les ennemis
     recoil: null,
@@ -86,6 +89,8 @@ export function majMonde(m, dt, commandes) {
   m.coup.y *= kc;
   for (const o of m.ondes) o.t += dt;
   m.ondes = m.ondes.filter((o) => o.t < 0.3);
+  for (const r of m.rayons ?? []) r.t += dt;
+  m.rayons = (m.rayons ?? []).filter((r) => r.t < m.cfg.tirs.rayon);
   // Hitstop : tout se fige quelques images (le coup se sent)
   if (m.gel > 0) {
     m.gel -= dt;
@@ -144,10 +149,29 @@ function majBalles(m, dt) {
     // (ses dégâts remplissent la jauge du dé de son tireur)
     const T = m.joueurs.find((P) => P.id === b.tireur);
     if (T) contexte(m, T);
-    majBalle(m, b, dt);
+    if (b.faisceau) resoudreFaisceau(m, b);
+    else majBalle(m, b, dt);
   }
   if (avant) contexte(m, avant);
   m.balles = m.balles.filter((b) => !b.fini);
+}
+
+// Rayon instantané (trait « faisceau ») : la balle fait tout son chemin
+// d'un coup, à petits pas (elle touche, traverse et ricoche comme une
+// autre) ; on garde les coins de son tracé pour le dessiner
+function resoudreFaisceau(m, b) {
+  const pts = [[b.x, b.y]];
+  let angle = b.angle;
+  for (let n = 0; n < 1500 && !b.fini; n++) {
+    majBalle(m, b, 1 / 300);
+    if (b.angle !== angle) {
+      pts.push([b.x, b.y]);
+      angle = b.angle;
+    }
+  }
+  b.fini = true;
+  pts.push([b.x, b.y]);
+  m.rayons.push({ pts: pts.map(([x, y]) => [Math.round(x), Math.round(y)]), t: 0, teinte: b.teinte });
 }
 
 function majBalle(m, b, dt) {
@@ -181,6 +205,7 @@ function majBalle(m, b, dt) {
         const [x0, y0, x1, y1] = boiteCarton(K);
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           toucherCarton(m, K, b.degats, b.vx);
+          if (finEffets(m, b)) break; // (explose ; le boomerang revient)
           b.fini = true;
           finBalle(m, b, 'mur');
           break;
@@ -198,6 +223,7 @@ function majBalle(m, b, dt) {
             const v = 40 + Math.random() * 50;
             particule(m, { x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vie: 0.15 + Math.random() * 0.15, couleur: Math.random() < 0.5 ? '#d8cfc0' : '#8a7f8f', frein: 8 });
           }
+          if (finEffets(m, b)) break; // (explose ; le boomerang revient)
           b.fini = true;
           finBalle(m, b, 'mur');
           break;
@@ -220,7 +246,7 @@ function majBalle(m, b, dt) {
           if (passe && b.perce > 0) {
             b.perce--;
             b.touches.push(e.id);
-            b.degats = Math.max(1, Math.round(b.degats * 0.75));
+            if (!b.faisceau) b.degats = Math.max(1, Math.round(b.degats * 0.75)); // (le rayon ne faiblit pas)
           } else b.fini = true;
           finBalle(m, b, 'chair', b.fini);
           break;

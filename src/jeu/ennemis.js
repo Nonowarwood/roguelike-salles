@@ -18,7 +18,7 @@
 // bandit manchot (tourelle). Affixes d'élite : CONFIG.ennemis.elite.affixes ;
 // les flaques toxiques sont dans m.flaques ({ x, y, r, t, duree }).
 
-import { particule, nombre, nouvelId, impact } from './particules.js';
+import { particule, nombre, nouvelId, impact, effet } from './particules.js';
 import { parer } from './couteau.js';
 import { glisser, chemin, voit, murEn, libre } from './forme.js';
 import { contexte, plusProche, mettreATerre } from './joueurs.js';
@@ -80,12 +80,15 @@ export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
 
 // Explosion en (x, y) : les ennemis dans `rayon` prennent `degats`, et les
 // héros un cœur si `heros` (bombe, atout « mort explosive ») ; o.petit : une
-// petite explosion (balles explosives : moins de secousse et d'éclats)
+// petite explosion (balles explosives : moins de secousse et d'éclats) ;
+// o.sprite : l'explosion dessinée du pack (CONFIG.effets), qui remplace la
+// plupart des éclats
 export function exploser(m, x, y, rayon, degats, heros = true, o = {}) {
   m.secousse = Math.max(m.secousse, o.petit ? 2.5 : 6);
   m.ondes.push({ x, y, t: 0, r: rayon, couleur: '#ffb347' });
   m.evenements.push({ type: 'explosion', petit: !!o.petit });
-  for (let i = 0; i < (o.petit ? 12 : 34); i++) {
+  if (o.sprite) effet(m, o.sprite, x, y + (m.cfg.effets[o.sprite]?.sol ?? 0));
+  for (let i = 0; i < (o.petit ? 12 : 34) * (o.sprite ? 0.35 : 1); i++) {
     const a = Math.random() * Math.PI * 2;
     const v = 30 + Math.random() * rayon * 2.6;
     const c = ['#fff3b0', '#ffb347', '#ff6b3a', '#ff4d5e', '#6b5d52'][i % 5];

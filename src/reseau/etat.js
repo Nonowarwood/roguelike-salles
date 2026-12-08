@@ -81,6 +81,9 @@ export function serialiser(m, avecEtage) {
     billets: m.billets,
     flaques: m.flaques,
     flammes: m.flammes, // (tapis de feu : jeu/effets-tir.js)
+    rayons: m.rayons, // (Lance-rayon, Carabine toxique, Aimant : jeu/effets-tir.js)
+    nuages: m.nuages,
+    singularites: m.singularites,
     argent: m.argent,
     atouts: m.atouts,
     banniere: m.banniere,
@@ -103,7 +106,7 @@ export function serialiser(m, avecEtage) {
 // rend les événements à jouer. idLocal : ce joueur-ci (le monde pointe sur lui).
 export function appliquerEtat(m, texte, idLocal) {
   const e = JSON.parse(texte, relire);
-  for (const k of ['temps', 'graine', 'lent', 'mannequins', 'balles', 'douilles', 'particules', 'nombres', 'eclairs', 'impacts', 'effets', 'ondes', 'ennemis', 'projectiles', 'billets', 'flaques', 'flammes', 'argent', 'atouts', 'banniere', 'annonce', 'perdu', 'victoire', 'stats', 'alertes', 'secousse', 'gel', 'coup']) m[k] = e[k];
+  for (const k of ['temps', 'graine', 'lent', 'mannequins', 'balles', 'douilles', 'particules', 'nombres', 'eclairs', 'impacts', 'effets', 'ondes', 'ennemis', 'projectiles', 'billets', 'flaques', 'flammes', 'rayons', 'nuages', 'singularites', 'argent', 'atouts', 'banniere', 'annonce', 'perdu', 'victoire', 'stats', 'alertes', 'secousse', 'gel', 'coup']) m[k] = e[k];
   m.objets = e.objets;
   const descr = { ...e.salle.descr, objets: e.objets, meubles: e.meubles, masque: e.salle.masque };
   m.salle = { ...e.salle, descr, champ: null };
