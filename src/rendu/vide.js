@@ -40,6 +40,7 @@ uniform vec3 uLisClair;       // lisière : le rebord
 uniform vec3 uLisGris;        //           le damier du rebord
 uniform vec3 uLisSombre;      //           les points côté vide
 uniform float uLisLargeur;    // largeur moyenne du rebord (pixels ; 0 : pas de lisière)
+uniform float uLisHaut;       // jusqu'où elle monte au-dessus de la salle (px ; 0 : 3 tuiles, la face des murs)
 uniform float uLisOnde;       // la largeur ondule de ± uLisOnde px au fil du temps
 uniform float uLisReflet;     // force des reflets qui courent le long du bord (0 à 1)
 uniform vec3 uLisVif;         //           la couleur de ces reflets
@@ -189,7 +190,7 @@ float pleinEn(vec2 p) { return step(0.6, texture2D(uMonde, p / uTaille).a); }
 vec4 lisiere(vec2 p, vec2 w) {
   if (uVide < 0.5 || uLisLargeur < 0.5) return vec4(0.0);
   float marge = uTuile * 2.0;
-  if (w.x < -marge || w.y < -marge * 3.0 || w.x > uSalleTaille.x + marge || w.y > uSalleTaille.y + marge) return vec4(0.0);
+  if (w.x < -marge || w.y < -max(marge * 3.0, uLisHaut) || w.x > uSalleTaille.x + marge || w.y > uSalleTaille.y + marge) return vec4(0.0);
   float d = 0.0;
   for (int k = 1; k <= 6; k++) {
     float f = float(k);

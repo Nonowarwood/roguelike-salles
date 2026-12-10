@@ -19,12 +19,26 @@
 //    tenue du héros (j.skin : rendu/skins.js) ;
 //  - etabli { …decor, devant } : l'établi (CONFIG.etabli), dans la planque et
 //    les salles de repos ; la touche d'action y monte d'un niveau l'arme en
-//    main (avec la cagnotte). `devant` : 'haut' ou 'bas', le côté où l'on se tient.
+//    main (avec la cagnotte). `devant` : 'haut' ou 'bas', le côté où l'on se tient ;
+//  - machine { …decor } : la machine à sous (CONFIG.machine, jeu/machine.js) ;
+//    la touche d'action mise et lance les rouleaux ;
+//  - table : la table du croupier (CONFIG.salles.croupier, jeu/croupier.js) ;
+//    on y choisit une carte (arme suivante / précédente), la touche d'action
+//    la défausse et le croupier en distribue de nouvelles.
 // Ceux qui ont un `bloc` [x0, y0, x1, y1] arrêtent le héros.
 // Touche d'action : celle de la mallette (main.js), comme pour prendre un objet.
 //
 // m.descente : le héros descend par la trappe (le jeu ne répond plus) ;
 // m.chute : il tombe du plafond en arrivant ; m.essai : l'arme essayée.
+//
+// La chambre de rêve (CONFIG.planque.piece, jeu/piece.js) remplace ce bureau
+// quand ses images sont là (creerPiece) : mêmes meubles, mais invisibles
+// (`cache` : la chambre cuite les montre déjà), chacun avec sa `place` [x, y,
+// portée] où l'on se tient pour s'en servir. On sort par la porte (une
+// trappe `porte`), la hi-fi est le jukebox, le rack le vestiaire, et
+// l'ordinateur du bureau bas tient la boutique, l'établi, la machine et la
+// table (`poste`, cachés : on s'en sert depuis l'ordinateur, jeu/ordi.js ;
+// seul le premier, `actif`, est la place où l'on s'assoit).
 
 import { creerEtage, entrerSalle } from './etage.js';
 import { creerMasque } from './forme.js';
@@ -33,6 +47,10 @@ import { changerArme } from './arme.js';
 import { majCarton, ouvrirCarton, majSauts, TAILLES, rayonCarton } from './carton.js';
 import { pourChaque, champ, rangerContexte } from './joueurs.js';
 import { statsArme } from './mallette.js';
+import { nouvelleMachine, jouerMachine, majMachine } from './machine.js';
+import { cartesEquipe, donneEnCours, echanger, nouvelleTable } from './croupier.js';
+import { PIECE, avecPiece } from './piece.js';
+import { PORTE } from './intro.js';
 
 // Plan de la planque (salle de 480 × 320) : la trappe au centre sous le
 // ventilateur, le stand de tir à gauche (ligne au sol, cibles) ; le mur du
@@ -72,7 +90,7 @@ export const PLAN = {
     ['etabli', 144, 0, 0], // (l'établi, sous la fenêtre de gauche, son enseigne au-dessus : jeu/planque.js, ameliorer)
     ['jukebox', 204, 0, 0],
     ['portemanteau', 278, 14, 0], // (le vestiaire : on y change de tenue)
-    ['casiersEmpiles', 320, 0, 0],
+    ['machine', 330, 0, 0], // (la machine à sous, à côté de la boutique : jeu/machine.js)
     ['etagere', 454, 0, 0],
     // (le long du mur du bas, après le stand de tir : une rangée de cartons,
     // certains les uns sur les autres ; 6e : posé sur un autre, à tant de px
@@ -200,6 +218,8 @@ function empile(M, z) {
 // La planque d'avant l'étage `numero` (un « étage » d'une seule salle)
 export function creerPlanque(m, numero) {
   const cfg = m.cfg;
+  if (avecPiece(cfg)) return creerPiece(m, numero);
+  Object.assign(PORTE, PORTE_BUREAU);
   const P = PLAN;
   const salle = { cle: 'planque', x: 0, y: 0, type: 'planque', distance: 0, portes: [], visitee: false, videe: true, objets: [] };
   salle.masque = creerMasque(cfg, 'carre', [], cfg.planque.taille); // (son plan est fait pour cette taille)
@@ -208,7 +228,7 @@ export function creerPlanque(m, numero) {
   const meubles = [nouvelleTrappe(...P.trappe)];
   // La boutique : le comptoir (un meuble qui arrête le héros et les balles), son stock
   meubles.push({ ...nouveauDecor('comptoir', ...P.comptoir), sorte: 'comptoir', articles: stockBoutique(m, numero), i: 0, t: 0, change: 0, refus: 0 });
-  for (const [modele, x, y, lacet, carton, z] of P.meubles) meubles.push(empile(modele === 'etabli' ? nouvelEtabli(x, y, lacet, y === -1 ? 'haut' : 'bas') : modele === 'jukebox' || modele === 'portemanteau' ? { ...nouveauDecor(modele, x, y, lacet), sorte: modele === 'jukebox' ? 'jukebox' : 'vestiaire' } : nouveauDecor(modele, x, y, lacet, carton), z));
+  for (const [modele, x, y, lacet, carton, z] of P.meubles) meubles.push(empile(modele === 'etabli' ? nouvelEtabli(x, y, lacet, y === -1 ? 'haut' : 'bas') : modele === 'machine' ? nouvelleMachine(x, y, lacet) : modele === 'jukebox' || modele === 'portemanteau' ? { ...nouveauDecor(modele, x, y, lacet), sorte: modele === 'jukebox' ? 'jukebox' : 'vestiaire' } : nouveauDecor(modele, x, y, lacet, carton), z));
   salle.meubles = meubles;
   // La jauge du dé est rendue telle quelle en partant (pas de dé chargé sur les cibles)
   rangerContexte(m);
@@ -216,14 +236,81 @@ export function creerPlanque(m, numero) {
   return { numero, planque: true, charges, salles: new Map([[salle.cle, salle]]), cle: salle.cle, genere: true, revele: true };
 }
 
-// Meubles qu'on fait défiler (arme suivante / précédente) : présentoir, comptoir
-export const defilant = (M) => M?.sorte === 'presentoir' || M?.sorte === 'comptoir';
+const PORTE_BUREAU = { ...PORTE }; // (la porte du bureau, jeu/intro.js)
 
-// Présentoir ou comptoir à portée : passe à l'article suivant (sens = 1) ou précédent (−1)
+// La planque dans la chambre de rêve (jeu/piece.js) : la salle a la taille
+// de la chambre, ses obstacles sont ceux de la chambre (murEn) ; ses
+// meubles, ceux dont on se sert, à la place qu'ils ont dans la chambre
+// (piece.json). L'entrée en jeu (jeu/intro.js) passe par sa porte.
+function creerPiece(m, numero) {
+  const cfg = m.cfg;
+  const T = cfg.salle.tuile;
+  const salle = { cle: 'planque', x: 0, y: 0, type: 'planque', distance: 0, portes: [], visitee: false, videe: true, objets: [], piece: true };
+  salle.masque = { ...creerMasque(cfg, 'carre', [], [Math.ceil(PIECE.W / T), Math.ceil(PIECE.H / T)]), piece: true };
+  const Mb = PIECE.donnees.meubles;
+  const milieu = (b) => (b[0] + b[2]) / 2;
+  // (ce qu'on voit d'un meuble : du haut de son image au bas de son empreinte)
+  const corps = (E) => [E.bloc[0], E.haut, E.bloc[2], E.bloc[3]];
+  const meubles = [];
+  // La porte : on sort par là ; le héros y paraît en début de partie
+  const P = Mb.porte;
+  PORTE.x = milieu(P.bloc);
+  PORTE.seuil = P.bloc[3] - 2;
+  meubles.push({ ...nouvelleTrappe(PORTE.x, P.bloc[3] + 6), porte: true, cache: true, haut: P.haut, place: [PORTE.x, P.bloc[3] + 12, 26] });
+  // La hi-fi : le jukebox
+  const J = Mb.hifi;
+  meubles.push({ sorte: 'jukebox', x: milieu(J.bloc), y: J.bloc[3], bloc: J.bloc, corps: corps(J), haut: J.haut, cache: true, place: [milieu(J.bloc), J.bloc[3] + 10, 30] });
+  // Le rack à vêtements : le vestiaire (contre le mur de gauche : on l'approche par la droite)
+  const V = Mb.vestiaire;
+  meubles.push({ sorte: 'vestiaire', x: milieu(V.bloc), y: V.bloc[3], bloc: V.bloc, corps: corps(V), haut: V.haut, cache: true, place: [V.bloc[2] + 8, V.bloc[3] + 4, 28] });
+  // L'ordinateur du bureau bas : la boutique, l'établi, la machine à sous,
+  // la table du croupier (CONFIG.planque.piece.poste)
+  const B = Mb.bureau;
+  const Q = cfg.planque.piece.poste;
+  const x = milieu(B.bloc);
+  const y = B.bloc[3];
+  const poste = { x, y, bloc: B.bloc, corps: corps(B), haut: B.haut, cache: true, place: [x + Q.place[0], y + Q.place[1], Q.place[2]], depot: [x + Q.depot[0], y + Q.depot[1]], cartes: [x + Q.cartes[0], y + Q.cartes[1]], actif: false };
+  meubles.push(
+    { ...poste, sorte: 'comptoir', poste: 'boutique', actif: true, articles: stockBoutique(m, numero), i: 0, t: 0, change: 0, refus: 0 },
+    { ...nouvelEtabli(x, y, 0, 'bas'), ...poste, poste: 'atelier' },
+    { ...nouvelleMachine(x, y), ...poste, poste: 'machine' },
+    { ...nouvelleTable(x, y), ...poste, poste: 'cartes' },
+  );
+  salle.meubles = meubles;
+  rangerContexte(m);
+  const charges = Object.fromEntries(m.joueurs.map((P) => [P.id, P.charge]));
+  return { numero, planque: true, charges, salles: new Map([[salle.cle, salle]]), cle: salle.cle, genere: true, revele: true };
+}
+
+// Dans la chambre : tout le groupe devant la porte (elle se referme
+// derrière lui s'il vient d'entrer : `ouverte`)
+function arriverPiece(m, ouverte) {
+  const T = m.salle.descr.meubles.find((K) => K.porte);
+  if (!T) return;
+  if (ouverte) {
+    T.ouverture = 1;
+    m.evenements.push({ type: 'porteFerme' });
+  }
+  const n = m.joueurs.length;
+  m.joueurs.forEach((P, i) => {
+    const j = P.joueur;
+    j.x = T.x + (i - (n - 1) / 2) * 18;
+    j.y = T.y + 44; // (hors de portée de la porte)
+    j.z = 0;
+  });
+}
+
+// Meubles qu'on fait défiler (arme suivante / précédente) : présentoir,
+// comptoir, table du croupier (la carte à défausser)
+export const defilant = (M) => M?.sorte === 'presentoir' || M?.sorte === 'comptoir' || M?.sorte === 'table';
+
+// Présentoir, comptoir ou table à portée : passe à l'article (la carte)
+// suivant (sens = 1) ou précédent (−1)
 export function changerPresentoir(m, sens) {
   const M = m.interactif;
   if (!defilant(M) || !sens) return false;
-  const liste = M.sorte === 'comptoir' ? M.articles : M.armes;
+  if (M.sorte === 'table' && donneEnCours(m, M)) return false;
+  const liste = M.sorte === 'comptoir' ? M.articles : M.sorte === 'table' ? cartesEquipe(m) : M.armes;
   const n = liste.length;
   if (n < 2) return false;
   M.i = (((M.i + sens) % n) + n) % n;
@@ -234,7 +321,7 @@ export function changerPresentoir(m, sens) {
 
 // Achat de l'article du comptoir M : payé avec la cagnotte, il tombe au sol
 // devant le comptoir (à ramasser comme un butin). Rend le son à jouer.
-function acheter(m, M) {
+export function acheter(m, M) {
   const art = M.articles[M.i];
   if (!art || art.vendu) return 'vide';
   if (m.argent < art.prix) {
@@ -246,8 +333,8 @@ function acheter(m, M) {
   art.vendu = true;
   nombre(m, M.x, M.corps[1] - 6, `-${art.prix} $`, '#3dff7f');
   const d = m.salle.descr;
-  const x = M.x + (Math.random() - 0.5) * 16;
-  const y = M.bloc[3] + 16;
+  const x = (M.depot?.[0] ?? M.x) + (Math.random() - 0.5) * 16; // (la chambre : à côté du bureau)
+  const y = M.depot?.[1] ?? M.bloc[3] + 16;
   const o = { sorte: art.sorte, ref: art.ref, dx: x - m.salle.W / 2, dy: y - m.salle.H / 2, t: Math.random() * 3, x, y };
   d.objets.push(o);
   m.objets = d.objets;
@@ -270,6 +357,7 @@ function acheter(m, M) {
 
 // Où se placer pour se servir d'un meuble, et à quelle distance
 function prise(M) {
+  if (M.place) return M.actif === false ? null : M.place; // (la chambre : creerPiece)
   if (M.sorte === 'trappe') return M.apparition >= 1 ? [M.x, M.y + 2, 30] : null;
   if (M.sorte === 'presentoir') return M.armes.length ? [M.x, M.y + 22, 30] : null;
   if (M.sorte === 'comptoir') return [M.x, M.bloc[3] + 12, 34];
@@ -281,6 +369,8 @@ function prise(M) {
   if (M.sorte === 'etabli') return [M.x, M.devant === 'haut' ? M.bloc[1] - 10 : M.bloc[3] + 10, 40];
   if (M.sorte === 'jukebox') return [M.x, M.bloc[3] + 10, 30]; // (la musique : main.js, src/musique.js)
   if (M.sorte === 'vestiaire') return [M.x, M.bloc[3] + 8, 26];
+  if (M.sorte === 'machine') return [M.x, M.bloc[3] + 9, 26];
+  if (M.sorte === 'table') return [M.x, M.bloc[3] + 10, 32];
   return null;
 }
 
@@ -293,10 +383,11 @@ export function prixNiveau(cfg, ref, niv) {
 }
 
 // L'arme en main monte d'un niveau (si l'équipe a de quoi payer) ; son
-// chargeur est rempli à la nouvelle taille
-function ameliorer(m, M) {
+// chargeur est rempli à la nouvelle taille. `ref` : une autre arme de la
+// mallette (l'atelier de l'ordinateur : jeu/ordi.js)
+export function ameliorer(m, M, ref = m.arme.choix) {
   const a = m.arme;
-  const o = m.mallette.objets.find((p) => p.sorte === 'arme' && p.ref === a.choix);
+  const o = m.mallette.objets.find((p) => p.sorte === 'arme' && p.ref === ref);
   const niv = o?.niveau ?? 1;
   const prix = o && m.essai == null ? prixNiveau(m.cfg, o.ref, niv) : null;
   if (prix == null || m.argent < prix) {
@@ -305,8 +396,8 @@ function ameliorer(m, M) {
   }
   m.argent -= prix;
   o.niveau = niv + 1;
-  a.chargeurs[a.choix] = statsArme(m, a.choix).chargeur;
-  a.recharge = 0;
+  a.chargeurs[ref] = statsArme(m, ref).chargeur;
+  if (ref === a.choix) a.recharge = 0;
   M.change = 1;
   const j = m.joueur;
   nombre(m, j.x, j.y - 34, `${m.cfg.armes[o.ref].nom} NIV ${o.niveau}`, '#f4d58d');
@@ -336,11 +427,12 @@ export function majMeubles(m, dt) {
       }
       // Elle s'entrouvre quand un héros approche (on voit la lueur dessous)
       const pres = M.apparition >= 1 && m.joueurs.some((P) => Math.hypot(P.joueur.x - M.x, P.joueur.y - M.y) < 34);
-      const cible = descente ? 1 : pres ? 0.18 : 0;
+      const cible = descente ? 1 : pres && !M.porte ? 0.18 : 0; // (la porte de la chambre : seulement pour sortir)
       M.ouverture += (cible - M.ouverture) * (1 - Math.exp(-dt * (descente ? 9 : 6)));
     }
     if (M.sorte === 'carton') majCarton(m, M, dt);
     else if (M.t != null) M.t += dt;
+    if (M.sorte === 'machine') majMachine(m, M, dt);
     if (M.change) M.change -= Math.sign(M.change) * Math.min(Math.abs(M.change), dt * 7);
     if (M.refus) M.refus = Math.max(0, M.refus - dt * 2.5);
   }
@@ -378,10 +470,17 @@ function majMeublesJoueur(m, P, meubles, dt) {
     D.t += dt;
     const T = D.trappe;
     const u = Math.min(1, D.t / 0.3);
-    j.x = D.x0 + (T.x - D.x0) * u;
-    j.y = D.y0 + (T.y + 3 - D.y0) * u;
     j.vx = j.vy = 0;
-    if (D.t > 0.3) j.z = -Math.pow((D.t - 0.3) / 0.5, 2) * 34;
+    if (T.porte) {
+      // (la porte de la chambre : il va sur le seuil, puis passe l'embrasure
+      // en s'effaçant dans le noir, rendu/dessin.js)
+      j.x = D.x0 + (T.x - D.x0) * u;
+      j.y = D.y0 + (T.y - D.y0) * u - Math.max(0, D.t - 0.3) * 40;
+    } else {
+      j.x = D.x0 + (T.x - D.x0) * u;
+      j.y = D.y0 + (T.y + 3 - D.y0) * u;
+      if (D.t > 0.3) j.z = -Math.pow((D.t - 0.3) / 0.5, 2) * 34;
+    }
     if (D.t > 0.85 && !m.changerEtage) m.changerEtage = true;
   }
 
@@ -447,6 +546,8 @@ export function interagir(m) {
   if (M.sorte === 'repos') return reposer(m, M);
   if (M.sorte === 'etabli') return ameliorer(m, M);
   if (M.sorte === 'vestiaire') return changerTenue(m);
+  if (M.sorte === 'machine') return jouerMachine(m, M);
+  if (M.sorte === 'table') return echanger(m, M);
   if (M.sorte === 'presentoir') {
     if (m.essai === M.ref) {
       m.essai = null; // reposée (majArme reprend une arme de la mallette)
@@ -510,6 +611,7 @@ function quitterPlanque(m) {
 export function suite(m) {
   const cfg = m.cfg;
   const E = m.etage;
+  const parLaPorte = E.planque && !!m.salle.descr.piece; // (sortie de la chambre : on passe une porte, on ne tombe pas d'une trappe)
   m.changerEtage = false;
   pourChaque(m, () => (m.descente = null));
   if (m.versEtage) {
@@ -533,6 +635,14 @@ export function suite(m) {
   } else if (cfg.planque.entreEtages) m.etage = creerPlanque(m, E.numero + 1);
   else m.etage = creerEtage(cfg, E.numero + 1);
   entrerSalle(m, m.etage.cle, null);
+  // (la chambre : on rentre par la porte)
+  if (m.salle.descr.piece) return arriverPiece(m, true);
+  // Sorti par la porte de la chambre : le groupe entre dans l'étage debout,
+  // la porte se referme derrière lui
+  if (parLaPorte) {
+    m.evenements.push({ type: 'porteFerme' });
+    return;
+  }
   // Tout le groupe tombe du plafond (en léger décalé)
   pourChaque(m, (P) => {
     P.joueur.z = cfg.planque.chute + m.joueurs.indexOf(P) * 14;
@@ -544,4 +654,5 @@ export function suite(m) {
 export function entrerPlanque(m) {
   m.etage = creerPlanque(m, 1);
   entrerSalle(m, m.etage.cle, null);
+  if (m.salle.descr.piece) arriverPiece(m, false);
 }

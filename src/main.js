@@ -17,6 +17,8 @@ import { creerDe, lancerDe, lancerDestin, majDe, appliquerFace } from './jeu/de.
 import { entrerSalle, appliquerDestin, OPPOSE, peutVoyager } from './jeu/etage.js';
 import { dessinerCarte } from './rendu/carte.js';
 import { suite, interagir, changerPresentoir, defilant } from './jeu/planque.js';
+import { actionOrdi, ordiIci } from './jeu/ordi.js';
+import { preparerPiece } from './jeu/piece.js';
 import { creerTouches, ACTIONS, RESERVEES, nomTouche } from './touches.js';
 import { remplacerCouleurs, retaillerCases, contourCases, silhouette } from './rendu/teinte.js';
 import { ouvrirMallette, actionMallette, tournerTenu, utiliserMallette, jeterMallette, fermerMallette, retirerAccessoire, rangerDuSol, soinRapide } from './jeu/mallette.js';
@@ -36,6 +38,8 @@ import { creerInvite, etatRecu, avancerInvite } from './reseau/invite.js';
 import { ONGLETS as ONGLETS_DEBUG } from './jeu/debug.js';
 import { creerIntro, majIntro, toucheIntro, PORTE } from './jeu/intro.js';
 import { creerRenduBriefing } from './rendu/briefing.js';
+import { creerRenduBilan } from './rendu/bilan.js';
+import { creerOrdi } from './rendu/ordi.js';
 import { planchesTenues } from './rendu/skins.js';
 import { creerMusique } from './musique.js';
 import { creerDossierMusique } from './dossierMusique.js';
@@ -237,7 +241,9 @@ async function demarrer() {
 
   // Cartons en 3D (scripts/extraire-cartons.py) : modèles et texture
   img.cartons = { texture: await charger('/sprites/cartons/texture.png'), donnees: await chargerJson('/sprites/cartons/cartons.json') };
-  img.cle = await charger('/sprites/cles/acier.png'); // (pack « Key Items 16x16 », itch.io)
+  img.cle = await charger('/sprites/cles/acier.png');
+  // La table du croupier (jeu/croupier.js) : celle du pack de Mr. Dice
+  img.tablePoker = await charger('/sprites/casino/Tilesheet_Environment/Poker_Table.png'); // (pack « Key Items 16x16 », itch.io)
   // Boîtes de munitions (scripts/extraire-munitions.py) : celles qui défilent sur la caisse, `toutes` pour la demi-caisse
   img.munitions = Object.fromEntries(await Promise.all([...CONFIG.munitions.boites, 'toutes'].map(async (c) => [c, await charger(`/sprites/munitions/${c}.png`)])));
   // Bureau de la planque (scripts/extraire-bureau.py) : meubles, murs, dalles
@@ -257,6 +263,16 @@ async function demarrer() {
     for (const n of ['asphalte', 'beton', 'trottoir']) sols[n] = await charger(`${R}sol-${n}.png`);
     img.ruine = { atlas: await charger(`${R}atlas.png`), donnees: await chargerJson(`${R}modeles.json`), murs: await charger(`${R}murs.png`), sols, detritus: await planche('detritus') };
   }
+  // Le mobilier du casino (« Modern Interiors » de LimeZu : scripts/extraire-interieurs.py).
+  // Le pack n'est pas publié : sans son atlas, les salles restent sans meubles
+  try {
+    const D = '/sprites/interieurs/';
+    img.interieurs = { atlas: await charger(`${D}atlas.png`), rects: await chargerJson(`${D}interieurs.json`) };
+  } catch {
+    img.interieurs = null;
+    CONFIG.mobilier.actif = false;
+    console.warn('Pas de mobilier : python3 scripts/extraire-interieurs.py (pack « Modern Interiors »)');
+  }
   // Tour de bureaux (scripts/extraire-bureau3d.py) : meubles de Sketchfab, et
   // pour chaque service (CONFIG.archives…) ses murs et ses dalles
   {
@@ -273,6 +289,28 @@ async function demarrer() {
     img.bureau3d.services.backrooms = creerDecorBackrooms(CONFIG);
     // (le casino : le tapis et le mur du pack de Mr. Dice, rendu/casino.js)
     img.bureau3d.services.casino = creerDecorCasino(CONFIG, await charger('/sprites/casino/Tilesheet_Environment/Tilesheet.png'), await Promise.all(CONFIG.casino.salon.tables.images.map(charger)));
+  }
+  // La planque dans la chambre de rêve (scripts/cuire-planque.mjs) : son
+  // image, l'ordre de ses pixels, sa porte (rendu/piece.js), ses obstacles
+  // (jeu/piece.js). Sans elle, le bureau.
+  if (CONFIG.planque.piece?.actif) {
+    try {
+      const C = '/sprites/planque3d/';
+      const donnees = await chargerJson(`${C}piece.json`);
+      const [fond, tri, obstacles, ...portes] = await Promise.all(['piece', 'tri', 'obstacles', ...Array.from({ length: donnees.porte.n }, (_, k) => `porte-${k}`)].map((n) => charger(`${C}${n}.png`)));
+      const c = document.createElement('canvas');
+      c.width = obstacles.width;
+      c.height = obstacles.height;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(obstacles, 0, 0);
+      preparerPiece(donnees, g.getImageData(0, 0, c.width, c.height));
+      // (la silhouette des meubles dont on se sert, pour les cerner : rendu/piece.js)
+      const avecMasque = Object.entries(donnees.meubles).filter(([, M]) => M?.masque);
+      const masques = Object.fromEntries(await Promise.all(avecMasque.map(async ([k]) => [k, await charger(`${C}masque-${k}.png`).catch(() => null)])));
+      img.piece = { donnees, fond, tri, portes, masques };
+    } catch (e) {
+      console.warn('Chambre de la planque absente : le bureau', e);
+    }
   }
 
   // Soins en 3D (scripts/extraire-soins-re.py) : au sol, et leurs icônes de
@@ -298,13 +336,28 @@ async function demarrer() {
   let transition = null; // { t, porte, faite } : fondu au noir entre deux salles
   // Mallette ouverte (jeu/mallette.js) : le jeu est figé tant qu'elle est là
   const renduMallette = creerRenduMallette(toile, CONFIG, rendu.iconeArme, (nom) => son[nom]?.());
+  // L'écran de fin de partie : le bilan sur un vieil ordinateur (rendu/bilan.js)
+  const renduBilan = creerRenduBilan(toile, CONFIG, img, (nom) => son[nom]?.());
   let mallette = null; // état E de la mallette ouverte (ou qui se referme)
+  // L'ordinateur de la chambre (rendu/ordi.js) : le monde tourne pendant
+  // qu'on y est assis ; ses actions passent par jeu/ordi.js (en ligne : l'hôte)
+  const ordi = creerOrdi(toile, CONFIG, img, { iconeArme: rendu.iconeArme, imageArticle: rendu.imageArticle, nomArticle: rendu.nomArticle, atouts: rendu.atouts }, {
+    agir(op) {
+      if (!invite()) return actionOrdi(monde, op);
+      reseau.envoyer({ action: 'ordi', op });
+      return null;
+    },
+    jouer: (nom) => nom && son[nom]?.(),
+  });
   // Menu de debug (F2, jeu/debug.js) : le jeu est figé tant qu'il est ouvert
   const renduDebug = creerRenduDebug(toile, CONFIG);
   let debug = null; // { onglet, choix, message }
   let carte = null; // carte de l'étage ouverte (voyage rapide) : { survol }
   let lignesDebug = [];
   let monde = creerMonde(CONFIG);
+  // (en développement seulement : le monde, pour les tests dans la console)
+  if (import.meta.env?.DEV) window.__monde = () => monde;
+  if (import.meta.env?.DEV) window.__ordi = () => ordi;
   // Le joueur de cet ordinateur (jeu/joueurs.js) : le monde pointe sur lui
   // pour l'interface, la caméra, la mallette, le dé
   let idLocal = 0;
@@ -549,6 +602,12 @@ async function demarrer() {
             break;
           case 'presentoir':
             if (libre && defilant(monde.interactif)) changerPresentoir(monde, signe(o.sens));
+            break;
+          case 'ordi': // (l'ordinateur de la chambre : jeu/ordi.js)
+            if (o.op && typeof o.op === 'object' && (libre || o.op.app === 'quitter')) {
+              const nom = actionOrdi(monde, o.op);
+              if (nom) P.sons.push(nom);
+            }
             break;
           case 'prendre': // (l'objet à portée : rangé tout seul, sinon dans la mallette ouverte)
             if (libre && monde.aPortee && !monde.salle.demande && !P.E) {
@@ -808,7 +867,7 @@ async function demarrer() {
   }
   window.addEventListener('blur', () => {
     // (pas pendant le choix d'un dossier de musiques au jukebox)
-    if (!pause.etat.ouverte && !mallette && !dossierMusique.ouvert()) pause.ouvrir();
+    if (!pause.etat.ouverte && !mallette && !ordi.ouvert() && !dossierMusique.ouvert()) pause.ouvrir();
   });
 
   // Mallette : clavier et souris pendant qu'elle est ouverte
@@ -984,6 +1043,15 @@ async function demarrer() {
     }
     // L'entrée en jeu : Entrée / clic font avancer, Échap passe
     if (intro && !pause.etat.ouverte && !debug && toucheIntro(intro, CONFIG, code)) return;
+    // À l'ordinateur : la souris ; Échap ferme, revient, se lève ; ← → : un écran ou l'autre
+    if (ordi.ouvert() && !pause.etat.ouverte) {
+      if (code === 'SourisGauche') ordi.clic(monde, entrees.souris.x, entrees.souris.y);
+      else if (code === 'Escape') ordi.echap(monde);
+      else if (touches.liaisons.mallette.includes(code)) ordi.fermer();
+      else if (code === 'ArrowLeft' || touches.liaisons.gauche.includes(code)) ordi.regarder(monde, 'thinkpad');
+      else if (code === 'ArrowRight' || touches.liaisons.droite.includes(code)) ordi.regarder(monde, 'moniteur');
+      return;
+    }
     if (mallette && !pause.etat.ouverte) {
       toucheMallette(code);
       return;
@@ -1039,7 +1107,7 @@ async function demarrer() {
     if (code === 'KeyN' && !invite()) salleRendu();
   });
 
-  const SONS = { couteau: 'couteau', parade: 'parade', casse: 'casse', changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', victoire: 'victoire', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige', main: 'main', mise: 'mise' };
+  const SONS = { couteau: 'couteau', parade: 'parade', casse: 'casse', changeArme: 'changeArme', tir: 'tir', vide: 'vide', recharge: 'recharge', pret: 'pret', blesse: 'blesse', ennemiMeurt: 'ennemiMeurt', bossMeurt: 'bossMeurt', tirEnnemi: 'tirEnnemi', ruee: 'ruee', bossRugit: 'bossRugit', porteOuvre: 'porteOuvre', porteFerme: 'porteFerme', salleVidee: 'salleVidee', ramasse: 'ramasse', perdu: 'perdu', victoire: 'victoire', deLance: 'deLance', deChoc: 'deChoc', deResultat: 'deResultat', dePret: 'dePret', roulade: 'roulade', atterrit: 'atterrit', chair: 'chair', meurt: 'meurt', mur: 'mur', remonte: 'remonte', carton: 'carton', cartonCasse: 'cartonCasse', argent: 'piece', achat: 'achat', refus: 'vide', explosion: 'cartonCasse', neige: 'neige', main: 'main', mise: 'mise', rouleau: 'rouleau', jackpot: 'jackpot', maudit: 'maudit' };
 
   const sourisPause = { x: -1, y: -1 };
   let avant = performance.now();
@@ -1048,7 +1116,7 @@ async function demarrer() {
   function boucle(maintenant) {
     contexte(monde, local());
     // (le panneau incliné de l'arme, à part du jeu : caché sous les menus)
-    rendu.panneauOpacite(pause.etat.ouverte || debug || carte || mallette ? 0 : 1);
+    rendu.panneauOpacite(pause.etat.ouverte || debug || carte || mallette || ordi.ouvert() || monde.perdu || monde.victoire ? 0 : 1);
     const dt = Math.min(1 / 30, (maintenant - avant) / 1000);
     avant = maintenant;
     // La musique du jukebox (CONFIG.musique.partout : aussi dans les étages,
@@ -1068,7 +1136,7 @@ async function demarrer() {
     const enAttente = reseau && (reseau.hote ? reseau.pret && !reseau.joignable() : !idLocal); // (connexion en cours : à montrer partout)
     options.reseau = monde.etage.planque || enAttente ? texteReseau() : null; // (en salle : elle gênerait, la barre du boss surtout)
     toile.style.cursor = 'none'; // viseur en jeu, curseur en pixels dans les menus
-    aide.style.visibility = pause.active() || mallette || debug || carte ? 'hidden' : '';
+    aide.style.visibility = pause.active() || mallette || debug || carte || ordi.ouvert() || monde.perdu || monde.victoire ? 'hidden' : '';
     if (!pause.active() && menuSale) {
       toileMenu.getContext('2d').clearRect(0, 0, toileMenu.width, toileMenu.height);
       menuSale = false;
@@ -1111,11 +1179,28 @@ async function demarrer() {
       renduMallette.hud(monde, 0, rendu.placeHud(), rendu.hudCible());
       renduDestin.dessiner(etatDestin, monde, 0, null);
       renduDe.dessiner(etatDe, monde, 0, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
+      renduBilan.dessiner(monde, 0, { invite: invite() });
       pause.dessiner(libellesPause(), dt, T.ouvert ? (f) => ecranTouches.dessiner(f, dt, touches.liaisons, disposition, (c) => entrees.enfoncee(c)) : null);
       if (s.dansFenetre) {
         const sur = T.ouvert ? !T.ecoute && ecranTouches.survol(sm.x, sm.y) !== null : pause.survol(sm.x, sm.y) >= 0;
         dessinerCurseur(gm, sm.x, sm.y, pause.etat.ouverte && sur, entrees.enfoncee('SourisGauche'), pause.etat.fondu);
       }
+      entrees.finImage();
+      requestAnimationFrame(boucle);
+      return;
+    }
+
+    // Assis à l'ordinateur de la chambre : le monde tourne (les rouleaux,
+    // les cartons qui tombent), le héros attend ; l'écran par-dessus
+    if (monde.etage?.planque && monde.salle?.descr?.piece) ordi.precharger();
+    if (ordi.ouvert() && (!ordiIci(monde) || monde.perdu || monde.victoire)) ordi.fermer(true); // (la partie a changé sous nous)
+    if (ordi.ouvert()) {
+      avancer(dt, null);
+      ordi.molette(entrees.molette());
+      rendu.dessiner(monde, vue, { ...s, dansFenetre: false }, options);
+      renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
+      const libre = ordi.dessiner(monde, dt, s.dansFenetre ? s : null);
+      if (libre && s.dansFenetre) dessinerCurseur(toile.getContext('2d'), s.x, s.y, ordi.survol(), entrees.enfoncee('SourisGauche'), 1);
       entrees.finImage();
       requestAnimationFrame(boucle);
       return;
@@ -1192,11 +1277,14 @@ async function demarrer() {
       requestAnimationFrame(boucle);
       return;
     }
-    // Perdu ou gagné : Entrée, Espace ou clic pour recommencer (en ligne : l'hôte)
-    const fini = (monde.perdu && monde.perdu.t > 1.2) || (monde.victoire && monde.victoire.t > 2.5);
-    if (fini && !invite() && ['Enter', 'NumpadEnter', 'Space', 'SourisGauche'].some((c) => entrees.appui(c))) {
-      recommencer();
-      son.valider();
+    // Perdu ou gagné : l'écran du bilan (rendu/bilan.js). Entrée, Espace ou
+    // clic : tout le bilan d'un coup, puis une nouvelle partie (en ligne : l'hôte)
+    if ((monde.perdu || monde.victoire) && ['Enter', 'NumpadEnter', 'Space', 'SourisGauche'].some((c) => entrees.appui(c))) {
+      if (!renduBilan.complet()) renduBilan.passer();
+      else if (!invite()) {
+        recommencer();
+        son.valider();
+      }
     }
     // Dé de chance : lancé avec sa touche (pas pendant le dé de destin)
     if (appuyee('de') && !monde.perdu && !monde.victoire && !monde.descente && !monde.P.aTerre) {
@@ -1227,6 +1315,9 @@ async function demarrer() {
         son.menu();
         options.message = { texte: titre ? `DISQUE : ${enAscii(titre)}` : 'JUKEBOX ARRETE', t: 2.5 };
       }
+    } else if (appuyee('mallette') && libreMain && monde.interactif?.poste && ordiIci(monde)) {
+      // L'ordinateur de la chambre : on s'y assoit (rendu/ordi.js)
+      ordi.ouvrir(monde);
     } else if (appuyee('mallette') && libreMain && monde.interactif) {
       if (invite()) reseau.envoyer({ action: 'interagir' });
       else {
@@ -1335,6 +1426,7 @@ async function demarrer() {
     renduMallette.hud(monde, dt, rendu.placeHud(), rendu.hudCible());
     renduDestin.dessiner(etatDestin, monde, dt, null);
     renduDe.dessiner(etatDe, monde, dt, cleDe(), { place: rendu.placeDe(), cible: rendu.deCible() });
+    renduBilan.dessiner(monde, dt, { invite: invite() });
     if (transition) {
       const t = transition.t;
       const Tr = CONFIG.transition;

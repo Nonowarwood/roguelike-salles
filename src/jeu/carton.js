@@ -80,6 +80,7 @@ function liberer(m, K) {
     const x = K.x + (i - (n - 1) / 2) * 22 + (Math.random() - 0.5) * 6;
     const y = Math.min(m.salle.H - 14, K.y + devant);
     Object.assign(o, { x, y, dx: x - m.salle.W / 2, dy: y - m.salle.H / 2, saut: { t: 0, x0: K.x, y0: K.y - 4, x1: x, y1: y } });
+    if (!Number.isFinite(o.t)) o.t = Math.random() * 3; // (son horloge : les objets 3D tournent avec ; jamais NaN)
     d.objets.push(o);
   });
   m.objets = d.objets;

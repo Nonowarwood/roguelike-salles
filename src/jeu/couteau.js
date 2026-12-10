@@ -164,8 +164,9 @@ function user(m, C, n) {
   }
 }
 
-// À l'établi : le couteau remis à neuf, `prix` $ par point d'usure
-function reparer(m, C, M) {
+// À l'établi (ou à l'atelier de l'ordinateur de la planque : jeu/ordi.js) :
+// le couteau remis à neuf, `prix` $ par point d'usure
+export function reparer(m, C, M) {
   const K = m.cfg.couteau;
   const prix = prixReparation(m.cfg, C);
   if (m.argent < prix) {

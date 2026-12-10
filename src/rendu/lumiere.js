@@ -432,7 +432,7 @@ export function creerLumiere() {
   };
   let principal;
   try {
-    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uLisVif', 'uVideFigures', 'uVideRouge', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur', 'uSilhouettes', 'uSilForce']);
+    principal = programme(PIXELS, ['uMonde', 'uTaille', 'uAmbiante', 'uGris', 'uNuit', 'uFond', 'uTeinte', 'uHalo', 'uFlash', 'uOrigine', 'uTemps', 'uBrume', 'uNuages', 'uOmbres', 'uTeinteOmbre', 'uNuagesEch', 'uNuagesVit', 'uBrumeCoul', 'uBrumeEch', 'uBrumeVit', 'uN', 'uLum', 'uCoul', 'uVide', 'uFondVide', 'uVidePal', 'uVideEclat', 'uVideTemps', 'uVideAgite', 'uVideParallaxe', 'uVideEchelle', 'uVideTrame', 'uVideOmbre', 'uLisClair', 'uLisGris', 'uLisSombre', 'uLisLargeur', 'uLisOnde', 'uLisReflet', 'uLisVif', 'uLisHaut', 'uVideFigures', 'uVideRouge', 'uSalleTaille', 'uMasque', 'uMasqueTaille', 'uTuile', 'uRayons', 'uRayonsCoul', 'uRayonsDir', 'uRayonsLarg', 'uRayonsVit', 'uPoussiere', 'uPoussiereCoul', 'uMarque', 'uAssombrir', 'uBrumeMur', 'uSilhouettes', 'uSilForce']);
   } catch (e) {
     console.warn('Lumière WebGL indisponible :', e);
     return { pret: false };
@@ -620,6 +620,7 @@ export function creerLumiere() {
       gl.uniform1f(u.uLisLargeur, V.lisiere.largeur);
       gl.uniform1f(u.uLisOnde, V.lisiere.onde);
       gl.uniform1f(u.uLisReflet, V.lisiere.reflet);
+      gl.uniform1f(u.uLisHaut, V.lisiere.haut ?? 0);
       gl.uniform3fv(u.uLisVif, V.lisiere.vif ?? [0.93, 1, 0.95]);
       gl.uniform1f(u.uVideFigures, V.figures ?? 0);
       gl.uniform3fv(u.uVideRouge, V.rouge ?? [0.88, 0.34, 0.42]);

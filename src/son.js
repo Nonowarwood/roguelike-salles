@@ -266,6 +266,63 @@ export function creerSon() {
     perdu() {
       [392, 330, 262, 196].forEach((f, i) => bip({ f, f2: f * 0.97, duree: 0.22, type: 'square', volume: 0.07, delai: i * 0.2 }));
     },
+    // La machine à sous de la planque (jeu/machine.js) : le levier tiré
+    // (un cliquetis qui descend) et les rouleaux qui partent
+    levier() {
+      souffle({ duree: 0.12, volume: 0.2, filtre: 2400, filtre2: 700, type: 'bandpass', q: 2 });
+      for (let i = 0; i < 6; i++) bip({ f: 900 - i * 60, f2: 800 - i * 60, duree: 0.02, type: 'square', volume: 0.04, delai: 0.1 + i * 0.045 });
+    },
+    // Un rouleau qui s'arrête : un claquement sec
+    rouleau() {
+      bip({ f: 260, f2: 120, duree: 0.05, type: 'square', volume: 0.12 });
+      souffle({ duree: 0.04, volume: 0.2, filtre: 3000, filtre2: 1500, type: 'bandpass', q: 3 });
+    },
+    // Le jackpot : la sonnerie de la machine (des notes qui montent, trois fois)
+    jackpot() {
+      for (let r = 0; r < 3; r++) [784, 988, 1175, 1568].forEach((f, i) => bip({ f, f2: f, duree: 0.08, type: 'square', volume: 0.07, delai: r * 0.3 + i * 0.06 }));
+      [1047, 1319, 1568, 2093].forEach((f) => bip({ f, f2: f, duree: 0.7, type: 'triangle', volume: 0.05, delai: 0.95 }));
+    },
+    // Le croupier distribue : trois cartes qui claquent sur le tapis
+    donne() {
+      for (let i = 0; i < 3; i++) souffle({ duree: 0.05, volume: 0.22, filtre: 4200, filtre2: 1800, type: 'bandpass', q: 1.5, delai: 0.12 + i * 0.11 });
+      souffle({ duree: 0.1, volume: 0.12, filtre: 2500, filtre2: 900, type: 'bandpass', q: 1 });
+    },
+    // Trois crânes : une descente grinçante
+    maudit() {
+      [330, 311, 277, 233].forEach((f, i) => bip({ f, f2: f * 0.94, duree: 0.2, type: 'sawtooth', volume: 0.05, delai: i * 0.13 }));
+      bip({ f: 70, f2: 40, duree: 0.6, type: 'triangle', volume: 0.12, delai: 0.4 });
+    },
+    // L'écran de fin (rendu/bilan.js) : la caméra recule (un souffle grave
+    // qui s'éloigne)
+    bilanRecul() {
+      souffle({ duree: 1.1, volume: 0.12, filtre: 900, filtre2: 160, type: 'bandpass', q: 0.9 });
+      bip({ f: 55, f2: 38, duree: 1.2, type: 'sine', volume: 0.12 });
+    },
+    // L'image du jeu se brouille (des grésillements), puis s'éteint (un
+    // claquement et le sifflement qui retombe)
+    ecranCoupe() {
+      for (let i = 0; i < 5; i++) souffle({ duree: 0.04 + Math.random() * 0.05, volume: 0.16, filtre: 2500 + Math.random() * 4000, type: 'bandpass', q: 2, delai: i * 0.06 + Math.random() * 0.03 });
+      bip({ f: 120, f2: 60, duree: 0.05, type: 'square', volume: 0.05, delai: 0.12 });
+      bip({ f: 200, f2: 40, duree: 0.12, type: 'triangle', volume: 0.2, delai: 0.33 });
+      bip({ f: 7600, f2: 3000, duree: 0.25, type: 'sine', volume: 0.012, delai: 0.35 });
+    },
+    // Le terminal qui s'ouvre (un claquement sourd, puis le sifflement aigu
+    // de la haute tension)
+    tubeAllume() {
+      bip({ f: 90, f2: 45, duree: 0.14, type: 'triangle', volume: 0.22 });
+      souffle({ duree: 0.1, volume: 0.18, filtre: 3000, filtre2: 800, type: 'bandpass', q: 1.2 });
+      bip({ f: 7800, f2: 7600, duree: 0.6, type: 'sine', volume: 0.015, delai: 0.08 });
+    },
+    // Une ligne du bilan qui s'écrit : un bip de terminal
+    bilanLigne() {
+      bip({ f: 1320, f2: 1320, duree: 0.035, type: 'square', volume: 0.04 });
+    },
+    // Le rang qui tombe : un coup de tampon, puis un accord
+    bilanRang() {
+      bip({ f: 140, f2: 55, duree: 0.16, type: 'triangle', volume: 0.28 });
+      souffle({ duree: 0.08, volume: 0.3, filtre: 1400, filtre2: 300 });
+      [523, 784, 1047].forEach((f, i) => bip({ f, f2: f, duree: 0.35, type: 'square', volume: 0.045, delai: 0.12 + i * 0.03 }));
+    },
     // Mallette : elle glisse sur le sol, s'arrête d'un coup (bruit sourd), les
     // fermoirs claquent, elle se referme
     malletteGlisse() {

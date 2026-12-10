@@ -46,8 +46,10 @@ import { amenagerRuine, amenagerPause } from './ruine.js';
 import { pourChaque, champ } from './joueurs.js';
 import { poserChoix, bonusCouleur, mainEquipe } from './atouts.js';
 import { poserCouvertures } from './couverture.js';
+import { meublerCasino } from './mobilier.js';
 import { ramasserMunitions, poserCaisse, tirerCaisse } from './munitions.js';
 import { zoneDe } from './zones.js';
+import { nouvelleTable } from './croupier.js';
 
 export { PORTE } from './forme.js';
 
@@ -131,8 +133,10 @@ export function creerEtage(cfg, numero, decor = null) {
   const depart = nouvelleSalle(cfg, 0, 0, { l: 2, h: 2, manque: null }, 'depart');
   depart.masque = creerMasque(cfg, 'carre', [], depart.taille);
   depart.masque.numero = numero; // (le casino change de tapis d'un étage à l'autre)
-  if (decor) depart.masque.decor = decor;
-  else if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
+  if (decor) {
+    depart.masque.decor = decor;
+    if (decor === 'casino') meublerCasino(cfg, depart, numero); // (le mobilier du pack : jeu/mobilier.js)
+  } else if (cfg.ruine.depart) amenagerRuine(cfg, depart); // (essai du décor en ruine)
   else if (serviceDe(cfg, numero)) depart.masque.decor = serviceDe(cfg, numero);
   return { numero, salles: new Map([[depart.cle, depart]]), cle: depart.cle, genere: false, revele: false, decor };
 }
@@ -232,6 +236,7 @@ function genererEtage(m, n, doree, revele) {
     if (r) r.verrou = true;
   }
   if (E.numero >= SP.repos.etage && Math.random() < SP.repos.chance) speciale('repos', auHasard(), { '1x1': 1 });
+  if (SP.croupier && E.numero >= SP.croupier.etage && Math.random() < SP.croupier.chance) speciale('croupier', auHasard(), { '1x1': 1 });
   mesurer();
   // Mini-boss et défi : des salles de combat d'au moins deux modules (pas en L)
   const grandes = (min) => combats().filter((s) => !s.manque && s.l * s.h >= 2 && s.distance >= min).sort(() => Math.random() - 0.5);
@@ -285,6 +290,8 @@ function genererEtage(m, n, doree, revele) {
       // et l'établi de l'autre côté (on y améliore ses armes)
       s.meubles.push(nouvelEtabli((s.taille[0] * T) / 2 - cote * 86, 0, 0, 'bas'));
     }
+    // La table du croupier, au milieu (jeu/croupier.js)
+    if (s.type === 'croupier') (s.meubles ??= []).push(nouvelleTable((s.taille[0] * T) / 2, (s.taille[1] * T) / 2 + 4));
   }
   // Formes : tirées une fois les portes connues (les cases devant restent libres)
   for (const s of E.salles.values())
@@ -303,6 +310,8 @@ function genererEtage(m, n, doree, revele) {
         amenagerRuine(cfg, s);
         cartons = false;
       }
+      // Le casino : ses meubles (jeu/mobilier.js), avant les cartons
+      if (service === 'casino') meublerCasino(cfg, s, m.etage.numero);
       // Les combats : des piles de cartons, pour se couvrir (jeu/couverture.js)
       if (cartons && (s.type === 'combat' || s.type === 'defi' || s.type === 'chef')) poserCouvertures(cfg, s);
     }
@@ -620,7 +629,7 @@ function affixeAuHasard(m) {
 }
 
 // Nom des salles spéciales (bannière en arrivant, carte de l'étage)
-export const TITRES = (cfg, d) => ({ tresor: 'TRÉSOR', or: 'SALLE DORÉE', boss: cfg.ennemis[d.boss ?? 'boss']?.nom ?? 'BOSS', defi: 'DÉFI', chef: cfg.salles.chef.noms[d.chef] ?? 'CHEF', coffre: 'COFFRE', repos: 'REPOS', depart: 'DÉPART' });
+export const TITRES = (cfg, d) => ({ tresor: 'TRÉSOR', or: 'SALLE DORÉE', boss: cfg.ennemis[d.boss ?? 'boss']?.nom ?? 'BOSS', defi: 'DÉFI', chef: cfg.salles.chef.noms[d.chef] ?? 'CHEF', coffre: 'COFFRE', repos: 'REPOS', croupier: 'CROUPIER', depart: 'DÉPART' });
 
 // Voyage rapide (carte de l'étage, main.js) : on peut se téléporter dans une
 // salle déjà vidée, depuis une salle elle-même vidée (portes ouvertes), si
@@ -690,7 +699,17 @@ export function entrerSalle(m, cle, entree, teleporte = false) {
 export function appliquerDestin(m, genre, face) {
   const S = m.salle;
   S.demande = null;
-  if (genre === 'difficulte') lancerCombat(m, m.cfg.destin.difficulte[face - 1]);
+  if (genre === 'difficulte') {
+    let F = m.cfg.destin.difficulte[face - 1];
+    // Maudit à la machine à sous (jeu/machine.js) : des élites en plus
+    if (m.maudit > 0) {
+      const X = m.cfg.machine.malediction;
+      m.maudit--;
+      F = { ...F, elites: (F.elites ?? 0) + X.elites, ennemis: (F.ennemis ?? 0) + X.ennemis };
+      pourChaque(m, (P) => nombre(m, P.joueur.x, P.joueur.y - 46, `MAUDIT : +${X.elites} ELITES`, '#b48ee0'));
+    }
+    lancerCombat(m, F);
+  }
   else {
     const F = m.cfg.destin.portes[face - 1];
     genererEtage(m, F.portes, !!F.doree, !!F.revele);
@@ -769,7 +788,7 @@ export function majSalle(m, dt) {
   switch (S.etat) {
     case 'debut':
       if (S.t < 0.5 || m.joueurs.some((P) => champ(m, P, 'chute'))) break; // (un héros tombe encore du plafond)
-      if (d.type === 'tresor' || d.type === 'or' || d.type === 'coffre' || d.type === 'repos') {
+      if (d.type === 'tresor' || d.type === 'or' || d.type === 'coffre' || d.type === 'repos' || d.type === 'croupier') {
         d.videe = true;
         ouvrirPortes(m);
       } else if (d.type === 'combat') {

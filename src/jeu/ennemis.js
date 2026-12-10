@@ -26,6 +26,7 @@ import { lacherArgent, valeurEnnemi } from './argent.js';
 import { apresMort, glacer, niveauAtout } from './atouts.js';
 import { couvertureEn } from './couverture.js';
 import { toucherCarton } from './carton.js';
+import { compter } from './bilan.js';
 
 export function creerEnnemi(cfg, sorte, x, y, mult = {}) {
   const E = cfg.ennemis[sorte];
@@ -212,6 +213,7 @@ export function blesserJoueur(m, degats, ox, oy) {
   }
   j.pv = Math.max(0, j.pv - degats);
   j.blesse = V.invincible;
+  compter(m, 'coups');
   const dx = j.x - ox;
   const dy = j.y - oy;
   const d = Math.hypot(dx, dy) || 1;

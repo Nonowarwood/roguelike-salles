@@ -141,7 +141,7 @@ function habiller(t, x0, y0, l, h, couleur, contour) {
 }
 
 function garder(cle, v) {
-  if (cache.size > 300) cache.delete(cache.keys().next().value);
+  if (cache.size > 800) cache.delete(cache.keys().next().value);
   cache.set(cle, v);
   return v;
 }
@@ -153,6 +153,29 @@ export function texteNet(texte, couleur = '#f1e6cf', contour = '#0a070d', police
   if (c) return c;
   const { t, b } = tramer(texte, police);
   return garder(cle, habiller(t, b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1, couleur, contour));
+}
+
+// Le même, sur une ligne de hauteur fixe (celle de la police, accents et
+// jambages compris) : tous les textes d'une police ont alors la même hauteur
+// et la même ligne de base, quelles que soient leurs lettres (« ennemi »,
+// sans hampe, ne remonte pas plus haut que « Boutique »). Pour la casse
+// mixte (l'écran de l'ordinateur, rendu/ordi-os.js).
+const cadres = {};
+function cadreVertical(police) {
+  if (cadres[police]) return cadres[police];
+  const { b } = tramer('ÉÀÇÂÊbdfghjklpqtyŒ|', police);
+  const cle = POLICES[police] ? police : 'fibberish';
+  if (ATLAS[cle]) cadres[police] = [b.y0, b.y1]; // (pas avant que l'atlas soit là)
+  return [b.y0, b.y1];
+}
+export function texteLigne(texte, couleur = '#f1e6cf', contour = '#0a070d', police = null) {
+  police ??= parDefaut;
+  const cle = `ligne|${texte}|${couleur}|${contour}|${police}`;
+  const c = cache.get(cle);
+  if (c) return c;
+  const [y0, y1] = cadreVertical(police);
+  const { t, b } = tramer(texte, police);
+  return garder(cle, habiller(t, b.x0, y0, b.x1 - b.x0 + 1, y1 - y0 + 1, couleur, contour));
 }
 
 // Le même texte, lettre par lettre : chaque lettre est une image entière

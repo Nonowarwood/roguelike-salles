@@ -18,6 +18,8 @@ import { placerScotch } from './scotch.js';
 import { mainEquipe, bonusMain, niveauAtout } from './atouts.js';
 import { reserveMax } from './munitions.js';
 import { synergiesActives } from './synergies.js';
+import { causeDe } from './bilan.js';
+import { nouvelleTable } from './croupier.js';
 
 const VERT = '#3dff7f';
 const JAUNE = '#f4d58d';
@@ -180,6 +182,15 @@ export function lignes(m, onglet) {
           return [`CAGNOTTE : ${m.argent} $`, VERT];
         },
       });
+      // La table du croupier (jeu/croupier.js), au-dessus du héros
+      L.push({
+        texte: 'TABLE DU CROUPIER',
+        info: 'POSEE AU-DESSUS',
+        agir(m) {
+          (m.salle.descr.meubles ??= []).push(nouvelleTable(Math.round(m.joueur.x), Math.round(m.joueur.y - 34)));
+          return ['TABLE POSEE', VERT];
+        },
+      });
       L.push({
         texte: 'BILLETS (40 $)',
         info: 'LACHES DEVANT',
@@ -285,6 +296,17 @@ export function lignes(m, onglet) {
             m.victoire = { t: 0 };
             m.evenements.push({ type: 'victoire' });
             return ['VICTOIRE (A LA FERMETURE)', VERT];
+          },
+        },
+        {
+          texte: 'ECRAN DE DEFAITE',
+          info: '',
+          agir(m) {
+            m.stats.fin = m.temps;
+            m.stats.cause = causeDe(m);
+            m.perdu = { t: 0 };
+            m.evenements.push({ type: 'perdu' });
+            return ['DEFAITE (A LA FERMETURE)', ROUGE];
           },
         },
       ];

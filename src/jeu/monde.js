@@ -19,6 +19,7 @@ import { majCouteau } from './couteau.js';
 import { creerFiche, contexte, pourChaque, majATerre } from './joueurs.js';
 import { piloter, apresCoup, degatsBalle, finEffets, apresRebond, majEffets } from './effets-tir.js';
 import { majSynergies } from './synergies.js';
+import { compter } from './bilan.js';
 
 // Une partie : le héros, dans la planque (jeu/planque.js), avant l'étage 1.
 // Les joueurs (jeu/joueurs.js) : m.joueurs ; m.joueur, m.arme, m.mallette,
@@ -52,8 +53,11 @@ export function creerMonde(cfg) {
     victoire: null, // la partie gagnée (le boss du dernier étage : jeu/etage.js)
     // Les chiffres de la partie (écrans de fin) : début (m.temps en quittant
     // la planque au 1er étage), fin, ennemis abattus, boss vaincus (sortes), $ ramassés
-    stats: { debut: null, fin: null, abattus: 0, boss: [], argent: 0 },
+    // (et pour le bilan, jeu/bilan.js : tirs et touches, coups reçus, mises,
+    // meilleure main, ce qui a eu l'équipe)
+    stats: { debut: null, fin: null, abattus: 0, boss: [], argent: 0, tirs: 0, touches: 0, coups: 0, mises: { gagnees: 0, perdues: 0 }, main: 0, mainNom: null, cause: null },
     alertes: [], // ce qui va tomber du plafond (attaques des boss : jeu/ennemis.js)
+    maudit: 0, // salles de combat maudites à venir (la machine à sous : jeu/machine.js)
     sortie: null,
     secousse: 0,
     gel: 0, // hitstop : le monde se fige un instant (coup fatal, blessure)
@@ -215,7 +219,7 @@ function majBalle(m, b, dt) {
       // Meubles du bureau (planque) : la balle s'y écrase
       for (const K of m.salle.descr?.meubles ?? []) {
         if (b.fantome) break;
-        if (K.sorte !== 'decor' && K.sorte !== 'repos' && K.sorte !== 'etabli' && K.sorte !== 'jukebox' && K.sorte !== 'vestiaire') continue;
+        if (K.cache || (K.sorte !== 'decor' && K.sorte !== 'repos' && K.sorte !== 'etabli' && K.sorte !== 'jukebox' && K.sorte !== 'vestiaire')) continue; // (la chambre : ses meubles arrêtent les balles par murEn)
         const [x0, y0, x1, y1] = K.corps;
         if (b.x >= x0 && b.x < x1 && b.y >= y0 && b.y < y1) {
           for (let i = 0; i < 4; i++) {
@@ -236,6 +240,10 @@ function majBalle(m, b, dt) {
         if (b.x >= e.x + C[0] && b.x < e.x + C[0] + C[2] && b.y >= e.y + C[1] && b.y < e.y + C[1] + C[3]) {
           const deg = degatsBalle(b); // (plus fort de loin : trait « distance »)
           const passe = toucherEnnemi(m, e, deg, b.vx, b.vy, { couleur: b.crit ? '#ffd23f' : undefined, froid: b.froid });
+          if (b.compte) {
+            b.compte = false; // (une balle ne touche qu'une fois, pour la précision)
+            compter(m, 'touches');
+          }
           // Effets (jeu/effets-tir.js) : la balle peut continuer (rebond vers
           // un autre ennemi, ventouse plantée)
           if (apresCoup(m, b, e, deg, passe)) {

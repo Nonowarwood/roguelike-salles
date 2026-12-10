@@ -12,6 +12,15 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   est rendue telle qu'en arrivant. On descend par la
   **trappe**, au milieu : le héros tombe du plafond dans la 1re salle de
   l'étage.
+- **Machine à sous** (`CONFIG.machine`, `src/jeu/machine.js`,
+  `src/rendu/rouleaux.js`), dans la planque près de la boutique : la touche
+  d'action mise (20 $, +10 $ par étage), trois rouleaux tournent au-dessus
+  d'elle et s'arrêtent l'un après l'autre. L'issue est tirée au poids
+  d'abord (`issues`), les rouleaux la montrent : trois pareils paient la
+  mise × 3 à × 8, trois 7 (jackpot) × 5 et un choix d'atouts au sol, trois
+  jetons un soin, une paire de cerises rend la mise ; trois crânes maudissent
+  (la prochaine salle de combat a 2 élites et un ennemi de plus, `m.maudit`).
+  Perdante en moyenne ; ses gains ne passent pas par l'avidité.
 - **Argent et boutique** (`CONFIG.argent`, `CONFIG.boutique`,
   `src/jeu/argent.js`, `jeu/planque.js`) : chaque ennemi tué lâche des
   1 $ environ (plus pour les élites, 25 $ pour le boss, +20 % par étage :
@@ -44,6 +53,23 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   bennes, distributeurs, groupes électrogènes, gravats, un arbre mort. Il
   reste toujours trois cases libres autour (et devant les portes, au
   milieu) ; un même modèle deux fois au plus par salle, loin l'un de l'autre.
+- **Mobilier du casino** (`CONFIG.mobilier`, `src/jeu/mobilier.js`,
+  `src/rendu/mobilier.js`) : chaque zone du casino (`CONFIG.zones[i].mobilier`)
+  a ses meubles du pack « Modern Interiors » de LimeZu. Contre le mur du
+  haut : plantes, palmiers, fauteuils et guéridons (le hall), étagères à
+  bouteilles, lampadaires et piano (le salon privé), bornes d'arcade, frigo
+  et casiers (la salle des machines), vitrines, vases sur socle et portes
+  blindées (la chambre forte), piano, bar et fauteuils clairs (le
+  penthouse). Au milieu des combats, seulement des tables qui couvrent
+  (billards, guéridons ; pas chez le boss, aux trésors ni chez le
+  croupier) : les plantes et le reste restent contre les murs, et il n'y a
+  pas de colonnes. Comme les obstacles de la ruine, leurs cases arrêtent
+  héros, ennemis et balles, et les ennemis les contournent ; ils se posent
+  loin des portes, avant les cartons. Des tableaux à cadre doré
+  s'accrochent au papier peint, entre les appliques (les mêmes à chaque
+  visite). Le pack n'est pas publié : `python3 scripts/extraire-interieurs.py`
+  refait `public/sprites/interieurs/` depuis le zip ; sans lui, les salles
+  restent nues.
 - L'étage est une **grille de modules** de 20 × 13 tuiles (`CONFIG.salle`,
   `src/jeu/etage.js`) : chaque salle en couvre un rectangle (1 × 1, 2 × 1,
   1 × 2, 2 × 2, 3 × 2, 2 × 3) ou un L (2 × 2 moins un coin, qui est du vide),
@@ -84,6 +110,15 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   combat, un spray tombe parfois. **Salle dorée** : un cœur de plus au
   maximum, une **extension de mallette** (deux colonnes, puis une rangée de plus, à tour de rôle)
   et la jauge du dé.
+- **Table du croupier** (`CONFIG.salles.croupier`, `src/jeu/croupier.js`) :
+  sur ~55 % des étages, une salle 1 × 1 en cul-de-sac (pique vert sur la
+  plaque et la minimap) avec une table de poker. Devant elle, la main de
+  l'équipe (ses atouts) s'étale en éventail : arme suivante / précédente
+  choisit une carte, la touche d'action la défausse en payant (40 $, +15 $
+  par étage, +50 % au 2e échange ; ×1,5 pour tirer sans aucune carte).
+  L'atout est perdu (tous ses niveaux) et le croupier distribue 3 cartes
+  qu'on n'a pas, dont on prend une. Deux échanges par table. F2 › OBJETS ›
+  TABLE DU CROUPIER en pose une.
 - **Cartons** (`CONFIG.cartons`, `src/jeu/carton.js`, `src/rendu/carton.js`) :
   dans les trésors et la salle dorée, chaque objet attend dans un carton en
   3D (modèles texturés dessinés pixel par pixel, un texel par pixel, cernés
@@ -171,7 +206,22 @@ Prototype d'un roguelike salle par salle, en vue de dessus façon twin-stick.
   l'étage 1, plus souvent ensuite ; liseré rouge, braises, ×2,5 PV, plus
   rapides, tirent plus souvent (la bouteille élite lance un éventail).
 - 3 cœurs, affichés en haut à gauche comme une barre LIFE à crans (sous le nom de code `CONFIG.interface.nom`) ; un coup en enlève un (invincible un instant après, et pendant la
-  roulade). À zéro : PERDU, Entrée ou clic pour recommencer.
+  roulade). À zéro, ou après le dernier boss, l'**écran de fin**
+  (`CONFIG.bilan`, `src/jeu/bilan.js`, `src/rendu/bilan.js`) : le jeu
+  tournait sur un Macintosh Plus. L'image reste un instant, puis la caméra
+  recule : c'est l'écran du Mac, posé sur le tapis d'une table de poker dans le noir,
+  sous une lampe, entre des jetons, deux cartes et un dé rouge
+  (`src/rendu/bilan-scene.js`, en Three.js, chargé à part pendant la partie,
+  rendu à la résolution du jeu, sans lissage). L'image se brouille et
+  s'éteint comme un vieux tube, un terminal vert s'ouvre pendant que la
+  caméra revient face à l'écran (un seul mouvement continu), puis il tape
+  le rapport de mission ligne à ligne (étage, zone, temps, ennemis abattus,
+  précision, coups reçus, argent, mises gagnées, meilleure main, tombé face
+  à…), puis un rang de S (ROYAL FLUSH) à D (PIGEON) sur une note sur 100, et
+  un nom de code selon le style (FANTOME DU CASINO, OEIL DE LYNX, BALEINE…).
+  Les records sont gardés dans le navigateur (`localStorage`) ; un record
+  battu clignote en vidéo inverse. Entrée ou clic : tout afficher d'un coup,
+  puis nouvelle partie. F2 › BOSS › ÉCRAN DE DÉFAITE / DE VICTOIRE.
 - En haut à gauche, un seul bloc sur une même grille : le nom (MR. DICE),
   LIFE et sa barre, puis la mallette (`CONFIG.mallette.hud`) : la petite
   mallette en 3D à la place d'une étiquette, sous LIFE (fermée, elle balance
@@ -257,6 +307,7 @@ Les mains du pistolet prennent la couleur du héros au chargement : `pistolet.ma
 ## Ressources
 
 - Héros : Dicehead, du « Dicehead and Casino Asset Pack » de [HungryGator](https://hungrygator.itch.io/dicehead-and-casino-asset-pack). Usage commercial permis en créditant HungryGator ; **interdit de redistribuer les images**, même modifiées : pas de dépôt public avec ces PNG. Ses ennemis et son décor de casino sont rangés dans `public/sprites/casino/`.
+- Mobilier du casino : « Modern Interiors » de [LimeZu](https://limezu.itch.io/moderninteriors) (version complète, achetée). Usage commercial permis, **crédit obligatoire** (limezu.itch.io) ; interdit de revendre ou de redistribuer le pack, même modifié : `public/sprites/interieurs/` n'est pas publié (`.gitignore`), `scripts/extraire-interieurs.py` le refait depuis le zip (planches 16 px sans ombre).
 - Ancien héros (gardé dans `public/sprites/heros/`) : « Snoblin Pixel RPG Prototype Characters ».
 - Pistolet : « Gun-Sprite-Sheet ».
 - Touches de l'écran TOUCHES : « Simple Keys » de @beamedeighth (`public/sprites/touches/`, assemblées par `scripts/extraire-touches.py`) ; licence à vérifier sur la page du pack.
@@ -273,5 +324,7 @@ Les mains du pistolet prennent la couleur du héros au chargement : `pistolet.ma
 - Meubles de la boutique et de la planque (comptoir, caisse, machine à sous, fauteuil, juke-box, borne d'arcade, aquarium ; l'arcade et l'aquarium du mur du bas sont tournés vers le haut, vus de dos ; le fauteuil est contre le mur de droite) et la liasse de billets de l'interface : « Interiors: Shop, Bar, Casino & Office - 80 3D Props » d'Akuyzer (modèles générés avec Tripo3D) ; utilisables dans des projets personnels et commerciaux, les fichiers d'origine ne doivent pas être revendus ni redistribués tels quels. Maillages réduits et couleurs aplaties par `scripts/extraire-boutique.py` vers `public/sprites/boutique/` (licence à côté). L'enseigne néon est dessinée en pixels (celle du pack ne se lisait plus une fois réduite).
 - Ville en ruine : « PSX Post-Apocalypse Asset & Building Pack » (`~/Desktop/3d/PSX_Apocalypse_GLB`) ; usage personnel et commercial sans crédit obligatoire, interdit de revendre ou redistribuer les modèles et textures bruts. Textures réduites (32 / 48 px, 16 couleurs) et modèles convertis par `scripts/extraire-ruine.py` vers `public/sprites/ruine/` (licence à côté) ; les briques des murs sont dessinées au pixel par le script.
 - Cartons : « Cardboard Boxes // PixelArt game assets » de T4Kum (https://t4kum.itch.io), CC BY 4.0 en créditant T4Kum ; les versions modifiées ne doivent pas être revendues ni redistribuées seules. Modèles et texture extraits par `scripts/extraire-cartons.py` vers `public/sprites/cartons/` (licence à côté).
+- Macintosh Plus de l'écran de fin : le modèle de « ma-chambre-3d » (notre projet, `src/modeles/reve.js`, `macPlus`, et ses décalques `macplus-*.png`), repris dans `src/rendu/macplus.js` et `public/sprites/macplus/` ; rendu avec [Three.js](https://threejs.org) (licence MIT).
+- Chambre de la planque : la chambre de « ma-chambre-3d » (notre projet), cuite par `scripts/cuire-planque.mjs` dans `public/sprites/planque3d/` (images de la pièce, et `chambre.glb` : le coin du bureau en 3D pour l'ordinateur, `src/rendu/ordi-scene.js`). `chambre.glb` n'est pas publié (`.gitignore`) : ses textures sont les photos des affiches, albums et photocards de la chambre ; sans lui, l'ordinateur s'ouvre à plat.
 - Soins en 3D : « Retro PSX Horror Healing Item Pack (Icon & Low Poly) » (Unity, Bureau) ; modèles FBX lus par `scripts/fbx.py`, extraits avec leurs textures réduites (le spray éclairci et saturé) par `scripts/extraire-soins-re.py` vers `public/sprites/soins/`. Herbes en pot et seringue : construites dans le code (`src/rendu/volumes3d.js`). Origine et licence du pack à noter ici (aucun fichier de licence dans le paquet).
 - Police : Fibberish de Nathan Scott (CC BY 3.0), version accentuée du premier jeu.

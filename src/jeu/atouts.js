@@ -23,9 +23,13 @@ import { synergie } from './synergies.js';
 
 export const niveauAtout = (m, ref) => m.atouts?.[ref] ?? 0;
 
-// Les atouts qu'on peut encore prendre (pas au max), `n` au hasard
-function tirer(m, n) {
-  const L = Object.entries(m.cfg.atouts.liste).filter(([ref, A]) => niveauAtout(m, ref) < A.max).map(([ref]) => ref);
+// Les atouts qu'on peut encore prendre (pas au max), `n` au hasard ;
+// `nouveaux` : seulement ceux que l'équipe n'a pas ; `sauf` : pas ceux-là
+// (la table du croupier, jeu/croupier.js)
+export function tirerAtouts(m, n, { nouveaux = false, sauf = [] } = {}) {
+  const L = Object.entries(m.cfg.atouts.liste)
+    .filter(([ref, A]) => niveauAtout(m, ref) < A.max && !(nouveaux && niveauAtout(m, ref) > 0) && !sauf.includes(ref))
+    .map(([ref]) => ref);
   for (let i = L.length - 1; i > 0; i--) {
     const k = Math.floor(Math.random() * (i + 1));
     [L[i], L[k]] = [L[k], L[i]];
@@ -33,12 +37,14 @@ function tirer(m, n) {
   return L.slice(0, n);
 }
 
-// Pose un choix d'atouts en rangée autour de (x, y) (salle actuelle)
-export function poserChoix(m, x, y) {
+// Pose un choix d'atouts en rangée autour de (x, y) (salle actuelle) ;
+// opts : { n (combien), nouveaux, sauf (voir tirerAtouts), muet (sans le
+// son de la salle vidée) }. Rend le numéro du groupe (null : plus rien à tirer)
+export function poserChoix(m, x, y, opts = {}) {
   const S = m.salle;
   const d = S.descr;
-  const refs = tirer(m, m.cfg.atouts.choix);
-  if (!refs.length) return;
+  const refs = tirerAtouts(m, opts.n ?? m.cfg.atouts.choix, opts);
+  if (!refs.length) return null;
   const groupe = nouvelId();
   const ecart = 40;
   refs.forEach((ref, i) => {
@@ -51,7 +57,8 @@ export function poserChoix(m, x, y) {
     }
   });
   m.objets = d.objets;
-  m.evenements.push({ type: 'salleVidee' });
+  if (!opts.muet) m.evenements.push({ type: 'salleVidee' });
+  return groupe;
 }
 
 // Le héros prend la carte `o` : l'équipe gagne l'atout, les autres s'envolent
@@ -63,6 +70,11 @@ export function prendreAtout(m, o) {
   (m.atouts ??= {})[o.ref] = niveauAtout(m, o.ref) + 1;
   // Une meilleure main : on l'annonce en grand
   const apres = mainEquipe(m);
+  // (la meilleure main de la partie : jeu/bilan.js)
+  if (m.stats && apres && apres.rang > (m.stats.main ?? 0)) {
+    m.stats.main = apres.rang;
+    m.stats.mainNom = apres.nom;
+  }
   if (apres && (apres.rang > (avant?.rang ?? 0) || apres.nom !== avant?.nom)) {
     m.annonce = { genre: 'main', titre: apres.nom, sous: bonusMain(apres), refs: [...apres.refs], couleur: '#f4d58d', t: 0 };
     m.evenements.push({ type: 'main' });

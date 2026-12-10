@@ -27,6 +27,9 @@
 // Des piles de cartons (jeu/couverture.js) s'y ajoutent ensuite.
 //
 // salle.masque = { nx, ny, T, forme, trou, sol: Uint8Array (1 = sol), murs: [[c0, r0, c1, r1]…] }
+// (piece : true pour la chambre de rêve de la planque : ses obstacles au pixel près, jeu/piece.js)
+
+import { bloqueEnPiece } from './piece.js';
 
 // Ouverture des portes : largeur (haut, bas) et hauteur (gauche, droite)
 export const PORTE = { large: 32, haute: 40 };
@@ -198,6 +201,7 @@ export function murEn(m, x, y) {
   const S = m.salle;
   const { W, H } = S;
   const M = S.masque;
+  if (M?.piece) return bloqueEnPiece(x, y); // (la chambre de rêve : ses meubles au pixel près)
   if (x >= 0 && y >= 0 && x < W && y < H) return !!M && M.sol[Math.floor(y / M.T) * M.nx + Math.floor(x / M.T)] !== 1;
   // (une porte ouverte de ce côté, dont l'embrasure contient `t`)
   const ouverte = (c, t, demi) => S.portes?.some((p) => p.cote === c && p.ouverture > 0.8 && Math.abs(t - p.pos) < demi);

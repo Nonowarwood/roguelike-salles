@@ -1372,6 +1372,61 @@ export const CONFIG = {
     // Le bureau (rendu/bureau.js) : palette du pack (« palette » pastel ou
     // « palette-retro », plus désaturée), côté des dalles du sol (px)
     bureau: { palette: 'palette-retro', dalle: 64 },
+    // La chambre de rêve (jeu/piece.js, rendu/piece.js) : la chambre 3D de
+    // ~/ma-chambre-3d cuite en images (scripts/cuire-planque.mjs, rendu
+    // brut, ×2,5) remplace le bureau. Le bureau bas et son ordinateur
+    // servent à tout (boutique, atelier, machine, cartes : on passe de l'un à
+    // l'autre avec la touche de recharge), la hi-fi est le jukebox, le rack
+    // le vestiaire, on sort par la porte. `ciel` : son éclairage (la chambre
+    // a déjà le sien) ; `bande` : hauteur (px) des tranches de la chambre qui
+    // passent devant les personnages ; `poste` (depuis le milieu du bas du
+    // bureau, px) : `place` [dx, dy, portée] où se tenir pour l'ordinateur
+    // (le siège au sol bloque : on s'en sert à côté ou devant lui), `depot`
+    // où tombent les achats et les gains, `cartes` où le croupier les pose ;
+    // `lisiere` : le rebord crème du vide autour de la chambre (false : aucun).
+    // `marque` : les meubles dont on se sert (porte, hi-fi, rack, bureau) sont
+    // cernés (leur silhouette, masque-*.png) : à portée, d'un trait plein
+    // `couleur` et d'un voile blanc qui bat (`voile` : alpha [min, max]) ; de
+    // loin, d'un trait qui respire (`repos` : alpha [min, max], `periode` s) et
+    // d'un reflet qui les balaie l'un après l'autre (`reflet` : toutes les
+    // `toutes` s, en `duree` s, `force` alpha, `largeur` px).
+    piece: {
+      actif: true,
+      ciel: [1, 1, 1, 0],
+      bande: 2,
+      lisiere: false,
+      poste: { place: [0, 14, 34], depot: [22, 18], cartes: [0, 46] },
+      marque: { couleur: '#3dff7f', voile: [0.06, 0.16], repos: [0.18, 0.45], periode: 2.4, reflet: { toutes: 5, duree: 0.7, force: 0.45, largeur: 7 } },
+    },
+  },
+
+  // L'ordinateur du bureau bas de la planque (jeu/ordi.js, rendu/ordi.js) :
+  // la chambre en 3D (rendu/ordi-scene.js : `champ` de la caméra en degrés,
+  // `fond` derrière la chambre, `exposition` en plus de celle de la chambre,
+  // `lueur` de l'écran sur le bureau (un spot : `angle` rad), `souris` : course de la MX Master sur
+  // son tapis [x, z] en m) ; les poses de la caméra : `approche` (de trois
+  // quarts au-dessus : `elevation` rad, `distance` m, `avance` m devant
+  // l'écran, `hauteur` m du point visé), `moniteur` et `thinkpad` (face à
+  // l'écran : part de la `hauteur` de la toile, au plus `largeur`) ; les
+  // durées (s) : `entree` (on plonge vers le bureau), `sortie`, `glisse`
+  // (d'un écran à l'autre), `fondu` (le jeu se fond dans la 3D). `chute` :
+  // les commandes tombent du plafond quand on se lève, la 1re de [0] px, chaque
+  // suivante de [1] px plus haut ; `teinte` : les images (articles, armes,
+  // cartes, rouleaux) passent au vert du phosphore sur l'écran (rendu/ordi-os.js).
+  ordi: {
+    champ: 30,
+    fond: '#07080e',
+    exposition: 1,
+    lueur: { couleur: '#3dff7f', portee: 1.6, force: 1.2, angle: 1.2 },
+    souris: [0.07, 0.045],
+    poses: {
+      approche: { elevation: 0.84, distance: 1.9, avance: 0.3, hauteur: 0.5 },
+      moniteur: { hauteur: 0.8, largeur: 0.82 },
+      thinkpad: { hauteur: 0.72, largeur: 0.8 },
+    },
+    duree: { entree: 1.3, sortie: 0.9, glisse: 0.6, fondu: 0.45 },
+    chute: [240, 220],
+    teinte: true,
   },
 
   // Menu pause (rendu/pause.js), d'après « Simple Pause Menu for Gamemaker »
@@ -1910,6 +1965,66 @@ export const CONFIG = {
   // chaque étage ; `pvBoss` : leurs PV, + cette part à chaque étage.
   partie: { etages: 5, vitesseBulles: 0.06, pvBoss: 0.35 },
 
+  // Le bilan de fin de partie (jeu/bilan.js), sur le Macintosh Plus de l'écran de
+  // fin (rendu/bilan.js, rendu/bilan-scene.js, rendu/macplus.js).
+  // `note` : la note sur 100 — `progression` × la part des boss de la
+  // partie vaincus, + `victoire` ; `precision` (de `precisionMin` à
+  // `precisionMax` de balles qui touchent), `coups` (0 coup : tout ;
+  // `coupsParEtage` coups reçus par étage : rien), `main` (la meilleure main
+  // de poker, de la paire à la quinte flush), `mises` (la part de gagnées),
+  // `temps` (victoire en `tempsMin` min : tout ; `tempsMax` : rien).
+  // `rangs` : la lettre selon la note. `noms` : le nom de code — le premier
+  // `styles` dont la condition tient (`seuils` : intouchable, victoire avec
+  // tant de coups au plus ; tireur, précision ; baleine, $ ramassés ;
+  // tricheur, mises gagnées sans en perdre ; nettoyeur, ennemis par étage ;
+  // touriste, perdu au 1er étage en moins de tant de s), sinon celui du rang.
+  // `ecran` : l'animation (s) et la mise en page (rendu/bilan.js).
+  bilan: {
+    cle: 'roguelike-salles:records',
+    note: { progression: 45, victoire: 10, precision: 15, precisionMin: 0.25, precisionMax: 0.7, coups: 15, coupsParEtage: 8, main: 8, mises: 4, temps: 3, tempsMin: 20, tempsMax: 60 },
+    rangs: [
+      { lettre: 'S', min: 85 },
+      { lettre: 'A', min: 70 },
+      { lettre: 'B', min: 50 },
+      { lettre: 'C', min: 30 },
+      { lettre: 'D', min: 0 },
+    ],
+    seuils: { intouchable: 2, tireur: 0.75, baleine: 2500, tricheur: 4, nettoyeur: 90, touriste: 150 },
+    noms: {
+      styles: [
+        ['intouchable', 'FANTOME DU CASINO'],
+        ['tricheur', 'TRICHEUR'],
+        ['tireur', 'OEIL DE LYNX'],
+        ['baleine', 'BALEINE'],
+        ['nettoyeur', 'NETTOYEUR'],
+        ['touriste', 'TOURISTE'],
+      ],
+      rangs: { S: 'ROYAL FLUSH', A: 'HIGH ROLLER', B: 'FLAMBEUR', C: 'HABITUE', D: 'PIGEON' },
+    },
+    // Les instants sont en s depuis la fin de la partie.
+    ecran: {
+      tenue: 0.45, // le jeu reste tel quel : la mort se voit
+      // La caméra (rendu/bilan-scene.js) : au départ, face à l'écran du Mac,
+      // l'image du jeu pile sur la toile ; puis le plan large ; puis la
+      // lecture, face à l'écran. `plan` : le point visé (m, le Mac à
+      // l'origine), la distance (m ; plus loin si la toile, étroite, ne
+      // montre pas `largeur` m), l'angle de côté et la hauteur (rad) ;
+      // `decalages` : la distance, l'angle et la hauteur atteignent le plan
+      // large un peu avant ou après (s) : le mouvement ne s'arrête pas net.
+      camera: [0.45, 1.95, 3.15],
+      plan: { cible: [0, 0.15, 0], distance: 1.0, largeur: 0.62, azimut: 0.55, elevation: 0.36, decalages: [-0.1, 0.3, 0.05] },
+      champ: 30, // le champ vertical de la caméra (degrés)
+      coupure: [1.4, 1.95], // l'image du jeu se brouille, puis s'éteint comme un vieux tube
+      allumage: [2.2, 2.55], // le terminal s'ouvre : une ligne qui s'étire, puis s'ouvre
+      lueur: 14, // la lumière de l'écran sur le clavier et le tapis
+      ligne: 0.11, // une ligne du bilan s'écrit
+      compte: 0.45, // les chiffres défilent jusqu'à leur valeur
+      rang: 0.5, // pause avant le rang
+      hauteurEcran: 0.565, // l'écran du Mac, à la lecture : cette part de la hauteur de la toile
+      decalage: 0.05, // … un peu au-dessus du milieu (part de la hauteur) : la pomme et la fente dessous
+    },
+  },
+
   // Les zones du casino, une par étage (la dernière vaut ensuite) : chacune
   // a son tapis (CONFIG.casino.sols), ses murs (`murs` : ce qui change de
   // CONFIG.casino.murs), sa lumière (`lumieres` : ce qui change ; `ciel`),
@@ -1924,6 +2039,12 @@ export const CONFIG = {
       bestiaire: { jeton: 3, bouteille: 2, rat: 1, bombe: 0.5 },
       chefs: ['jeton', 'bouteille'],
       boss: ['boss', 'crapaud'],
+      // le hall d'entrée : plantes, palmiers, fauteuils ; au milieu, des guéridons et un billard
+      mobilier: {
+        mur: { palmier: 2, plante1: 1, plante2: 1, plante3: 1, grandePlante: 1, fauteuilBlanc: 1, fauteuilJaune: 1, palmierPot: 0.8, lampadaire: 1, gueridon1: 0.6 },
+        milieu: { gueridon1: 1.5, billardVert: 1 },
+        tableaux: 0.65,
+      },
     },
     {
       nom: 'LE SALON PRIVÉ',
@@ -1933,6 +2054,12 @@ export const CONFIG = {
       bestiaire: { jeton: 2, bouteille: 2, cracheur: 1.2, bondisseur: 1.2, fantome: 0.8, bombe: 0.8 },
       chefs: ['bouteille', 'cracheur', 'bondisseur', 'fantome'],
       boss: ['crapaud', 'golem'],
+      // le bar et le billard : étagères à bouteilles, fauteuils rouges, piano
+      mobilier: {
+        mur: { bar1: 1.2, bar2: 1.2, bar3: 1, fauteuilRouge: 1.5, lampadaireRouge: 1, plante2: 0.8, piano: 0.7, palmier: 0.6 },
+        milieu: { billardVert: 1.2, billardSarcelle: 1, gueridon2: 1 },
+        tableaux: 0.75,
+      },
     },
     {
       nom: 'LA SALLE DES MACHINES',
@@ -1951,6 +2078,12 @@ export const CONFIG = {
       bestiaire: { bandit: 0.8, jeton: 2, rat: 1, fantome: 1, cracheur: 1, soigneur: 0.6 },
       chefs: ['jeton', 'fantome', 'cracheur'],
       boss: ['golem', 'boss', 'crapaud'],
+      // la salle de jeux : bornes d'arcade, frigo, casiers ; billards bleus au milieu
+      mobilier: {
+        mur: { arcades: 3, frigo: 1, casierClair: 0.6, lampadaireBleu: 0.8, plante4: 0.6, batterie: 0.4 },
+        milieu: { billardBleu: 1.2, billardSarcelle: 0.8, gueridon3: 0.8 },
+        tableaux: 0.35,
+      },
     },
     {
       nom: 'LA CHAMBRE FORTE',
@@ -1969,6 +2102,12 @@ export const CONFIG = {
       bestiaire: { garde: 1.4, tireur: 1.2, soigneur: 0.7, bombe: 0.9, bondisseur: 0.8, bandit: 0.5, jeton: 1 },
       chefs: ['garde', 'tireur', 'bondisseur'],
       boss: ['boss', 'crapaud', 'golem'],
+      // le coffre : vitrines, vases sur socle, portes blindées ; au milieu, des guéridons
+      mobilier: {
+        mur: { vitrine: 1, vitrineOr: 1, vitrineHaute: 1, vitrineLongue: 0.8, vitrineArmes: 1, porteCoffre: 1.2, socle2: 0.5, socle4: 0.5, socle5: 0.5, socle6: 0.5, socle8: 0.5 },
+        milieu: { gueridon1: 1, gueridon2: 1, gueridon3: 1 },
+        tableaux: 0.8,
+      },
     },
     {
       nom: 'LE PENTHOUSE',
@@ -1984,8 +2123,44 @@ export const CONFIG = {
       bestiaire: { jeton: 1.2, bouteille: 1, cracheur: 1, bondisseur: 1, fantome: 1, garde: 1, tireur: 1, soigneur: 0.6, bombe: 0.8, bandit: 0.5, rat: 0.6 },
       chefs: ['bouteille', 'fantome', 'garde', 'tireur'],
       boss: ['jackpot'],
+      // le salon du dernier étage : piano, bar, fauteuils clairs, grandes plantes
+      mobilier: {
+        mur: { piano: 1, bar3: 1, fauteuilBlanc: 1, fauteuilBleu: 1, palmier: 1, grandePlante: 1, lampadaire: 1 },
+        milieu: { billardSarcelle: 1, gueridon3: 1 },
+        tableaux: 0.7,
+      },
     },
   ],
+
+  // La machine à sous de la planque (jeu/machine.js) : chaque tour coûte
+  // `mise` [au 1er étage, + par étage] $ ; les rouleaux s'arrêtent à
+  // `arrets` s, le résultat reste `affiche` s. `issues` : tirées au poids
+  // (sur 100) — `symbole` : trois pareils ; `paire` : deux de ce symbole ;
+  // `gain` : × la mise, en billets ; `atout` : un choix de cartes au sol ;
+  // `soin` : un soin tombe ; `maudit` : la prochaine salle de combat en
+  // aura `malediction` de plus (élites, ennemis) ; sans nom : rien.
+  // `frisson` : part des tours perdus qui montrent deux 7.
+  // (En moyenne la machine rend ~0,85 de la mise en billets, plus les soins
+  // et la carte du jackpot.)
+  machine: {
+    mise: [20, 10],
+    arrets: [0.75, 1.1, 1.5],
+    affiche: 2.2,
+    frisson: 0.3,
+    symboles: ['sept', 'diamant', 'cloche', 'bar', 'cerise', 'jeton', 'crane'],
+    malediction: { elites: 2, ennemis: 1 },
+    issues: [
+      { nom: 'JACKPOT !', poids: 2.5, symbole: 'sept', gain: 5, atout: true },
+      { nom: 'DIAMANTS x8', poids: 2, symbole: 'diamant', gain: 8 },
+      { nom: 'CLOCHES x4', poids: 4, symbole: 'cloche', gain: 4 },
+      { nom: 'BARRES x3', poids: 5, symbole: 'bar', gain: 3 },
+      { nom: 'CERISES x2', poids: 8, symbole: 'cerise', gain: 2 },
+      { nom: 'JETONS : UN SOIN', poids: 6, symbole: 'jeton', soin: true },
+      { nom: 'MAUDIT !', poids: 4, symbole: 'crane', maudit: 1 },
+      { nom: 'PAIRE DE CERISES', poids: 10, paire: 'cerise', gain: 1 },
+      { nom: null, poids: 58.5 },
+    ],
+  },
 
   // Établi (jeu/planque.js) : dans la planque et les salles de repos, il
   // monte d'un niveau l'arme en main, jusqu'à `max`. `prix` du niveau 2, 3,
@@ -2078,6 +2253,10 @@ export const CONFIG = {
   //   approchant. Dedans : une arme et deux soins.
   // - repos : une salle 1 × 1 calme, un fauteuil ; s'y asseoir soigne toute
   //   l'équipe et relève les héros à terre (une fois). À partir de `etage`.
+  // - croupier : une salle 1 × 1 calme, la table du croupier (jeu/croupier.js) :
+  //   on y défausse un atout en payant, et il distribue `cartes` atouts neufs
+  //   au choix ; `echanges` fois par table. Prix : `prix` [au 1er étage, + par
+  //   étage] $, + `hausse` à chaque échange, × `tirer` sans carte à défausser.
   salles: {
     defi: { chance: 0.7, duree: 30, parEtage: 4, cadence: [2.6, 1.3], groupe: [1, 3], max: 6, argent: 35, argentParEtage: 12, billets: 30, carton: { modele: 6, echelle: 1.5, pv: 60, chute: 260 } },
     chef: {
@@ -2093,6 +2272,7 @@ export const CONFIG = {
     },
     coffre: { chance: 0.55 },
     repos: { chance: 0.5, etage: 1 },
+    croupier: { chance: 0.55, etage: 1, cartes: 3, echanges: 2, prix: [40, 15], hausse: 0.5, tirer: 1.5 },
   },
 
   // La mise (jeu/mise.js) : au début d'un combat ordinaire, `chance` qu'on
@@ -2334,6 +2514,42 @@ export const CONFIG = {
   // `paliers` : [demi-largeur, opacité]. Les murs : `dessus` et son `arete`
   // côté salle ; la face : `filet` doré, `bandes` du haut vers le bas,
   // plinthe de `hautPlinthe` px. `ciel` : la lumière ambiante.
+  // Le mobilier du casino (jeu/mobilier.js, rendu/mobilier.js) : des meubles
+  // du pack « Modern Interiors » de LimeZu (scripts/extraire-interieurs.py ;
+  // ce que chaque zone pose : CONFIG.zones[i].mobilier). `pieces` : l'emprise
+  // de chacun ([colonnes, rangées] : les cases qui arrêtent, au pied de son
+  // image) ; `mur` : [min, max] meubles contre les murs par module de large ;
+  // `milieu` : meubles au milieu pour 1000 cases de sol (des tables : billards,
+  // guéridons ; plantes et le reste restent contre les murs), `marge` cases libres
+  // autour ; `parModele` : le même au plus tant de fois par salle, à `ecart`
+  // cases l'un de l'autre. Les tableaux (`tableaux` de la zone : chance par
+  // place) s'accrochent au papier peint, entre les appliques. Sans l'atlas
+  // (le pack n'est pas publié), rien n'est posé (main.js).
+  mobilier: {
+    actif: true,
+    mur: [3, 4.5],
+    milieu: 3,
+    marge: 2,
+    parModele: 2,
+    ecart: 6,
+    pieces: {
+      billardVert: [3, 2], billardSarcelle: [3, 2], billardBleu: [3, 2],
+      arcades: [2, 1], frigo: [2, 1], casierRouge: [2, 1], casierBois: [2, 1], casierClair: [2, 1],
+      fauteuilBleu: [1, 1], fauteuilJaune: [1, 1], fauteuilRouge: [1, 1], fauteuilBlanc: [1, 1],
+      gueridon1: [2, 1], gueridon2: [2, 1], gueridon3: [2, 1],
+      socle1: [2, 1], socle2: [2, 1], socle3: [2, 1], socle4: [2, 1], socle5: [2, 1], socle6: [2, 1], socle7: [2, 1], socle8: [2, 1],
+      vitrine: [2, 1], vitrineOr: [2, 1], vitrineHaute: [2, 1], vitrineBasse: [2, 1], vitrineLongue: [4, 1], vitrineArmes: [4, 1],
+      porteCoffre: [2, 1], palmierPot: [2, 1], grandePlante: [2, 1],
+      palmier: [1, 1], plante1: [1, 1], plante2: [1, 1], plante3: [1, 1], plante4: [1, 1],
+      lampadaire: [1, 1], lampadaireRouge: [1, 1], lampadaireBleu: [1, 1],
+      bar1: [2, 1], bar2: [2, 1], bar3: [2, 1],
+      piano: [2, 2], batterie: [3, 1],
+    },
+    tableaux: ['tableau5', 'tableau6', 'tableau7', 'tableau8', 'tableau9', 'tableau10', 'tableau11', 'tableau12', 'tableau13', 'tableau14', 'tableau15', 'tableau16', 'tableau17', 'tableau18', 'tableau19', 'tableau20'],
+    // les tableaux (au milieu du papier peint) : à `loinDesPortes` px au
+    // moins du milieu d'une porte du haut
+    accroche: { loinDesPortes: 40 },
+  },
   casino: {
     nom: 'CASINO',
     tapis: 'alterne', // ('vert', 'rouge' ou 'alterne' : l'un puis l'autre d'un étage à l'autre)

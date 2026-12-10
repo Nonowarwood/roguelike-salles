@@ -70,6 +70,7 @@ export function accepterMise(m) {
 
 function perdre(m, M) {
   M.etat = 'perdue';
+  if (m.stats?.mises) m.stats.mises.perdues++;
   M.t = 0;
   M.relance = 0;
   m.annonce = { genre: 'mise', titre: 'MISE PERDUE', sous: `${texteDefi(m.cfg, M)} · -${M.montant * M.fois} $`, defi: texteDefi(m.cfg, M), montant: -M.montant * M.fois, couleur: '#e0566c', t: 0 };
@@ -99,6 +100,7 @@ export function reglerMise(m) {
   if (M.etat !== 'engagee') return;
   const gain = gainMise(m.cfg, M);
   M.etat = 'gagnee';
+  if (m.stats?.mises) m.stats.mises.gagnees++;
   M.relance = 0;
   M.t = 0;
   const j = m.joueur;

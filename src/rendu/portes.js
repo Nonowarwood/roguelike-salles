@@ -42,6 +42,7 @@ const ICONES = {
   chef: plaque(['.ooooo.', 'ooooooo', 'o..o..o', 'ooooooo', '.oo.oo.', '.ooooo.', '.o.o.o.'], '#ff4d5e'),
   coffre: plaque(['.ooo...', 'o...o..', 'o...o..', '.oooooo', '....o.o', '....o.o', '.......'], '#c9d1d9'),
   repos: plaque(['oooo...', '..o....', '.o.....', 'oooo...', '....ooo', '.....o.', '....ooo'], '#7dffb0'),
+  croupier: plaque(['...o...', '..ooo..', '.ooooo.', 'ooooooo', 'ooooooo', '...o...', '..ooo..'], '#3dbb5a'),
 };
 
 // Image entourée d'un liseré blanc d'un pixel (les sprites du terrain)

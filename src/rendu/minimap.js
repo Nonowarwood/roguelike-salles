@@ -12,7 +12,7 @@ const CASE = [8, 6];
 const ECART = 2;
 const PAS = [CASE[0] + ECART, CASE[1] + ECART];
 const NOIR = '#0a070d';
-const COULEURS = { boss: '#b48ee0', tresor: '#ff7aa2', or: '#f4d58d', depart: '#f1e6cf' };
+const COULEURS = { boss: '#b48ee0', tresor: '#ff7aa2', or: '#f4d58d', depart: '#f1e6cf', croupier: '#3dbb5a' };
 
 // Image d'une salle (gardée tant que son état ne change pas)
 const caches = new WeakMap();

@@ -17,6 +17,7 @@ import { creerJoueur } from './joueur.js';
 import { creerArme } from './arme.js';
 import { creerMallette, armesDe } from './mallette.js';
 import { particule, nombre } from './particules.js';
+import { causeDe } from './bilan.js';
 
 // Valeurs propres à chaque joueur que le jeu lit directement sur le monde
 const CHAMPS = ['charge', 'chance', 'essai', 'aPortee', 'interactif', 'descente', 'chute'];
@@ -102,6 +103,10 @@ export function mettreATerre(m) {
   P.joueur.roulade = null;
   if (m.joueurs.every((Q) => Q.aTerre)) {
     m.perdu = { t: 0 };
+    if (m.stats) {
+      m.stats.fin = m.temps; // (le chrono s'arrête : écran de fin, jeu/bilan.js)
+      m.stats.cause = causeDe(m);
+    }
     m.evenements.push({ type: 'perdu' });
   } else m.evenements.push({ type: 'aTerre' });
 }

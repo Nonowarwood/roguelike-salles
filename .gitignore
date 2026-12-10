@@ -9,3 +9,12 @@ musique/*
 !musique/LISEZMOI.txt
 # Kit pour générer les portraits avec une IA d'images (références d'un pack : pas publiées)
 portraits-ia/
+
+# Mobilier de « Modern Interiors » (LimeZu, pack acheté : pas de redistribution) :
+# refait par scripts/extraire-interieurs.py depuis le zip
+public/sprites/interieurs/
+
+# La chambre en 3D de l'ordinateur : ses textures sont les photos de la vraie
+# chambre (affiches, albums, photocards), pas à nous : refaite par
+# scripts/cuire-planque.mjs ; sans elle, l'ordinateur s'ouvre à plat
+public/sprites/planque3d/chambre.glb

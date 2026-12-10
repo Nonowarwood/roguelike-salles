@@ -21,9 +21,9 @@ export function valeurEnnemi(cfg, e, etage = 1) {
 
 // Lâche `montant` $ en billets depuis (x, y) ; `nombre` : en tant de
 // billets (sinon des billets de CONFIG.argent.billet, 12 au plus), `force` :
-// jaillis plus loin
-export function lacherArgent(m, x, y, montant, nombre = null, force = 1) {
-  montant = avecAvidite(m, montant); // (atout)
+// jaillis plus loin ; `brut` : sans l'avidité (la machine à sous)
+export function lacherArgent(m, x, y, montant, nombre = null, force = 1, brut = false) {
+  if (!brut) montant = avecAvidite(m, montant); // (atout)
   if (montant <= 0) return;
   const n = nombre ? Math.max(1, Math.min(nombre, montant)) : Math.max(1, Math.min(12, Math.ceil(montant / m.cfg.argent.billet)));
   const B = Math.ceil(montant / n);

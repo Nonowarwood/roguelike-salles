@@ -1,0 +1,217 @@
+{
+ "source": "~/ma-chambre-3d (chambre de rêve), scripts/cuire-planque.mjs",
+ "pxm": 51,
+ "salle": [
+  362,
+  184
+ ],
+ "image": [
+  -8,
+  -118,
+  378,
+  309
+ ],
+ "retires": [
+  "chaise",
+  "plateau repas",
+  "sac à dos",
+  "sans nom #92",
+  "table basse",
+  "tapis Miffy",
+  "siège au sol"
+ ],
+ "meubles": {
+  "porte": {
+   "bloc": [
+    194.5,
+    -0.8,
+    244.1,
+    4.4
+   ],
+   "haut": -96.2,
+   "masque": [
+    203,
+    22,
+    49,
+    98
+   ]
+  },
+  "hifi": {
+   "bloc": [
+    243.3,
+    0.5,
+    284.1,
+    19.9
+   ],
+   "haut": -30.5,
+   "masque": [
+    251,
+    88,
+    41,
+    48
+   ]
+  },
+  "vestiaire": {
+   "bloc": [
+    0.5,
+    9.6,
+    22.5,
+    35.3
+   ],
+   "haut": -35.6,
+   "masque": [
+    8,
+    91,
+    22,
+    60
+   ]
+  },
+  "bureau": {
+   "bloc": [
+    118.8,
+    0.8,
+    180,
+    32.2
+   ],
+   "haut": -39.3,
+   "masque": [
+    127,
+    83,
+    61,
+    65
+   ]
+  }
+ },
+ "porte": {
+  "cadre": [
+   201,
+   20,
+   254,
+   162
+  ],
+  "n": 4
+ },
+ "chambre": {
+  "octets": 23529060,
+  "sansTexture": [
+   "logo-thinkpad.map"
+  ],
+  "lumieres": [
+   {
+    "type": "PointLight",
+    "couleur": "#ffe6bd",
+    "intensite": 0.65,
+    "position": [
+     -1.46,
+     2.12,
+     0.95
+    ],
+    "distance": 6,
+    "decay": 1.5
+   },
+   {
+    "type": "PointLight",
+    "couleur": "#ffe6bd",
+    "intensite": 0.65,
+    "position": [
+     -1.46,
+     2.12,
+     1.25
+    ],
+    "distance": 6,
+    "decay": 1.5,
+    "ombre": {
+     "taille": 1024,
+     "biais": 0,
+     "normal": 0,
+     "rayon": 1
+    }
+   },
+   {
+    "type": "PointLight",
+    "couleur": "#ffe6bd",
+    "intensite": 0.65,
+    "position": [
+     -1.46,
+     2.12,
+     1.55
+    ],
+    "distance": 6,
+    "decay": 1.5
+   },
+   {
+    "type": "PointLight",
+    "couleur": "#ffd9a0",
+    "intensite": 3.5,
+    "position": [
+     1.5,
+     1.772,
+     0.23
+    ],
+    "distance": 4,
+    "decay": 1.5
+   },
+   {
+    "type": "SpotLight",
+    "couleur": "#ffe2b8",
+    "intensite": 1.6,
+    "position": [
+     -1.321,
+     0.97,
+     0.774
+    ],
+    "cible": [
+     -1.38,
+     0.44,
+     0.71
+    ],
+    "distance": 2.5,
+    "decay": 1.5,
+    "angle": 0.8,
+    "penumbra": 0.7,
+    "ombre": {
+     "taille": 1024,
+     "biais": -0.0004,
+     "normal": 0.01,
+     "rayon": 1
+    }
+   },
+   {
+    "type": "PointLight",
+    "couleur": "#ffb15e",
+    "intensite": 1.1,
+    "position": [
+     0.55,
+     0.985,
+     -3.38
+    ],
+    "distance": 2.5,
+    "decay": 1.5
+   },
+   {
+    "type": "AmbientLight",
+    "couleur": "#b4bddb",
+    "intensite": 0.6575,
+    "position": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "type": "HemisphereLight",
+    "couleur": "#9fa6d0",
+    "intensite": 0.4,
+    "position": [
+     0,
+     1,
+     0
+    ],
+    "sol": "#b4a6ba"
+   }
+  ],
+  "exposition": 1,
+  "tonalite": 4,
+  "ombres": 2
+ }
+}

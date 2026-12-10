@@ -18,6 +18,7 @@ import { modsTir, niveauAtout } from './atouts.js';
 import { puiser, reserve, aSec, armeSuivanteChargee, direASec } from './munitions.js';
 import { proprietesBalle, traitArme, rechargeChoc, detonerAiguilles, novaFeu } from './effets-tir.js';
 import { synergie } from './synergies.js';
+import { compter } from './bilan.js';
 
 export function creerArme(armes) {
   return {
@@ -329,7 +330,8 @@ function tirer(m, a, A, j, c, o = {}) {
     const nx = -Math.sin(vise);
     const ny = Math.cos(vise);
     const id = nouvelId();
-    m.balles.push({ id, x: b.x + nx * t.dec, y: b.y + ny * t.dec, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee, parcouru: 0, degats, base0: degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, touches: [], genre: gB, effet: grenade ? 'explose' : effet, gros, ...props }); // (teinte : plasma, mousse… ; genre : rendu/tirs.js)
+    m.balles.push({ id, x: b.x + nx * t.dec, y: b.y + ny * t.dec, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, vitesse: v, portee, parcouru: 0, degats, base0: degats, angle, teinte: A.balle ?? null, tireur: m.P?.id, crit: crit || T.degats > 1, touches: [], genre: gB, effet: grenade ? 'explose' : effet, gros, compte: true, ...props }); // (teinte : plasma, mousse… ; genre : rendu/tirs.js ; compte : pour la précision, jeu/bilan.js)
+    compter(m, 'tirs');
     if (Tr.ions) a.dernierIon = { id, t: m.temps };
   }
   // Rafale : les autres balles suivent (une seule rafale par appui)

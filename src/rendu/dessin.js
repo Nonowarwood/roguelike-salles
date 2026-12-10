@@ -32,12 +32,14 @@ import { creerEtatVide } from './vide.js';
 import { plancheAvecPieces, ALLONGE_SILENCIEUX } from './pieces-arme.js';
 import { avecPieces } from './mallette.js';
 import { creerRenduPlanque } from './planque.js';
+import { accrocherTableaux } from './mobilier.js';
 import { creerRenduAtouts } from './atouts.js';
 import { creerRenduBureau } from './bureau.js';
 import { contexte, champ } from '../jeu/joueurs.js';
 import { reserve, aSec } from '../jeu/munitions.js';
 import { creerBoites } from './boites.js';
 import { traitArme } from '../jeu/effets-tir.js';
+import { dessinerRouleaux as rouleaux } from './rouleaux.js';
 
 // Petit dessin en pixels à partir de lignes de caractères ('.' = vide).
 function motif(lignes, couleurs) {
@@ -66,8 +68,8 @@ export function creerRendu(toile, cfg, img) {
   const S = cfg.salle;
   const portes = creerRenduPortes(ctx, img.cle);
   const bureau = creerRenduBureau(cfg, img); // sol, murs et meubles de la planque
-  const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i), bureau); // meubles (jeu/planque.js)
   const atouts = creerRenduAtouts(cfg, img.cartes); // cartes d'atout (jeu/atouts.js)
+  const planque = creerRenduPlanque(ctx, cfg, img, (i) => iconeArme(i), bureau, atouts); // meubles (jeu/planque.js)
   const tirs = creerRenduTirs(cfg, img); // balles, éclairs, impacts, bulles ennemies, couteau
   let sol = null;
 
@@ -92,7 +94,7 @@ export function creerRendu(toile, cfg, img) {
     const Hh = toile.height;
     const back = m.etage.decor === 'backrooms';
     const decor = m.etage.decor ? cfg[m.etage.decor] : null; // (les Backrooms, le casino)
-    let e = m.etage.planque ? cfg.planque.ciel : decor ? (m.etage.decor === 'casino' && zoneDe(cfg, m.etage.numero)?.ciel) || decor.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
+    let e = m.etage.planque ? (m.salle.masque?.piece ? cfg.planque.piece.ciel : cfg.planque.ciel) : decor ? (m.etage.decor === 'casino' && zoneDe(cfg, m.etage.numero)?.ciel) || decor.ciel : Lc.etages[Math.min(Lc.etages.length - 1, m.etage.numero - 1)];
     // Lumières coupées (règle du dé de destin) tant qu'on se bat : elles se
     // rallument d'un coup quand la salle est vidée
     const noir = m.salle.difficulte?.noir;
@@ -151,7 +153,10 @@ export function creerRendu(toile, cfg, img) {
       videAvant = maintenant;
       // (le vide vert néon dans la planque ; celui de leur décor dans les
       // étages qui en ont un, CONFIG.vide.decors ; ailleurs, un fond sombre)
-      Object.assign(ciel.vide, { actif: vide.actif, temps: vide.temps, agite: vide.agite, masque: m.salle.masque, lisiere: vide.lisiere, figures: vide.figures, rouge: vide.rouge });
+      // (la chambre de la planque : sa lisière tout autour de son image, murs compris, ou aucune : CONFIG.planque.piece.lisiere)
+      const Pc = m.salle.masque?.piece && planque.piece;
+      const lisiere = Pc ? { ...vide.lisiere, largeur: cfg.planque.piece.lisiere ? vide.lisiere.largeur : 0, haut: -Pc.y + 8 } : vide.lisiere;
+      Object.assign(ciel.vide, { actif: vide.actif, temps: vide.temps, agite: vide.agite, masque: m.salle.masque, lisiere, figures: vide.figures, rouge: vide.rouge });
       ciel.vide.salle[0] = m.salle.W;
       ciel.vide.salle[1] = m.salle.H;
     }
@@ -367,6 +372,13 @@ export function creerRendu(toile, cfg, img) {
   // rue (rendu/sol-ruine.js, murs de briques : jeu/ruine.js)
   function nouvelleSalle(graine, masque, enBureau = false, lesPortes = null) {
     portes.taille(masque.nx * S.tuile, masque.ny * S.tuile);
+    // (la chambre de rêve de la planque : son image est le sol et les murs, rendu/piece.js)
+    const P = masque.piece && planque.piece;
+    if (P) {
+      sol = { fond: P.fond, x: P.x, y: P.y, dessinerHerbe() {} };
+      murs = null;
+      return;
+    }
     const ruine = masque.decor === 'ruine';
     // (un service de la tour de bureaux : ses dalles et ses murs)
     const service = img.bureau3d.services[masque.decor];
@@ -377,6 +389,8 @@ export function creerRendu(toile, cfg, img) {
       const vu = service.masqueVu ? service.masqueVu(masque) : masque;
       murs = construireMurs(cfg, service.mursDe?.(masque) ?? service.murs, vu); // (le casino : les murs de la zone)
       service.poserAppliques?.(murs, vu, S.tuile, lesPortes); // (le casino)
+      // (le casino : les tableaux du pack entre les appliques, rendu/mobilier.js)
+      if (masque.decor === 'casino') accrocherTableaux(cfg, img.interieurs, murs, vu, S.tuile, lesPortes, masque.graineDecor ?? 0, zoneDe(cfg, masque.numero)?.mobilier?.tableaux);
       murs.tables = sol.tables ?? []; // (les tables du salon : leurs lumières)
       return;
     }
@@ -484,7 +498,7 @@ export function creerRendu(toile, cfg, img) {
       baisse = env * R.baisse;
     }
     ctx.save();
-    ctx.globalAlpha = Math.min(1, v * 1.6);
+    ctx.globalAlpha *= Math.min(1, v * 1.6); // (×  : elle s'efface avec le héros, par la porte de la chambre)
     ctx.translate(Math.round(a.pivot.x), Math.round(a.pivot.y + bob + baisse));
     // Idle : balancement doux, qui s'installe progressivement
     const I = G.idle;
@@ -958,57 +972,12 @@ export function creerRendu(toile, cfg, img) {
     ctx.fillRect(bx - 3, by - 3, 3, 2);
   }
 
-  // Les symboles des rouleaux du Jackpot (7 × 7, une lettre par couleur)
-  const SYMBOLES = {
-    sept: ['RRRRRRR', 'RRRRRRR', '....RR.', '...RR..', '..RR...', '..RR...', '..RR...'],
-    cerise: ['....GG.', '...G.G.', '..G..G.', '.G...G.', 'RR..RR.', 'RRR.RRR', '.R...R.'],
-    cloche: ['...O...', '..OOO..', '.OOOOO.', '.OOWOO.', '.OOOOO.', 'OOOOOOO', '...D...'],
-    bar: ['.......', 'KKKKKKK', 'KWWWWWK', 'KKKKKKK', 'KWWWWWK', 'KKKKKKK', '.......'],
-    diamant: ['...C...', '..CWC..', '.CCWCC.', 'CCCCCCC', '.CCCCC.', '..CCC..', '...C...'],
-    jeton: ['..RRR..', '.RWRWR.', 'RRRRRRR', 'RWRRRWR', 'RRRRRRR', '.RWRWR.', '..RRR..'],
-  };
-  const TONS = { R: '#e0283f', G: '#3dbb5a', O: '#f4b83d', D: '#8a5a14', K: '#2a2230', W: '#ffffff', C: '#6fd3ff' };
+  // Les rouleaux du Jackpot (rendu/rouleaux.js), au-dessus de lui ; trois
+  // pareils : le cadre clignote en rouge
   function dessinerRouleaux(m, e, G) {
-    const noms = Object.keys(SYMBOLES);
-    const k = 2;
-    const c = 11; // (une case : 7 px et un cadre)
-    const l = (c * 3 + 2) * k;
-    const x0 = Math.round(e.x - l / 2);
-    const y0 = Math.round(e.y + G.corps[1] - c * k - 8);
-    ctx.fillStyle = '#0a070d';
-    ctx.fillRect(x0 - 2, y0 - 2, l + 4, c * k + 4);
-    ctx.fillStyle = '#f4d58d';
-    ctx.fillRect(x0 - 1, y0 - 1, l + 2, c * k + 2);
-    for (let i = 0; i < 3; i++) {
-      const bx = x0 + i * (c + 1) * k;
-      ctx.fillStyle = '#fff6e0';
-      ctx.fillRect(bx, y0, c * k, c * k);
-      // (un rouleau qui tourne : les symboles défilent, flous)
-      const s = e.b.symboles[i] ?? noms[Math.floor(m.temps * 18 + i * 2) % noms.length];
-      const tourne = e.b.symboles[i] == null;
-      const dy = tourne ? Math.floor((m.temps * 120) % (c * k)) - (c * k) / 2 : 0;
-      const motif = SYMBOLES[s] ?? SYMBOLES.sept;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(bx, y0, c * k, c * k);
-      ctx.clip();
-      ctx.globalAlpha = tourne ? 0.55 : 1;
-      for (let v = 0; v < 7; v++)
-        for (let u = 0; u < 7; u++) {
-          const t = motif[v][u];
-          if (t === '.') continue;
-          ctx.fillStyle = TONS[t];
-          ctx.fillRect(bx + (2 + u) * k, y0 + (2 + v) * k + dy, k, k);
-        }
-      ctx.restore();
-    }
-    // (trois pareils : le cadre clignote)
     const S = e.b.symboles;
-    if (S[0] && S[0] === S[1] && S[1] === S[2] && Math.floor(m.temps * 8) % 2) {
-      ctx.fillStyle = '#ff4d5e';
-      ctx.fillRect(x0 - 2, y0 - 2, l + 4, 1);
-      ctx.fillRect(x0 - 2, y0 + c * k + 1, l + 4, 1);
-    }
+    const trois = S[0] && S[0] === S[1] && S[1] === S[2];
+    rouleaux(ctx, e.x, Math.round(e.y + G.corps[1] - 8), S, m.temps, { gagne: trois ? '#ff4d5e' : null });
   }
 
   // Les cercles au sol de ce qui va tomber (m.alertes : rochers du Videur,
@@ -1248,6 +1217,12 @@ export function creerRendu(toile, cfg, img) {
     let j = m.joueur;
     let a = m.arme;
     const moi = m.P;
+    // (par la porte de la chambre : il marche sur le seuil, devant le bas de
+    // l'embrasure et du battant, même une fois passé dedans)
+    const yHeros = (P) => {
+      const D = champ(m, P, 'descente');
+      return D?.trappe?.porte ? Math.max(P.joueur.y, D.trappe.y) : P.joueur.y;
+    };
     const dessinerChacun = (P, f) => {
       contexte(m, P);
       j = m.joueur;
@@ -1312,7 +1287,7 @@ export function creerRendu(toile, cfg, img) {
 
     // Sol et touffes (coordonnées d'écran)
     if (sol) {
-      ctx.drawImage(sol.fond, ox, oy);
+      ctx.drawImage(sol.fond, ox + (sol.x ?? 0), oy + (sol.y ?? 0)); // (x, y : la chambre de la planque déborde au-dessus)
       pieds.length = 0;
       if (!j.roulade || j.z < 3) pieds.push(j.x, j.y, 12);
       for (const mq of m.mannequins) pieds.push(mq.x, mq.y, 14);
@@ -1371,7 +1346,7 @@ export function creerRendu(toile, cfg, img) {
 
     // Personnages et fumées, triés par leurs pieds (une fumée passe derrière
     // ce qui est posé à la même hauteur)
-    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y + (o.sorte === 'atout' && m.aPortee === o ? 0.5 : 0), f: () => (o.sorte === 'atout' ? dessinerAtout(m, o) : OBJETS3D.has(o.sorte) ? dessinerObjet3D(m, o) : BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...(m.flammes ?? []).map((fl) => ({ y: fl.y - 0.2, f: () => dessinerFlamme(m, fl) })), ...m.joueurs.flatMap((P) => (P.joueur.jetons ?? []).map((J) => ({ y: J.y + 9 + (P.joueur.z ?? 0), f: () => dessinerJeton(m, J) }))), ...planque.scene(m), ...m.joueurs.filter((P) => !P.joueur.cache).map((P) => ({ y: P.joueur.y, f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
+    const scene = [...m.effets.map((e) => ({ y: e.y - 0.5, f: () => dessinerEffet(e) })), ...m.mannequins.map((mq) => ({ y: mq.y, f: () => dessinerMannequin(m, mq) })), ...m.ennemis.map((e) => ({ y: e.y, f: () => dessinerEnnemi(m, e) })), ...m.objets.map((o) => ({ y: o.y + (o.sorte === 'atout' && m.aPortee === o ? 0.5 : 0), f: () => (o.sorte === 'atout' ? dessinerAtout(m, o) : OBJETS3D.has(o.sorte) ? dessinerObjet3D(m, o) : BUTIN.has(o.sorte) ? dessinerButin(m, o) : portes.dessinerObjet(o)) })), ...(m.billets ?? []).map((b) => ({ y: b.y, f: () => dessinerBillet(b) })), ...(m.flammes ?? []).map((fl) => ({ y: fl.y - 0.2, f: () => dessinerFlamme(m, fl) })), ...m.joueurs.flatMap((P) => (P.joueur.jetons ?? []).map((J) => ({ y: J.y + 9 + (P.joueur.z ?? 0), f: () => dessinerJeton(m, J) }))), ...planque.scene(m), ...m.joueurs.filter((P) => !P.joueur.cache).map((P) => ({ y: yHeros(P), f: () => dessinerChacun(P, () => (P.aTerre ? dessinerATerre(P) : dessinerHeros())) }))];
     scene.sort((p, q) => p.y - q.y);
     // Héros à terre : couché sur le côté, il clignote doucement
     function dessinerATerre(P) {
@@ -1391,7 +1366,9 @@ export function creerRendu(toile, cfg, img) {
       const armeDerriere = j.cote === 'dos';
       // Descente par la trappe : ce qui est passé sous le bord avant du trou disparaît
       const D = m.descente;
-      if (D) {
+      // (par la porte de la chambre : il s'efface dans le noir de l'embrasure)
+      if (D?.trappe?.porte) ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (D.t - 0.3) / 0.45));
+      else if (D) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(j.x - 60, j.y - 120, 120, 120 + (D.trappe.y + 9 - j.y));
@@ -1405,7 +1382,8 @@ export function creerRendu(toile, cfg, img) {
       // Le coup de couteau (jeu/couteau.js) : la lame balaie l'arc
       const Ku = m.P?.couteau;
       if (Ku?.t != null) tirs.couteauEnMain(ctx, j.x, j.y - 10 - (j.z ?? 0), Ku);
-      if (D) ctx.restore();
+      if (D?.trappe?.porte) ctx.globalAlpha = 1;
+      else if (D) ctx.restore();
     }
     for (const e of scene) e.f();
     planque.dessinerPlafond(m); // ventilateur (au-dessus de tout le monde)
@@ -1517,7 +1495,7 @@ export function creerRendu(toile, cfg, img) {
 
     if (options.debug) dessinerBoites(m);
     if (m.aPortee && !m.perdu) dessinerInvite(m, m.aPortee, options.cleMallette);
-    if (m.interactif && !m.perdu) planque.dessinerInvite(m, m.interactif, { action: options.cleMallette, ...options.clesPresentoir, couteau: options.cleCouteau, recharge: options.cleRecharge }, HUD);
+    if (m.interactif && !m.perdu && !options.cinema) planque.dessinerInvite(m, m.interactif, { action: options.cleMallette, ...options.clesPresentoir, couteau: options.cleCouteau, recharge: options.cleRecharge }, HUD);
 
     // Passage d'une salle à l'autre : le monde zoomé autour du héros
     if (options.zoom && options.zoom.k > 1.001) zoomer(options.zoom, ox, oy, L, Hh);
@@ -1835,112 +1813,7 @@ export function creerRendu(toile, cfg, img) {
       const sv = texteNet('SURVIS', '#f1e6cf');
       ctx.drawImage(sv, Math.round(L / 2 - sv.width / 2), 22 + c.height * k);
     }
-    if (m.perdu) {
-      const t = m.perdu.t;
-      ctx.globalAlpha = Math.min(0.78, t * 1.2);
-      ctx.fillStyle = '#0a070d';
-      ctx.fillRect(0, 0, L, Hh);
-      const u = Math.min(1, Math.max(0, (t - 0.3) / 0.4));
-      if (u > 0) {
-        const p = texteNet('PERDU', '#e0566c');
-        const k = 3;
-        ctx.globalAlpha = u;
-        ctx.drawImage(p, Math.round(L / 2 - (p.width * k) / 2), Math.round(Hh * 0.36 - (1 - u) * 10), p.width * k, p.height * k);
-        const vues = [...m.etage.salles.values()].filter((x) => x.visitee).length;
-        const s = texteNet(`Étage ${m.etage.numero} · ${vues} salle${vues > 1 ? 's' : ''} visitée${vues > 1 ? 's' : ''}`, '#f1e6cf');
-        ctx.drawImage(s, Math.round(L / 2 - s.width / 2), Math.round(Hh * 0.36 + p.height * k + 6));
-        const St = m.stats;
-        if (St) {
-          const c = texteNet(`${St.abattus ?? 0} ennemis abattus · ${chrono(m)}`, '#b9b0a3');
-          ctx.drawImage(c, Math.round(L / 2 - c.width / 2), Math.round(Hh * 0.36 + p.height * k + 8 + s.height));
-        }
-      }
-      if (t > 1.2) {
-        const r = texteNet('Entrée ou clic : recommencer', '#f4d58d');
-        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
-        ctx.drawImage(r, Math.round(L / 2 - r.width / 2), Math.round(Hh * 0.62));
-      }
-      ctx.globalAlpha = 1;
-    }
-    if (m.victoire) dessinerVictoire(m, L, Hh);
-  }
-
-  // Le temps de la partie (depuis la planque du 1er étage), en m:ss
-  function chrono(m) {
-    const St = m.stats ?? {};
-    const s = Math.max(0, Math.floor((St.fin ?? m.temps) - (St.debut ?? 0)));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  }
-
-  // La partie gagnée (le boss du dernier étage) : le fond s'assombrit, des
-  // pièces d'or tombent, VICTOIRE en grand, « la banque a sauté », puis les
-  // chiffres de la partie, une ligne après l'autre
-  function dessinerVictoire(m, L, Hh) {
-    const t = m.victoire.t;
-    const St = m.stats ?? {};
-    ctx.globalAlpha = Math.min(0.8, t * 0.9);
-    ctx.fillStyle = '#0a070d';
-    ctx.fillRect(0, 0, L, Hh);
-    // (la pluie de pièces : des positions tirées du temps, sans état)
-    for (let i = 0; i < 40; i++) {
-      const v = 40 + ((i * 37) % 50);
-      const y = ((t * v + i * 61) % (Hh + 20)) - 10;
-      const x = (i * 97 + Math.sin(t + i) * 6) % L;
-      const w = Math.max(1, Math.round(Math.abs(Math.cos(t * 6 + i)) * 3));
-      ctx.globalAlpha = Math.min(1, t * 0.8) * 0.85;
-      ctx.fillStyle = '#b07a2c';
-      ctx.fillRect(Math.round(x - w), Math.round(y - 3), w * 2, 6);
-      ctx.fillStyle = '#f4d58d';
-      ctx.fillRect(Math.round(x - w), Math.round(y - 3), Math.max(1, w * 2 - 1), 5);
-    }
-    const u = Math.min(1, Math.max(0, (t - 0.3) / 0.5));
-    if (u <= 0) {
-      ctx.globalAlpha = 1;
-      return;
-    }
-    const p = texteNet('VICTOIRE', '#f4d58d');
-    const k = 3;
-    ctx.globalAlpha = u;
-    const y0 = Math.round(Hh * 0.2 - (1 - u) * 10);
-    ctx.drawImage(p, Math.round(L / 2 - (p.width * k) / 2), y0, p.width * k, p.height * k);
-    const sous = texteNet('La banque a sauté !', '#ff7aa2');
-    let y = y0 + p.height * k + 6;
-    ctx.drawImage(sous, Math.round(L / 2 - sous.width / 2), y);
-    y += sous.height + 12;
-    const noms = (St.boss ?? []).map((b) => cfg.ennemis[b]?.nom ?? b);
-    const lignes = [
-      ['Temps', chrono(m)],
-      ['Ennemis abattus', String(St.abattus ?? 0)],
-      ['$ ramassés', String(St.argent ?? 0)],
-      ['Boss vaincus', String(noms.length)],
-    ];
-    lignes.forEach(([g, d], i) => {
-      const a = Math.min(1, Math.max(0, (t - 0.9 - i * 0.25) / 0.3));
-      if (a <= 0) return;
-      ctx.globalAlpha = a;
-      const tg = texteNet(g, '#b9b0a3');
-      const td = texteNet(d, '#ffffff');
-      ctx.drawImage(tg, Math.round(L / 2 - 6 - tg.width), y);
-      ctx.drawImage(td, Math.round(L / 2 + 6), y);
-      y += tg.height + 3;
-    });
-    // (les boss, par lignes de deux)
-    const a = Math.min(1, Math.max(0, (t - 1.9) / 0.4));
-    if (a > 0) {
-      ctx.globalAlpha = a;
-      y += 3;
-      for (let i = 0; i < noms.length; i += 2) {
-        const tb = texteNet(noms.slice(i, i + 2).join(' · '), '#b48ee0');
-        ctx.drawImage(tb, Math.round(L / 2 - tb.width / 2), y);
-        y += tb.height + 2;
-      }
-    }
-    if (t > 2.5) {
-      const r = texteNet('Entrée ou clic : rejouer', '#f4d58d');
-      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
-      ctx.drawImage(r, Math.round(L / 2 - r.width / 2), Math.round(Hh * 0.86));
-    }
-    ctx.globalAlpha = 1;
+    // (perdu ou gagné : l'écran du bilan, rendu/bilan.js, par-dessus tout)
   }
 
   // Les petits objets en 3D (rendu/objets3d.js) : cœur, cœur max (en or),
@@ -2917,5 +2790,5 @@ export function creerRendu(toile, cfg, img) {
     texte(j.invincible ? 'invincible' : j.roulade ? 'roulade' : '', j.x, j.y + 12, '#4dd2ff');
   }
 
-  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite, hudCible, deCible, placeDe: () => deHud };
+  return { dessiner, nouvelleSalle, iconeArme, placeHud: () => vieHud.place, panneauOpacite, hudCible, deCible, placeDe: () => deHud, atouts, imageArticle: planque.imageArticle, nomArticle: planque.nomArticle };
 }
