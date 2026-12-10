@@ -1,0 +1,3 @@
+Crapaud (boss) : « Frogger » (Bosses_Frogger.zip, pack téléchargé par Noah), le gardien crapaud de Moutons de poussière.
+Recadré en cases de 128 × 128 par scripts/extraire-golem-crapaud.py (tourné vers la droite).
+marche.png (8 : un bond), repos.png (5), crachat.png (7 : il se gonfle puis ouvre la bouche).
